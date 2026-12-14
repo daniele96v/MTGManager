@@ -342,7 +342,7 @@ LEFT JOIN card_prices p
     AND p.provider = :provider
     AND p.finish = 'nonfoil'
 WHERE cards_fts MATCH :ftsQuery
-  AND (:includeTokens = 1 OR c.is_token = 0)
+  AND (:includeTokens = 1 OR (c.is_token = 0 AND c.layout != 'art_series'))
   AND (
       :colorMode = 'all'
       OR (:colorMode = 'colorless' AND c.color_identity_mask = 0)
@@ -402,7 +402,7 @@ LEFT JOIN card_prices p
     ON p.scryfall_id = c.scryfall_id
     AND p.provider = :provider
     AND p.finish = 'nonfoil'
-WHERE (:includeTokens = 1 OR c.is_token = 0)
+WHERE (:includeTokens = 1 OR (c.is_token = 0 AND c.layout != 'art_series'))
   AND (
       :colorMode = 'all'
       OR (:colorMode = 'colorless' AND c.color_identity_mask = 0)
@@ -534,16 +534,18 @@ selectCardForImportByNameAndSet:
 SELECT scryfall_id, oracle_id, name, set_code, collector_number, image_uri_small
 FROM cards
 WHERE set_code = :setCode
+  AND layout != 'art_series'
   AND (LOWER(name) = :nameLower OR LOWER(name) LIKE :frontFaceLike)
-ORDER BY is_promo ASC, released_at DESC
+ORDER BY CASE WHEN layout = 'normal' THEN 0 ELSE 1 END, is_promo ASC, released_at DESC
 LIMIT 1;
 
 selectCardForImportByName:
 SELECT scryfall_id, oracle_id, name, set_code, collector_number, image_uri_small
 FROM cards
 WHERE is_token = 0
+  AND layout != 'art_series'
   AND (LOWER(name) = :nameLower OR LOWER(name) LIKE :frontFaceLike)
-ORDER BY is_promo ASC, released_at DESC
+ORDER BY CASE WHEN layout = 'normal' THEN 0 ELSE 1 END, is_promo ASC, released_at DESC
 LIMIT 1;
 
 selectCardForImportByFts:
@@ -552,5 +554,6 @@ FROM cards_fts f
 JOIN cards c ON c.scryfall_id = f.scryfall_id
 WHERE cards_fts MATCH :ftsQuery
   AND c.is_token = 0
-ORDER BY bm25(cards_fts) ASC, c.is_promo ASC, c.released_at DESC
+  AND c.layout != 'art_series'
+ORDER BY bm25(cards_fts) ASC, CASE WHEN c.layout = 'normal' THEN 0 ELSE 1 END, c.is_promo ASC, c.released_at DESC
 LIMIT 1;

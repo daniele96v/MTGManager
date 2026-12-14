@@ -17,21 +17,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material.icons.outlined.ViewList
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -71,7 +78,10 @@ import com.mtgmanager.core.model.PriceStore
 import com.mtgmanager.core.model.ValuationSnapshotRecord
 import com.mtgmanager.core.ui.adaptive.LocalWindowWidthClass
 import com.mtgmanager.core.ui.adaptive.MasterDetailLayout
+import com.mtgmanager.core.ui.components.CardGridSize
 import com.mtgmanager.core.ui.components.CardThumbnail
+import com.mtgmanager.core.ui.components.CardVisualGridTile
+import com.mtgmanager.core.ui.components.GridSizeSelector
 import com.mtgmanager.core.ui.components.ValueHistoryChart
 
 @Composable
@@ -92,6 +102,7 @@ fun CollectionScreen(
     onExportSelectedBinder: () -> Unit,
     onNavigateToCatalog: () -> Unit,
     onOpenCardInCatalog: (String) -> Unit,
+    onCopyCardName: (String) -> Unit,
 ) {
     val widthClass = LocalWindowWidthClass.current
     val currency = if (activeStore == PriceStore.CARDHOARDER) Currency.TIX else displayCurrency
@@ -102,6 +113,8 @@ fun CollectionScreen(
     var showCreateBinderDialog by remember { mutableStateOf(false) }
     var editingEntry by remember { mutableStateOf<CollectionEntryView?>(null) }
     var binderSearch by remember(effectiveBinder?.binder?.id) { mutableStateOf("") }
+    var isGridView by remember { mutableStateOf(true) }
+    var gridSize by remember { mutableStateOf(CardGridSize.MEDIUM) }
 
     val filteredEntries = remember(binderEntries, binderSearch) {
         if (binderSearch.isBlank()) {
@@ -262,15 +275,36 @@ fun CollectionScreen(
                         }
                     }
 
-                    OutlinedTextField(
-                        value = binderSearch,
-                        onValueChange = { binderSearch = it },
-                        placeholder = { Text("Filtra carte in ${effectiveBinder.binder.name}…") },
-                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth(),
-                    )
+                    ) {
+                        OutlinedTextField(
+                            value = binderSearch,
+                            onValueChange = { binderSearch = it },
+                            placeholder = { Text("Filtra carte in ${effectiveBinder.binder.name}…") },
+                            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f),
+                        )
+                        FilterChip(
+                            selected = isGridView,
+                            onClick = { isGridView = !isGridView },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (isGridView) Icons.Outlined.GridView else Icons.Outlined.ViewList,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
+                            label = { Text(if (isGridView) "Griglia" else "Lista") },
+                        )
+                        if (isGridView) {
+                            GridSizeSelector(selectedSize = gridSize, onSizeSelected = { gridSize = it })
+                        }
+                    }
 
                     if (filteredEntries.isEmpty()) {
                         Box(
@@ -296,6 +330,29 @@ fun CollectionScreen(
                                 }
                             }
                         }
+                    } else if (isGridView) {
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(minSize = gridSize.minCellWidth),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            contentPadding = PaddingValues(bottom = 24.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            items(filteredEntries, key = { it.entry.id }) { item ->
+                                CardVisualGridTile(
+                                    cardName = item.cardName,
+                                    imageUrl = item.imageUriNormal ?: item.imageUriSmall,
+                                    subtitle = "${item.setCode} · ${item.entry.finish.label} · ${item.entry.condition.code}",
+                                    priceAmount = item.totalPrice,
+                                    priceCurrency = item.priceCurrency,
+                                    quantity = item.entry.quantity,
+                                    onCardClick = { editingEntry = item },
+                                    onCopyName = { onCopyCardName(item.cardName) },
+                                    onIncrement = { onAdjustQuantity(item.entry.id, +1) },
+                                    onDecrement = { onAdjustQuantity(item.entry.id, -1) },
+                                )
+                            }
+                        }
                     } else {
                         LazyColumn(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -309,6 +366,7 @@ fun CollectionScreen(
                                     onDecrement = { onAdjustQuantity(item.entry.id, -1) },
                                     onEdit = { editingEntry = item },
                                     onOpenInCatalog = { onOpenCardInCatalog(item.entry.scryfallId) },
+                                    onCopyName = { onCopyCardName(item.cardName) },
                                 )
                             }
                         }
@@ -429,6 +487,7 @@ private fun CollectionEntryRow(
     onDecrement: () -> Unit,
     onEdit: () -> Unit,
     onOpenInCatalog: () -> Unit,
+    onCopyName: () -> Unit,
 ) {
     Card(
         shape = RoundedCornerShape(12.dp),
@@ -451,7 +510,19 @@ private fun CollectionEntryRow(
                     .clickable(onClick = onOpenInCatalog),
             )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(item.cardName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SelectionContainer(modifier = Modifier.weight(1f, fill = false)) {
+                        Text(item.cardName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    IconButton(onClick = onCopyName, modifier = Modifier.size(22.dp)) {
+                        Icon(
+                            Icons.Outlined.ContentCopy,
+                            contentDescription = "Copia nome carta",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(13.dp),
+                        )
+                    }
+                }
                 val badges = buildList {
                     add("${item.setCode} #${item.collectorNumber}")
                     add(item.entry.finish.label)
