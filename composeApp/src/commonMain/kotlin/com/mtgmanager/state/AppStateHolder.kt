@@ -6,11 +6,15 @@ import com.mtgmanager.core.model.AppDestination
 import com.mtgmanager.core.model.AppThemeMode
 import com.mtgmanager.core.model.CatalogCardDetail
 import com.mtgmanager.core.model.CatalogCardSummary
+import com.mtgmanager.core.model.CatalogSearchFilter
 import com.mtgmanager.core.model.CatalogStats
 import com.mtgmanager.core.model.CatalogSyncProgress
+import com.mtgmanager.core.model.ColorMatchMode
 import com.mtgmanager.core.model.Currency
+import com.mtgmanager.core.model.ManaColor
 import com.mtgmanager.core.model.PriceMetric
 import com.mtgmanager.core.model.PriceStore
+import com.mtgmanager.core.model.SetRecord
 import com.mtgmanager.core.model.SyncConnectionState
 import com.mtgmanager.core.sync.BackgroundSyncScheduler
 import com.mtgmanager.core.sync.CatalogAndPriceSyncOrchestrator
@@ -35,7 +39,9 @@ data class AppUiState(
     val displayCurrency: Currency = Currency.EUR,
     val syncState: SyncConnectionState = SyncConnectionState.LOCAL_ONLY,
     val legalityAlertCount: Int = 0,
-    val searchQuery: String = "",
+    val catalogFilter: CatalogSearchFilter = CatalogSearchFilter(),
+    val isDesktopTableView: Boolean = false,
+    val availableSets: List<SetRecord> = emptyList(),
     val selectedCardId: String? = null,
     val isQuickSearchOpen: Boolean = false,
     val autoUpdateWifiOnly: Boolean = true,
@@ -45,7 +51,10 @@ data class AppUiState(
     val catalogResults: List<CatalogCardSummary> = emptyList(),
     val selectedCatalogCardDetail: CatalogCardDetail? = null,
     val pendingOutboxCount: Long = 0L,
-)
+) {
+    val searchQuery: String
+        get() = catalogFilter.query
+}
 
 class AppStateHolder(
     private val userSettingsRepository: UserSettingsRepository? = null,
@@ -81,6 +90,7 @@ class AppStateHolder(
                         )
                     }
                     refreshCatalogResults(debounceMs = 0L)
+                    _uiState.value.selectedCardId?.let(::loadCardDetail)
                 }
             }
 
@@ -101,7 +111,11 @@ class AppStateHolder(
             scope.launch {
                 catalogRepository.observeStats().collectLatest { stats ->
                     val previousCount = _uiState.value.catalogStats.cardCount
+                    val previousSets = _uiState.value.catalogStats.setCount
                     _uiState.update { it.copy(catalogStats = stats) }
+                    if (stats.setCount > 0L && (previousSets == 0L || _uiState.value.availableSets.isEmpty())) {
+                        loadAvailableSets()
+                    }
                     if (stats.cardCount > 0L && (previousCount == 0L || previousCount != stats.cardCount)) {
                         refreshCatalogResults(debounceMs = 150L)
                     }
@@ -114,6 +128,7 @@ class AppStateHolder(
                 syncOrchestrator.progress.collectLatest { progress ->
                     _uiState.update { it.copy(catalogSyncProgress = progress) }
                     if (!progress.isRunning && progress.lastCompletedAt != null) {
+                        loadAvailableSets()
                         refreshCatalogResults(debounceMs = 0L)
                         _uiState.value.selectedCardId?.let(::loadCardDetail)
                     }
@@ -145,23 +160,58 @@ class AppStateHolder(
         }
         persistSettings { it.copy(priceProvider = store, displayCurrency = nextCurrency) }
         refreshCatalogResults(debounceMs = 0L)
+        _uiState.value.selectedCardId?.let(::loadCardDetail)
     }
 
     fun updateDisplayCurrency(currency: Currency) {
         _uiState.update { it.copy(displayCurrency = currency) }
         persistSettings { it.copy(displayCurrency = currency) }
         refreshCatalogResults(debounceMs = 0L)
+        _uiState.value.selectedCardId?.let(::loadCardDetail)
     }
 
     fun updatePriceMetric(metric: PriceMetric) {
         _uiState.update { it.copy(priceMetric = metric) }
         persistSettings { it.copy(priceMetric = metric) }
         refreshCatalogResults(debounceMs = 0L)
+        _uiState.value.selectedCardId?.let(::loadCardDetail)
     }
 
     fun updateSearchQuery(query: String) {
-        _uiState.update { it.copy(searchQuery = query) }
+        updateCatalogFilter { it.copy(query = query) }
+    }
+
+    fun updateCatalogFilter(transform: (CatalogSearchFilter) -> CatalogSearchFilter) {
+        _uiState.update { it.copy(catalogFilter = transform(it.catalogFilter)) }
         refreshCatalogResults(debounceMs = 120L)
+    }
+
+    fun toggleColorFilter(color: ManaColor) {
+        updateCatalogFilter { filter ->
+            val nextMask = filter.selectedColorsMask xor color.bit
+            val nextMode = if (filter.colorMatchMode == ColorMatchMode.COLORLESS) ColorMatchMode.ANY else filter.colorMatchMode
+            filter.copy(selectedColorsMask = nextMask, colorMatchMode = nextMode)
+        }
+    }
+
+    fun toggleColorlessFilter() {
+        updateCatalogFilter { filter ->
+            if (filter.colorMatchMode == ColorMatchMode.COLORLESS) {
+                filter.copy(colorMatchMode = ColorMatchMode.ANY)
+            } else {
+                filter.copy(selectedColorsMask = 0, colorMatchMode = ColorMatchMode.COLORLESS)
+            }
+        }
+    }
+
+    fun resetCatalogFilters() {
+        val currentQuery = _uiState.value.catalogFilter.query
+        _uiState.update { it.copy(catalogFilter = CatalogSearchFilter(query = currentQuery)) }
+        refreshCatalogResults(debounceMs = 0L)
+    }
+
+    fun toggleDesktopTableView(enabled: Boolean) {
+        _uiState.update { it.copy(isDesktopTableView = enabled) }
     }
 
     fun selectCard(cardId: String?) {
@@ -214,6 +264,14 @@ class AppStateHolder(
         }
     }
 
+    private fun loadAvailableSets() {
+        val repo = catalogRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            val sets = repo.getAllSets()
+            _uiState.update { it.copy(availableSets = sets) }
+        }
+    }
+
     private fun refreshCatalogResults(debounceMs: Long) {
         val repo = catalogRepository ?: return
         searchJob?.cancel()
@@ -222,17 +280,19 @@ class AppStateHolder(
             val snapshot = _uiState.value
             if (snapshot.catalogStats.cardCount == 0L) return@launch
             val results = repo.searchCards(
-                query = snapshot.searchQuery,
+                filter = snapshot.catalogFilter,
                 store = snapshot.priceStore,
                 metric = snapshot.priceMetric,
                 displayCurrency = snapshot.displayCurrency,
-                limit = 100L,
+                limit = 150L,
             )
             _uiState.update { state ->
-                val currentSelected = state.selectedCardId
+                val activeSelected = state.selectedCardId
                 state.copy(catalogResults = results).also {
-                    if (currentSelected != null && state.selectedCatalogCardDetail?.scryfallId != currentSelected) {
-                        loadCardDetail(currentSelected)
+                    if (activeSelected != null && state.selectedCatalogCardDetail?.scryfallId != activeSelected) {
+                        loadCardDetail(activeSelected)
+                    } else if (activeSelected == null && results.isNotEmpty() && state.selectedCatalogCardDetail == null) {
+                        loadCardDetail(results.first().scryfallId)
                     }
                 }
             }
@@ -243,7 +303,13 @@ class AppStateHolder(
         val repo = catalogRepository ?: return
         detailJob?.cancel()
         detailJob = scope.launch(Dispatchers.IO) {
-            val detail = repo.getCardDetail(scryfallId)
+            val snapshot = _uiState.value
+            val detail = repo.getCardDetail(
+                scryfallId = scryfallId,
+                store = snapshot.priceStore,
+                metric = snapshot.priceMetric,
+                displayCurrency = snapshot.displayCurrency,
+            )
             _uiState.update { it.copy(selectedCatalogCardDetail = detail) }
         }
     }

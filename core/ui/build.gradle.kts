@@ -28,6 +28,8 @@ kotlin {
             implementation(compose.material3)
             implementation(compose.materialIconsExtended)
             implementation(compose.ui)
+            api(libs.coil.compose)
+            implementation(libs.coil.network.okhttp)
         }
     }
 }
