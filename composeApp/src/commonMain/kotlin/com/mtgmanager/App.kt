@@ -1,18 +1,28 @@
 package com.mtgmanager
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import coil3.compose.setSingletonImageLoaderFactory
 import com.mtgmanager.core.model.AppDestination
@@ -31,10 +42,13 @@ import com.mtgmanager.core.ui.components.ColorIdentityRow
 import com.mtgmanager.core.ui.theme.MtgManagerTheme
 import com.mtgmanager.images.buildMtgImageLoader
 import com.mtgmanager.platform.getPlatformInfo
+import com.mtgmanager.platform.saveExportTextFile
 import com.mtgmanager.preview.Fase1PreviewCards
 import com.mtgmanager.screens.CatalogScreen
 import com.mtgmanager.screens.CollectionScreen
 import com.mtgmanager.screens.DecksScreen
+import com.mtgmanager.screens.ImportConfirmationDialog
+import com.mtgmanager.screens.ManualImportInputDialog
 import com.mtgmanager.screens.SettingsSkeletonScreen
 import com.mtgmanager.state.AppStateHolder
 
@@ -49,112 +63,240 @@ fun MtgManagerApp(
     val platformInfo = remember { getPlatformInfo() }
 
     MtgManagerTheme(themeMode = uiState.themeMode) {
-        AdaptiveAppScaffold(
-            currentDestination = uiState.currentDestination,
-            onDestinationSelected = stateHolder::selectDestination,
-            legalityAlertCount = if (uiState.legalityAlertsEnabled) uiState.legalityAlertCount else 0,
-            syncState = uiState.syncState,
-            activeStore = uiState.priceStore,
-            activeCurrency = uiState.displayCurrency,
-            shortcutHint = platformInfo.quickSearchShortcutHint,
-            onQuickSearchClick = { stateHolder.setQuickSearchOpen(true) },
-        ) {
-            when (uiState.currentDestination) {
-                AppDestination.CATALOG -> CatalogScreen(
-                    filter = uiState.catalogFilter,
-                    isDesktopTableView = uiState.isDesktopTableView,
-                    availableSets = uiState.availableSets,
-                    selectedCardId = uiState.selectedCardId,
-                    activeStore = uiState.priceStore,
-                    priceMetric = uiState.priceMetric,
-                    displayCurrency = uiState.displayCurrency,
-                    catalogStats = uiState.catalogStats,
-                    syncProgress = uiState.catalogSyncProgress,
-                    dbCards = uiState.catalogResults,
-                    selectedDbDetail = uiState.selectedCatalogCardDetail,
-                    selectedCardOwnedCount = uiState.selectedCardOwnedCount,
-                    binders = uiState.collectionOverview.binders,
-                    decks = uiState.deckSummaries,
-                    onSearchQueryChange = stateHolder::updateSearchQuery,
-                    onToggleColor = stateHolder::toggleColorFilter,
-                    onToggleColorless = stateHolder::toggleColorlessFilter,
-                    onFilterApply = { updated -> stateHolder.updateCatalogFilter { updated } },
-                    onResetFilters = stateHolder::resetCatalogFilters,
-                    onToggleTableView = stateHolder::toggleDesktopTableView,
-                    onCardSelected = stateHolder::selectCard,
-                    onDownloadCatalogClick = { stateHolder.syncCatalogAndPrices(forceRefresh = false) },
-                    onAddToCollection = stateHolder::addToCollection,
-                    onAddToDeck = { deckId, scryfallId, oracleId, board, qty, tag ->
-                        stateHolder.addCardToDeck(
-                            deckId = deckId,
-                            scryfallId = scryfallId,
-                            oracleId = oracleId,
-                            board = board,
-                            quantity = qty,
-                            categoryTag = tag,
-                        )
-                    },
-                )
+        Box(modifier = Modifier.fillMaxSize()) {
+            AdaptiveAppScaffold(
+                currentDestination = uiState.currentDestination,
+                onDestinationSelected = stateHolder::selectDestination,
+                legalityAlertCount = if (uiState.legalityAlertsEnabled) uiState.legalityAlertCount else 0,
+                syncState = uiState.syncState,
+                activeStore = uiState.priceStore,
+                activeCurrency = uiState.displayCurrency,
+                shortcutHint = platformInfo.quickSearchShortcutHint,
+                onQuickSearchClick = { stateHolder.setQuickSearchOpen(true) },
+            ) {
+                when (uiState.currentDestination) {
+                    AppDestination.CATALOG -> CatalogScreen(
+                        filter = uiState.catalogFilter,
+                        isDesktopTableView = uiState.isDesktopTableView,
+                        availableSets = uiState.availableSets,
+                        selectedCardId = uiState.selectedCardId,
+                        activeStore = uiState.priceStore,
+                        priceMetric = uiState.priceMetric,
+                        displayCurrency = uiState.displayCurrency,
+                        catalogStats = uiState.catalogStats,
+                        syncProgress = uiState.catalogSyncProgress,
+                        dbCards = uiState.catalogResults,
+                        selectedDbDetail = uiState.selectedCatalogCardDetail,
+                        selectedCardOwnedCount = uiState.selectedCardOwnedCount,
+                        binders = uiState.collectionOverview.binders,
+                        decks = uiState.deckSummaries,
+                        onSearchQueryChange = stateHolder::updateSearchQuery,
+                        onToggleColor = stateHolder::toggleColorFilter,
+                        onToggleColorless = stateHolder::toggleColorlessFilter,
+                        onFilterApply = { updated -> stateHolder.updateCatalogFilter { updated } },
+                        onResetFilters = stateHolder::resetCatalogFilters,
+                        onToggleTableView = stateHolder::toggleDesktopTableView,
+                        onCardSelected = stateHolder::selectCard,
+                        onDownloadCatalogClick = { stateHolder.syncCatalogAndPrices(forceRefresh = false) },
+                        onAddToCollection = stateHolder::addToCollection,
+                        onAddToDeck = { deckId, scryfallId, oracleId, board, qty, tag ->
+                            stateHolder.addCardToDeck(
+                                deckId = deckId,
+                                scryfallId = scryfallId,
+                                oracleId = oracleId,
+                                board = board,
+                                quantity = qty,
+                                categoryTag = tag,
+                            )
+                        },
+                    )
 
-                AppDestination.COLLECTION -> CollectionScreen(
-                    overview = uiState.collectionOverview,
-                    selectedBinderId = uiState.selectedBinderId,
-                    binderEntries = uiState.selectedBinderEntries,
-                    valuationHistory = uiState.valuationHistory,
-                    activeStore = uiState.priceStore,
-                    displayCurrency = uiState.displayCurrency,
-                    onSelectBinder = stateHolder::selectBinder,
-                    onSaveBinder = stateHolder::createOrUpdateBinder,
-                    onDeleteBinder = stateHolder::deleteBinder,
-                    onAdjustQuantity = stateHolder::adjustCollectionQuantity,
-                    onUpdateEntry = stateHolder::updateCollectionEntry,
-                    onDeleteEntry = stateHolder::deleteCollectionEntry,
-                    onNavigateToCatalog = { stateHolder.selectDestination(AppDestination.CATALOG) },
-                    onOpenCardInCatalog = { scryfallId ->
-                        stateHolder.selectDestination(AppDestination.CATALOG)
-                        stateHolder.selectCard(scryfallId)
-                    },
-                )
+                    AppDestination.COLLECTION -> CollectionScreen(
+                        overview = uiState.collectionOverview,
+                        selectedBinderId = uiState.selectedBinderId,
+                        binderEntries = uiState.selectedBinderEntries,
+                        valuationHistory = uiState.valuationHistory,
+                        activeStore = uiState.priceStore,
+                        displayCurrency = uiState.displayCurrency,
+                        onSelectBinder = stateHolder::selectBinder,
+                        onSaveBinder = stateHolder::createOrUpdateBinder,
+                        onDeleteBinder = stateHolder::deleteBinder,
+                        onAdjustQuantity = stateHolder::adjustCollectionQuantity,
+                        onUpdateEntry = stateHolder::updateCollectionEntry,
+                        onDeleteEntry = stateHolder::deleteCollectionEntry,
+                        onOpenImport = { stateHolder.setManualImportOpen(true) },
+                        onExportSelectedBinder = {
+                            val export = stateHolder.buildSelectedBinderCsvExport()
+                            if (export != null) {
+                                val savedPath = saveExportTextFile(export.first, export.second)
+                                if (savedPath != null) {
+                                    stateHolder.showBannerMessage("Esportato CSV in: $savedPath")
+                                }
+                            }
+                        },
+                        onNavigateToCatalog = { stateHolder.selectDestination(AppDestination.CATALOG) },
+                        onOpenCardInCatalog = { scryfallId ->
+                            stateHolder.selectDestination(AppDestination.CATALOG)
+                            stateHolder.selectCard(scryfallId)
+                        },
+                    )
 
-                AppDestination.DECKS -> DecksScreen(
-                    deckSummaries = uiState.deckSummaries,
-                    selectedDeckId = uiState.selectedDeckId,
-                    selectedDeckCards = uiState.selectedDeckCards,
-                    legalityAlerts = if (uiState.legalityAlertsEnabled) uiState.legalityAlerts else emptyList(),
-                    activeStore = uiState.priceStore,
-                    displayCurrency = uiState.displayCurrency,
-                    deckCardSearchQuery = uiState.deckCardSearchQuery,
-                    deckCardSearchResults = uiState.deckCardSearchResults,
-                    onSelectDeck = stateHolder::selectDeck,
-                    onSaveDeck = stateHolder::createOrUpdateDeck,
-                    onDeleteDeck = stateHolder::deleteDeck,
-                    onAddCardToDeck = { deckId, scryfallId, oracleId, board ->
-                        stateHolder.addCardToDeck(deckId, scryfallId, oracleId, board)
-                    },
-                    onAdjustDeckCardQty = stateHolder::adjustDeckCardQuantity,
-                    onMoveDeckCardBoard = stateHolder::moveDeckCardBoard,
-                    onDeckCardSearchChange = stateHolder::updateDeckCardSearchQuery,
-                    onCheckLegalityNow = stateHolder::checkDecksLegalityNow,
-                    onDismissAlert = stateHolder::dismissLegalityAlert,
-                    onOpenCardInCatalog = { scryfallId ->
-                        stateHolder.selectDestination(AppDestination.CATALOG)
-                        stateHolder.selectCard(scryfallId)
-                    },
-                )
+                    AppDestination.DECKS -> DecksScreen(
+                        deckSummaries = uiState.deckSummaries,
+                        selectedDeckId = uiState.selectedDeckId,
+                        selectedDeckCards = uiState.selectedDeckCards,
+                        legalityAlerts = if (uiState.legalityAlertsEnabled) uiState.legalityAlerts else emptyList(),
+                        activeStore = uiState.priceStore,
+                        displayCurrency = uiState.displayCurrency,
+                        deckCardSearchQuery = uiState.deckCardSearchQuery,
+                        deckCardSearchResults = uiState.deckCardSearchResults,
+                        onSelectDeck = stateHolder::selectDeck,
+                        onSaveDeck = stateHolder::createOrUpdateDeck,
+                        onDeleteDeck = stateHolder::deleteDeck,
+                        onAddCardToDeck = { deckId, scryfallId, oracleId, board ->
+                            stateHolder.addCardToDeck(deckId, scryfallId, oracleId, board)
+                        },
+                        onAdjustDeckCardQty = stateHolder::adjustDeckCardQuantity,
+                        onMoveDeckCardBoard = stateHolder::moveDeckCardBoard,
+                        onDeckCardSearchChange = stateHolder::updateDeckCardSearchQuery,
+                        onCheckLegalityNow = stateHolder::checkDecksLegalityNow,
+                        onDismissAlert = stateHolder::dismissLegalityAlert,
+                        onOpenImport = { stateHolder.setManualImportOpen(true) },
+                        onExportSelectedDeck = {
+                            val export = stateHolder.buildSelectedDeckTxtExport()
+                            if (export != null) {
+                                val savedPath = saveExportTextFile(export.first, export.second)
+                                if (savedPath != null) {
+                                    stateHolder.showBannerMessage("Mazzo esportato in: $savedPath")
+                                }
+                            }
+                        },
+                        onOpenCardInCatalog = { scryfallId ->
+                            stateHolder.selectDestination(AppDestination.CATALOG)
+                            stateHolder.selectCard(scryfallId)
+                        },
+                    )
 
-                AppDestination.SETTINGS -> SettingsSkeletonScreen(
-                    uiState = uiState,
-                    platformInfo = platformInfo,
-                    onThemeModeSelected = stateHolder::updateThemeMode,
-                    onPriceStoreSelected = stateHolder::updatePriceStore,
-                    onCurrencySelected = stateHolder::updateDisplayCurrency,
-                    onPriceMetricSelected = stateHolder::updatePriceMetric,
-                    onWifiOnlyChanged = stateHolder::toggleWifiOnly,
-                    onLegalityAlertsChanged = stateHolder::toggleLegalityAlerts,
-                    onSyncAllClick = { stateHolder.syncCatalogAndPrices(forceRefresh = false) },
-                    onSyncPricesOnlyClick = { stateHolder.syncPricesOnly(forceRefresh = false) },
-                )
+                    AppDestination.SETTINGS -> SettingsSkeletonScreen(
+                        uiState = uiState,
+                        platformInfo = platformInfo,
+                        onThemeModeSelected = stateHolder::updateThemeMode,
+                        onPriceStoreSelected = stateHolder::updatePriceStore,
+                        onCurrencySelected = stateHolder::updateDisplayCurrency,
+                        onPriceMetricSelected = stateHolder::updatePriceMetric,
+                        onWifiOnlyChanged = stateHolder::toggleWifiOnly,
+                        onLegalityAlertsChanged = stateHolder::toggleLegalityAlerts,
+                        onSyncAllClick = { stateHolder.syncCatalogAndPrices(forceRefresh = false) },
+                        onSyncPricesOnlyClick = { stateHolder.syncPricesOnly(forceRefresh = false) },
+                    )
+                }
             }
+
+            // Desktop Drag & Drop Overlay
+            if (uiState.isFileDragHovering) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.65f))
+                        .padding(32.dp),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(horizontal = 36.dp, vertical = 28.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.UploadFile,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(48.dp),
+                            )
+                            Text(
+                                text = "Rilascia qui il file .txt o .csv",
+                                style = MaterialTheme.typography.titleLarge,
+                            )
+                            Text(
+                                text = "Riconoscimento automatico di mazzi (Arena/Moxfield/Archidekt) e raccoglitori (ManaBox CSV).",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Import processing indicator
+            if (uiState.isImportProcessing) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.45f)),
+                ) {
+                    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            modifier = Modifier.padding(20.dp),
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
+                            Text("Analisi e corrispondenza carte nel catalogo offline…")
+                        }
+                    }
+                }
+            }
+
+            // Status toast banner
+            uiState.importStatusBanner?.let { banner ->
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(20.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                    ) {
+                        Text(text = banner, style = MaterialTheme.typography.labelLarge)
+                        IconButton(onClick = stateHolder::clearImportStatusBanner, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Chiudi", modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        if (uiState.isManualImportOpen) {
+            ManualImportInputDialog(
+                isDesktop = platformInfo.isDesktop,
+                onSubmitText = stateHolder::prepareImportFromText,
+                onDismiss = { stateHolder.setManualImportOpen(false) },
+            )
+        }
+
+        uiState.pendingImportReport?.let { report ->
+            ImportConfirmationDialog(
+                report = report,
+                currentDestination = uiState.currentDestination,
+                binders = uiState.collectionOverview.binders,
+                selectedBinderId = uiState.selectedBinderId,
+                decks = uiState.deckSummaries,
+                selectedDeckId = uiState.selectedDeckId,
+                onConfirmToBinder = stateHolder::confirmImportToBinder,
+                onConfirmToDeck = stateHolder::confirmImportToDeck,
+                onDismiss = stateHolder::dismissPendingImport,
+            )
         }
 
         if (uiState.isQuickSearchOpen) {
