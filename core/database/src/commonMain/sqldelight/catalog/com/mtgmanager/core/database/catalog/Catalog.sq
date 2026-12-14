@@ -1,0 +1,378 @@
+-- ============================================================================
+-- catalog.db — MTG Reference Catalog, FTS5 Search, Legalities & Multi-Store Prices
+-- ============================================================================
+
+CREATE TABLE sets (
+    code TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    set_type TEXT NOT NULL,
+    released_at TEXT,
+    card_count INTEGER NOT NULL DEFAULT 0,
+    icon_svg_uri TEXT,
+    parent_set_code TEXT,
+    is_digital INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE cards (
+    scryfall_id TEXT NOT NULL PRIMARY KEY,
+    oracle_id TEXT NOT NULL,
+    mtgjson_uuid TEXT,
+    name TEXT NOT NULL,
+    printed_name TEXT,
+    lang TEXT NOT NULL DEFAULT 'en',
+    set_code TEXT NOT NULL,
+    collector_number TEXT NOT NULL,
+    layout TEXT NOT NULL,
+    mana_cost TEXT,
+    cmc REAL NOT NULL DEFAULT 0.0,
+    type_line TEXT NOT NULL,
+    oracle_text TEXT,
+    colors_mask INTEGER NOT NULL DEFAULT 0,
+    color_identity_mask INTEGER NOT NULL DEFAULT 0,
+    keywords_csv TEXT NOT NULL DEFAULT '',
+    rarity TEXT NOT NULL,
+    finishes_mask INTEGER NOT NULL DEFAULT 1,
+    frame_effects_csv TEXT NOT NULL DEFAULT '',
+    border_color TEXT,
+    artist TEXT,
+    released_at TEXT,
+    power TEXT,
+    toughness TEXT,
+    loyalty TEXT,
+    defense TEXT,
+    edhrec_rank INTEGER,
+    is_token INTEGER NOT NULL DEFAULT 0,
+    is_reserved INTEGER NOT NULL DEFAULT 0,
+    is_promo INTEGER NOT NULL DEFAULT 0,
+    image_uri_small TEXT,
+    image_uri_normal TEXT,
+    image_uri_large TEXT,
+    image_uri_art_crop TEXT,
+    cardmarket_id INTEGER,
+    tcgplayer_id INTEGER
+);
+
+CREATE INDEX idx_cards_oracle_id ON cards(oracle_id);
+CREATE INDEX idx_cards_mtgjson_uuid ON cards(mtgjson_uuid);
+CREATE INDEX idx_cards_set_collector ON cards(set_code, collector_number);
+CREATE INDEX idx_cards_filters ON cards(color_identity_mask, cmc, rarity);
+CREATE INDEX idx_cards_released ON cards(released_at DESC);
+
+CREATE TABLE card_faces (
+    scryfall_id TEXT NOT NULL REFERENCES cards(scryfall_id) ON DELETE CASCADE,
+    face_index INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    mana_cost TEXT,
+    type_line TEXT NOT NULL,
+    oracle_text TEXT,
+    colors_mask INTEGER NOT NULL DEFAULT 0,
+    power TEXT,
+    toughness TEXT,
+    loyalty TEXT,
+    defense TEXT,
+    image_uri_small TEXT,
+    image_uri_normal TEXT,
+    image_uri_large TEXT,
+    PRIMARY KEY (scryfall_id, face_index)
+);
+
+CREATE TABLE card_parts (
+    scryfall_id TEXT NOT NULL REFERENCES cards(scryfall_id) ON DELETE CASCADE,
+    related_scryfall_id TEXT NOT NULL,
+    component TEXT NOT NULL,
+    related_name TEXT NOT NULL,
+    PRIMARY KEY (scryfall_id, related_scryfall_id, component)
+);
+
+CREATE VIRTUAL TABLE cards_fts USING fts5(
+    scryfall_id UNINDEXED,
+    name,
+    printed_name,
+    type_line,
+    oracle_text,
+    faces_text,
+    set_code,
+    tokenize = 'unicode61 remove_diacritics 2'
+);
+
+CREATE TABLE card_legalities (
+    oracle_id TEXT NOT NULL,
+    format TEXT NOT NULL,
+    status TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (oracle_id, format)
+);
+CREATE INDEX idx_legalities_format_status ON card_legalities(format, status);
+
+CREATE TABLE card_prices (
+    scryfall_id TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    finish TEXT NOT NULL,
+    currency TEXT NOT NULL,
+    price_primary REAL,
+    price_low REAL,
+    price_avg REAL,
+    price_buylist REAL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (scryfall_id, provider, finish)
+);
+CREATE INDEX idx_prices_provider_primary ON card_prices(provider, finish, price_primary);
+
+CREATE TABLE fx_rates (
+    pair TEXT NOT NULL PRIMARY KEY,
+    rate REAL NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE catalog_sync_meta (
+    source_key TEXT NOT NULL PRIMARY KEY,
+    etag TEXT,
+    last_modified TEXT,
+    remote_updated_at TEXT,
+    local_synced_at INTEGER,
+    record_count INTEGER NOT NULL DEFAULT 0,
+    last_status TEXT NOT NULL DEFAULT 'idle'
+);
+
+-- ============================================================================
+-- Queries
+-- ============================================================================
+
+upsertSet:
+INSERT INTO sets(code, name, set_type, released_at, card_count, icon_svg_uri, parent_set_code, is_digital)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(code) DO UPDATE SET
+    name = excluded.name,
+    set_type = excluded.set_type,
+    released_at = excluded.released_at,
+    card_count = excluded.card_count,
+    icon_svg_uri = excluded.icon_svg_uri,
+    parent_set_code = excluded.parent_set_code,
+    is_digital = excluded.is_digital;
+
+upsertCard:
+INSERT INTO cards(
+    scryfall_id, oracle_id, mtgjson_uuid, name, printed_name, lang, set_code, collector_number,
+    layout, mana_cost, cmc, type_line, oracle_text, colors_mask, color_identity_mask,
+    keywords_csv, rarity, finishes_mask, frame_effects_csv, border_color, artist, released_at,
+    power, toughness, loyalty, defense, edhrec_rank, is_token, is_reserved, is_promo,
+    image_uri_small, image_uri_normal, image_uri_large, image_uri_art_crop,
+    cardmarket_id, tcgplayer_id
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(scryfall_id) DO UPDATE SET
+    oracle_id = excluded.oracle_id,
+    mtgjson_uuid = COALESCE(excluded.mtgjson_uuid, cards.mtgjson_uuid),
+    name = excluded.name,
+    printed_name = excluded.printed_name,
+    lang = excluded.lang,
+    set_code = excluded.set_code,
+    collector_number = excluded.collector_number,
+    layout = excluded.layout,
+    mana_cost = excluded.mana_cost,
+    cmc = excluded.cmc,
+    type_line = excluded.type_line,
+    oracle_text = excluded.oracle_text,
+    colors_mask = excluded.colors_mask,
+    color_identity_mask = excluded.color_identity_mask,
+    keywords_csv = excluded.keywords_csv,
+    rarity = excluded.rarity,
+    finishes_mask = excluded.finishes_mask,
+    frame_effects_csv = excluded.frame_effects_csv,
+    border_color = excluded.border_color,
+    artist = excluded.artist,
+    released_at = excluded.released_at,
+    power = excluded.power,
+    toughness = excluded.toughness,
+    loyalty = excluded.loyalty,
+    defense = excluded.defense,
+    edhrec_rank = excluded.edhrec_rank,
+    is_token = excluded.is_token,
+    is_reserved = excluded.is_reserved,
+    is_promo = excluded.is_promo,
+    image_uri_small = excluded.image_uri_small,
+    image_uri_normal = excluded.image_uri_normal,
+    image_uri_large = excluded.image_uri_large,
+    image_uri_art_crop = excluded.image_uri_art_crop,
+    cardmarket_id = excluded.cardmarket_id,
+    tcgplayer_id = excluded.tcgplayer_id;
+
+updateCardMtgJsonUuid:
+UPDATE cards
+SET mtgjson_uuid = ?
+WHERE scryfall_id = ?;
+
+selectAllMtgJsonMappings:
+SELECT mtgjson_uuid, scryfall_id
+FROM cards
+WHERE mtgjson_uuid IS NOT NULL;
+
+deleteCardFaces:
+DELETE FROM card_faces WHERE scryfall_id = ?;
+
+insertCardFace:
+INSERT OR REPLACE INTO card_faces(
+    scryfall_id, face_index, name, mana_cost, type_line, oracle_text, colors_mask,
+    power, toughness, loyalty, defense, image_uri_small, image_uri_normal, image_uri_large
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteCardParts:
+DELETE FROM card_parts WHERE scryfall_id = ?;
+
+insertCardPart:
+INSERT OR REPLACE INTO card_parts(scryfall_id, related_scryfall_id, component, related_name)
+VALUES (?, ?, ?, ?);
+
+deleteFtsEntry:
+DELETE FROM cards_fts WHERE scryfall_id = ?;
+
+insertFtsEntry:
+INSERT INTO cards_fts(scryfall_id, name, printed_name, type_line, oracle_text, faces_text, set_code)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+upsertLegality:
+INSERT INTO card_legalities(oracle_id, format, status, updated_at)
+VALUES (?, ?, ?, ?)
+ON CONFLICT(oracle_id, format) DO UPDATE SET
+    status = excluded.status,
+    updated_at = excluded.updated_at;
+
+upsertPrice:
+INSERT INTO card_prices(
+    scryfall_id, provider, finish, currency, price_primary, price_low, price_avg, price_buylist, updated_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(scryfall_id, provider, finish) DO UPDATE SET
+    currency = excluded.currency,
+    price_primary = COALESCE(excluded.price_primary, card_prices.price_primary),
+    price_low = COALESCE(excluded.price_low, card_prices.price_low),
+    price_avg = COALESCE(excluded.price_avg, card_prices.price_avg),
+    price_buylist = COALESCE(excluded.price_buylist, card_prices.price_buylist),
+    updated_at = excluded.updated_at;
+
+upsertFxRate:
+INSERT INTO fx_rates(pair, rate, updated_at)
+VALUES (?, ?, ?)
+ON CONFLICT(pair) DO UPDATE SET
+    rate = excluded.rate,
+    updated_at = excluded.updated_at;
+
+selectFxRate:
+SELECT rate FROM fx_rates WHERE pair = ?;
+
+upsertSyncMeta:
+INSERT INTO catalog_sync_meta(source_key, etag, last_modified, remote_updated_at, local_synced_at, record_count, last_status)
+VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(source_key) DO UPDATE SET
+    etag = excluded.etag,
+    last_modified = excluded.last_modified,
+    remote_updated_at = excluded.remote_updated_at,
+    local_synced_at = excluded.local_synced_at,
+    record_count = excluded.record_count,
+    last_status = excluded.last_status;
+
+selectSyncMeta:
+SELECT * FROM catalog_sync_meta WHERE source_key = ?;
+
+selectAllSyncMeta:
+SELECT * FROM catalog_sync_meta;
+
+countCards:
+SELECT COUNT(*) FROM cards;
+
+countSets:
+SELECT COUNT(*) FROM sets;
+
+countPrices:
+SELECT COUNT(*) FROM card_prices;
+
+countLegalities:
+SELECT COUNT(*) FROM card_legalities;
+
+searchCardsFts:
+SELECT
+    c.scryfall_id,
+    c.oracle_id,
+    c.name,
+    c.set_code,
+    COALESCE(s.name, UPPER(c.set_code)) AS set_name,
+    c.collector_number,
+    c.mana_cost,
+    c.cmc,
+    c.type_line,
+    c.rarity,
+    c.layout,
+    c.color_identity_mask,
+    c.image_uri_small,
+    c.image_uri_normal,
+    p.price_primary,
+    p.price_low,
+    p.price_avg,
+    p.currency AS price_currency
+FROM cards_fts f
+JOIN cards c ON c.scryfall_id = f.scryfall_id
+LEFT JOIN sets s ON s.code = c.set_code
+LEFT JOIN card_prices p
+    ON p.scryfall_id = c.scryfall_id
+    AND p.provider = :provider
+    AND p.finish = 'nonfoil'
+WHERE cards_fts MATCH :ftsQuery
+ORDER BY bm25(cards_fts), c.released_at DESC
+LIMIT :limit;
+
+selectBrowseCards:
+SELECT
+    c.scryfall_id,
+    c.oracle_id,
+    c.name,
+    c.set_code,
+    COALESCE(s.name, UPPER(c.set_code)) AS set_name,
+    c.collector_number,
+    c.mana_cost,
+    c.cmc,
+    c.type_line,
+    c.rarity,
+    c.layout,
+    c.color_identity_mask,
+    c.image_uri_small,
+    c.image_uri_normal,
+    p.price_primary,
+    p.price_low,
+    p.price_avg,
+    p.currency AS price_currency
+FROM cards c
+LEFT JOIN sets s ON s.code = c.set_code
+LEFT JOIN card_prices p
+    ON p.scryfall_id = c.scryfall_id
+    AND p.provider = :provider
+    AND p.finish = 'nonfoil'
+WHERE c.is_token = 0
+ORDER BY CASE WHEN c.edhrec_rank IS NULL THEN 1 ELSE 0 END, c.edhrec_rank ASC, c.released_at DESC
+LIMIT :limit;
+
+selectCardDetailRow:
+SELECT
+    c.*,
+    COALESCE(s.name, UPPER(c.set_code)) AS set_name
+FROM cards c
+LEFT JOIN sets s ON s.code = c.set_code
+WHERE c.scryfall_id = ?;
+
+selectCardFaces:
+SELECT * FROM card_faces
+WHERE scryfall_id = ?
+ORDER BY face_index ASC;
+
+selectCardParts:
+SELECT * FROM card_parts
+WHERE scryfall_id = ?;
+
+selectCardLegalities:
+SELECT * FROM card_legalities
+WHERE oracle_id = ?;
+
+selectCardPrices:
+SELECT * FROM card_prices
+WHERE scryfall_id = ?
+ORDER BY provider ASC, finish ASC;

@@ -1,0 +1,211 @@
+package com.mtgmanager.core.database
+
+import com.mtgmanager.core.database.repository.CatalogRepository
+import com.mtgmanager.core.database.repository.UserSettingsRepository
+import com.mtgmanager.core.model.AppThemeMode
+import com.mtgmanager.core.model.CardFaceRecord
+import com.mtgmanager.core.model.CardFinish
+import com.mtgmanager.core.model.CardPriceRecord
+import com.mtgmanager.core.model.CatalogCardImportItem
+import com.mtgmanager.core.model.Currency
+import com.mtgmanager.core.model.ManaColor
+import com.mtgmanager.core.model.PriceMetric
+import com.mtgmanager.core.model.PriceStore
+import com.mtgmanager.core.model.SetRecord
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+class CatalogAndUserDatabaseTest {
+
+    @Test
+    fun fts5SearchMatchesDiacriticsOracleTextAndDoubleFacedBackFace() = runTest {
+        val bundle = DesktopDatabaseDriverFactory.createInMemory()
+        val repo = CatalogRepository(bundle.catalogDatabase)
+
+        repo.upsertSets(
+            listOf(
+                SetRecord("isd", "Innistrad", "expansion", "2011-09-30", 264, null, null, false),
+                SetRecord("ice", "Ice Age", "expansion", "1995-06-03", 383, null, null, false),
+            ),
+        )
+
+        repo.upsertCardsBatch(
+            cards = listOf(
+                CatalogCardImportItem(
+                    scryfallId = "scry-delver",
+                    oracleId = "ora-delver",
+                    name = "Delver of Secrets // Insectile Aberration",
+                    printedName = null,
+                    lang = "en",
+                    setCode = "isd",
+                    collectorNumber = "51",
+                    layout = "transform",
+                    manaCost = "{U}",
+                    cmc = 1.0,
+                    typeLine = "Creature — Human Wizard // Creature — Human Insect",
+                    oracleText = null,
+                    colorsMask = ManaColor.BLUE.bit,
+                    colorIdentityMask = ManaColor.BLUE.bit,
+                    keywordsCsv = "Flying,Transform",
+                    rarity = "common",
+                    finishesMask = CardFinish.NONFOIL.bit or CardFinish.FOIL.bit,
+                    frameEffectsCsv = "",
+                    borderColor = "black",
+                    artist = "Matt Stewart",
+                    releasedAt = "2011-09-30",
+                    power = "1",
+                    toughness = "1",
+                    loyalty = null,
+                    defense = null,
+                    edhrecRank = 420,
+                    isToken = false,
+                    isReserved = false,
+                    isPromo = false,
+                    imageUriSmall = null,
+                    imageUriNormal = null,
+                    imageUriLarge = null,
+                    imageUriArtCrop = null,
+                    cardmarketId = 100L,
+                    tcgplayerId = 200L,
+                    faces = listOf(
+                        CardFaceRecord(
+                            scryfallId = "scry-delver",
+                            faceIndex = 0,
+                            name = "Delver of Secrets",
+                            manaCost = "{U}",
+                            typeLine = "Creature — Human Wizard",
+                            oracleText = "At the beginning of your upkeep, look at the top card of your library.",
+                            colorsMask = ManaColor.BLUE.bit,
+                            power = "1",
+                            toughness = "1",
+                            loyalty = null,
+                            defense = null,
+                            imageUriSmall = null,
+                            imageUriNormal = null,
+                            imageUriLarge = null,
+                        ),
+                        CardFaceRecord(
+                            scryfallId = "scry-delver",
+                            faceIndex = 1,
+                            name = "Insectile Aberration",
+                            manaCost = null,
+                            typeLine = "Creature — Human Insect",
+                            oracleText = "Flying",
+                            colorsMask = ManaColor.BLUE.bit,
+                            power = "3",
+                            toughness = "2",
+                            loyalty = null,
+                            defense = null,
+                            imageUriSmall = null,
+                            imageUriNormal = null,
+                            imageUriLarge = null,
+                        ),
+                    ),
+                    parts = emptyList(),
+                    legalities = mapOf("commander" to "legal", "pauper" to "legal"),
+                    basePrices = listOf(
+                        CardPriceRecord(
+                            scryfallId = "scry-delver",
+                            provider = PriceStore.CARDMARKET,
+                            finish = CardFinish.NONFOIL,
+                            currency = Currency.EUR,
+                            pricePrimary = 0.95,
+                            priceLow = 0.50,
+                            priceAvg = 0.90,
+                            priceBuylist = null,
+                            updatedAt = 1000L,
+                        ),
+                    ),
+                ),
+                CatalogCardImportItem(
+                    scryfallId = "scry-limdul",
+                    oracleId = "ora-limdul",
+                    name = "Lim-Dûl's Vault",
+                    printedName = null,
+                    lang = "en",
+                    setCode = "ice",
+                    collectorNumber = "297",
+                    layout = "normal",
+                    manaCost = "{U}{B}",
+                    cmc = 2.0,
+                    typeLine = "Instant",
+                    oracleText = "Look at the top five cards of your library.",
+                    colorsMask = ManaColor.BLUE.bit or ManaColor.BLACK.bit,
+                    colorIdentityMask = ManaColor.BLUE.bit or ManaColor.BLACK.bit,
+                    keywordsCsv = "",
+                    rarity = "uncommon",
+                    finishesMask = CardFinish.NONFOIL.bit,
+                    frameEffectsCsv = "",
+                    borderColor = "black",
+                    artist = "Rob Alexander",
+                    releasedAt = "1995-06-03",
+                    power = null,
+                    toughness = null,
+                    loyalty = null,
+                    defense = null,
+                    edhrecRank = 310,
+                    isToken = false,
+                    isReserved = false,
+                    isPromo = false,
+                    imageUriSmall = null,
+                    imageUriNormal = null,
+                    imageUriLarge = null,
+                    imageUriArtCrop = null,
+                    cardmarketId = 101L,
+                    tcgplayerId = 201L,
+                    faces = emptyList(),
+                    parts = emptyList(),
+                    legalities = mapOf("commander" to "legal"),
+                    basePrices = emptyList(),
+                ),
+            ),
+            updatedAtMillis = 1000L,
+        )
+
+        // Search by DFC back face name
+        val backFaceHits = repo.searchCards("Insectile", PriceStore.CARDMARKET, PriceMetric.TREND, Currency.EUR)
+        assertEquals(1, backFaceHits.size)
+        assertEquals("scry-delver", backFaceHits.first().scryfallId)
+        assertEquals(0.95, backFaceHits.first().primaryPrice)
+
+        // Search without diacritics ("Lim-Dul" matches "Lim-Dûl's Vault")
+        val diacriticHits = repo.searchCards("Lim-Dul", PriceStore.CARDMARKET, PriceMetric.TREND, Currency.EUR)
+        assertEquals(1, diacriticHits.size)
+        assertEquals("scry-limdul", diacriticHits.first().scryfallId)
+
+        // Detail includes faces & legalities
+        val detail = repo.getCardDetail("scry-delver")
+        assertNotNull(detail)
+        assertEquals(2, detail.faces.size)
+        assertEquals(2, detail.legalities.size)
+    }
+
+    @Test
+    fun userSettingsPersistAndCoalesceSyncOutbox() = runTest {
+        val bundle = DesktopDatabaseDriverFactory.createInMemory()
+        val settingsRepo = UserSettingsRepository(bundle.userDatabase, deviceId = "test-pc")
+
+        settingsRepo.ensureInitialized()
+        val initial = settingsRepo.getCurrentSettings()
+        assertEquals(PriceStore.CARDMARKET, initial.priceProvider)
+        assertEquals(AppThemeMode.DARK, initial.themeMode)
+
+        // 3 consecutive updates should coalesce into 1 single sync_outbox entry
+        settingsRepo.updateSettings { it.copy(themeMode = AppThemeMode.LIGHT) }
+        settingsRepo.updateSettings { it.copy(priceProvider = PriceStore.TCGPLAYER, displayCurrency = Currency.USD) }
+        settingsRepo.updateSettings { it.copy(autoUpdateWifiOnly = false) }
+
+        val updated = settingsRepo.observeSettings().first()
+        assertEquals(AppThemeMode.LIGHT, updated.themeMode)
+        assertEquals(PriceStore.TCGPLAYER, updated.priceProvider)
+        assertEquals(Currency.USD, updated.displayCurrency)
+        assertTrue(!updated.autoUpdateWifiOnly)
+
+        val pendingOutbox = settingsRepo.observePendingOutboxCount().first()
+        assertEquals(1L, pendingOutbox)
+    }
+}

@@ -1,0 +1,130 @@
+package com.mtgmanager.core.sync
+
+import com.mtgmanager.core.database.repository.CatalogRepository
+import com.mtgmanager.core.database.repository.CatalogSyncMetaRecord
+import com.mtgmanager.core.model.CatalogSyncProgress
+import com.mtgmanager.core.model.CatalogSyncStage
+import com.mtgmanager.core.network.ScryfallApiClient
+
+class ScryfallCatalogPriceSource(
+    private val scryfallApiClient: ScryfallApiClient,
+    private val catalogRepository: CatalogRepository,
+    private val clockMillis: () -> Long = { System.currentTimeMillis() },
+) : PriceSource {
+
+    override val id: String = CatalogRepository.SOURCE_SCRYFALL_DEFAULT_CARDS
+    override val displayName: String = "Scryfall Bulk (Catalogo + Legalità + Prezzi base)"
+    override val supportsCatalogMetadata: Boolean = true
+
+    override suspend fun sync(
+        forceRefresh: Boolean,
+        onProgress: (CatalogSyncProgress) -> Unit,
+    ): PriceSourceSyncResult {
+        onProgress(
+            CatalogSyncProgress(
+                stage = CatalogSyncStage.CHECKING,
+                isRunning = true,
+                message = "Verifica disponibilità bulk Scryfall…",
+            ),
+        )
+
+        val descriptor = scryfallApiClient.fetchBulkDataDescriptor(type = "default_cards")
+        val existingMeta = catalogRepository.getSyncMeta(CatalogRepository.SOURCE_SCRYFALL_DEFAULT_CARDS)
+
+        if (!forceRefresh && existingMeta?.remoteUpdatedAt == descriptor.updatedAt && existingMeta.recordCount > 0L) {
+            return PriceSourceSyncResult(
+                sourceId = id,
+                updated = false,
+                recordCount = existingMeta.recordCount,
+                summary = "Catalogo Scryfall già aggiornato (${descriptor.updatedAt})",
+            )
+        }
+
+        val now = clockMillis()
+
+        // 1. Sync sets metadata first so set names & release dates are ready
+        onProgress(
+            CatalogSyncProgress(
+                stage = CatalogSyncStage.SYNCING_SETS,
+                isRunning = true,
+                message = "Download lista espansioni MTG da Scryfall…",
+            ),
+        )
+        val sets = scryfallApiClient.fetchAllSets()
+        catalogRepository.upsertSets(sets)
+        catalogRepository.saveSyncMeta(
+            CatalogSyncMetaRecord(
+                sourceKey = CatalogRepository.SOURCE_SCRYFALL_SETS,
+                etag = null,
+                lastModified = null,
+                remoteUpdatedAt = descriptor.updatedAt,
+                localSyncedAt = now,
+                recordCount = sets.size.toLong(),
+                lastStatus = "ok",
+            ),
+        )
+
+        // 2. Stream default_cards JSONL.gz with O(1) RAM overhead
+        val downloadUri = descriptor.preferredDownloadUri
+        if (downloadUri.isBlank()) {
+            error("URL di download bulk Scryfall mancante")
+        }
+
+        onProgress(
+            CatalogSyncProgress(
+                stage = CatalogSyncStage.SYNCING_CATALOG,
+                isRunning = true,
+                message = "Download e importazione streaming Scryfall…",
+                processedItems = 0L,
+            ),
+        )
+
+        val outcome = scryfallApiClient.streamDefaultCardsBulk(
+            downloadUrl = downloadUri,
+            ifNoneMatch = if (forceRefresh) null else existingMeta?.etag,
+            updatedAtMillis = now,
+            batchSize = 500,
+        ) { batch, totalParsed ->
+            catalogRepository.upsertCardsBatch(batch, now)
+            // ~105k cards in default_cards -> smooth approximate progress indicator
+            val approxFraction = (totalParsed.toFloat() / 105_000f).coerceIn(0.02f, 0.98f)
+            onProgress(
+                CatalogSyncProgress(
+                    stage = CatalogSyncStage.SYNCING_CATALOG,
+                    isRunning = true,
+                    message = "Importazione Scryfall: $totalParsed carte elaborate…",
+                    processedItems = totalParsed,
+                    progressFraction = approxFraction,
+                ),
+            )
+        }
+
+        if (outcome.notModified) {
+            return PriceSourceSyncResult(
+                sourceId = id,
+                updated = false,
+                recordCount = existingMeta?.recordCount ?: 0L,
+                summary = "Catalogo Scryfall invariato (HTTP 304)",
+            )
+        }
+
+        catalogRepository.saveSyncMeta(
+            CatalogSyncMetaRecord(
+                sourceKey = CatalogRepository.SOURCE_SCRYFALL_DEFAULT_CARDS,
+                etag = outcome.etag,
+                lastModified = outcome.lastModified,
+                remoteUpdatedAt = descriptor.updatedAt,
+                localSyncedAt = clockMillis(),
+                recordCount = outcome.recordCount,
+                lastStatus = "ok",
+            ),
+        )
+
+        return PriceSourceSyncResult(
+            sourceId = id,
+            updated = true,
+            recordCount = outcome.recordCount,
+            summary = "Importate ${outcome.recordCount} carte e ${sets.size} espansioni da Scryfall",
+        )
+    }
+}

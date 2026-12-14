@@ -1,0 +1,211 @@
+-- ============================================================================
+-- user_data.db — Offline-First Single Source of Truth + Sync Outbox
+-- ============================================================================
+
+CREATE TABLE user_settings (
+    id TEXT NOT NULL PRIMARY KEY,
+    price_provider TEXT NOT NULL DEFAULT 'cardmarket',
+    price_metric TEXT NOT NULL DEFAULT 'trend',
+    display_currency TEXT NOT NULL DEFAULT 'EUR',
+    theme_mode TEXT NOT NULL DEFAULT 'dark',
+    preferred_language TEXT NOT NULL DEFAULT 'en',
+    auto_update_wifi_only INTEGER NOT NULL DEFAULT 1,
+    legality_alerts_enabled INTEGER NOT NULL DEFAULT 1,
+    updated_at INTEGER NOT NULL,
+    updated_by_device TEXT NOT NULL
+);
+
+CREATE TABLE binders (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL,
+    description TEXT,
+    color_hex TEXT,
+    icon_name TEXT,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    include_in_total_value INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER,
+    updated_by_device TEXT NOT NULL
+);
+
+CREATE TABLE collection_entries (
+    id TEXT NOT NULL PRIMARY KEY,
+    binder_id TEXT NOT NULL REFERENCES binders(id),
+    scryfall_id TEXT NOT NULL,
+    oracle_id TEXT NOT NULL,
+    quantity INTEGER NOT NULL DEFAULT 1,
+    finish TEXT NOT NULL DEFAULT 'nonfoil',
+    condition TEXT NOT NULL DEFAULT 'NM',
+    language TEXT NOT NULL DEFAULT 'en',
+    is_altered INTEGER NOT NULL DEFAULT 0,
+    is_signed INTEGER NOT NULL DEFAULT 0,
+    is_misprint INTEGER NOT NULL DEFAULT 0,
+    purchase_price REAL,
+    purchase_currency TEXT,
+    purchased_at INTEGER,
+    notes TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER,
+    updated_by_device TEXT NOT NULL
+);
+CREATE INDEX idx_coll_binder_active ON collection_entries(binder_id, deleted_at);
+CREATE INDEX idx_coll_scryfall ON collection_entries(scryfall_id);
+CREATE INDEX idx_coll_oracle ON collection_entries(oracle_id);
+
+CREATE TABLE decks (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    format TEXT NOT NULL,
+    description TEXT,
+    cover_scryfall_id TEXT,
+    color_identity_mask INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER,
+    updated_by_device TEXT NOT NULL
+);
+
+CREATE TABLE deck_cards (
+    id TEXT NOT NULL PRIMARY KEY,
+    deck_id TEXT NOT NULL REFERENCES decks(id),
+    scryfall_id TEXT NOT NULL,
+    oracle_id TEXT NOT NULL,
+    board TEXT NOT NULL DEFAULT 'main',
+    quantity INTEGER NOT NULL DEFAULT 1,
+    finish TEXT NOT NULL DEFAULT 'nonfoil',
+    category_tag TEXT,
+    is_proxy INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER,
+    updated_by_device TEXT NOT NULL
+);
+CREATE INDEX idx_deck_cards_active ON deck_cards(deck_id, deleted_at);
+CREATE INDEX idx_deck_cards_oracle ON deck_cards(oracle_id);
+
+CREATE TABLE valuation_snapshots (
+    id TEXT NOT NULL PRIMARY KEY,
+    scope_type TEXT NOT NULL,
+    scope_id TEXT,
+    snapshot_date TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    currency TEXT NOT NULL,
+    total_value REAL NOT NULL,
+    card_count INTEGER NOT NULL,
+    priced_card_count INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER,
+    updated_by_device TEXT NOT NULL,
+    UNIQUE (scope_type, scope_id, snapshot_date, provider)
+);
+
+CREATE TABLE deck_legality_snapshots (
+    deck_id TEXT NOT NULL,
+    oracle_id TEXT NOT NULL,
+    format TEXT NOT NULL,
+    last_known_status TEXT NOT NULL,
+    checked_at INTEGER NOT NULL,
+    PRIMARY KEY (deck_id, oracle_id, format)
+);
+
+CREATE TABLE deck_legality_alerts (
+    id TEXT NOT NULL PRIMARY KEY,
+    deck_id TEXT NOT NULL,
+    oracle_id TEXT NOT NULL,
+    card_name TEXT NOT NULL,
+    format TEXT NOT NULL,
+    previous_status TEXT NOT NULL,
+    new_status TEXT NOT NULL,
+    detected_at INTEGER NOT NULL,
+    is_read INTEGER NOT NULL DEFAULT 0,
+    dismissed_at INTEGER
+);
+CREATE INDEX idx_alerts_unread ON deck_legality_alerts(deck_id, is_read, dismissed_at);
+
+CREATE TABLE sync_outbox (
+    seq_id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    entity_type TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    operation TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    client_updated_at INTEGER NOT NULL,
+    retry_count INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    created_at INTEGER NOT NULL,
+    UNIQUE (entity_type, entity_id)
+);
+
+CREATE TABLE sync_state (
+    entity_type TEXT NOT NULL PRIMARY KEY,
+    last_server_sync_at TEXT,
+    last_push_at INTEGER,
+    synced_user_id TEXT
+);
+
+-- ============================================================================
+-- Queries
+-- ============================================================================
+
+selectSettings:
+SELECT * FROM user_settings WHERE id = 'default';
+
+upsertSettings:
+INSERT INTO user_settings(
+    id, price_provider, price_metric, display_currency, theme_mode,
+    preferred_language, auto_update_wifi_only, legality_alerts_enabled,
+    updated_at, updated_by_device
+)
+VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(id) DO UPDATE SET
+    price_provider = excluded.price_provider,
+    price_metric = excluded.price_metric,
+    display_currency = excluded.display_currency,
+    theme_mode = excluded.theme_mode,
+    preferred_language = excluded.preferred_language,
+    auto_update_wifi_only = excluded.auto_update_wifi_only,
+    legality_alerts_enabled = excluded.legality_alerts_enabled,
+    updated_at = excluded.updated_at,
+    updated_by_device = excluded.updated_by_device;
+
+selectActiveBinders:
+SELECT * FROM binders
+WHERE deleted_at IS NULL
+ORDER BY sort_order ASC, created_at ASC;
+
+countAllBinders:
+SELECT COUNT(*) FROM binders;
+
+insertBinderIfMissing:
+INSERT OR IGNORE INTO binders(
+    id, name, type, description, color_hex, icon_name, sort_order,
+    include_in_total_value, created_at, updated_at, deleted_at, updated_by_device
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?);
+
+enqueueOutbox:
+INSERT INTO sync_outbox(
+    entity_type, entity_id, operation, payload_json, client_updated_at, retry_count, last_error, created_at
+)
+VALUES (?, ?, ?, ?, ?, 0, NULL, ?)
+ON CONFLICT(entity_type, entity_id) DO UPDATE SET
+    operation = excluded.operation,
+    payload_json = excluded.payload_json,
+    client_updated_at = excluded.client_updated_at,
+    retry_count = 0,
+    last_error = NULL;
+
+countOutboxPending:
+SELECT COUNT(*) FROM sync_outbox;
+
+selectOutboxBatch:
+SELECT * FROM sync_outbox
+ORDER BY seq_id ASC
+LIMIT ?;
+
+countUnreadLegalityAlerts:
+SELECT COUNT(*) FROM deck_legality_alerts
+WHERE is_read = 0 AND dismissed_at IS NULL;
