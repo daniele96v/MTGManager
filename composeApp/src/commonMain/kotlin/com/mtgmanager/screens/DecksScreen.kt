@@ -137,7 +137,7 @@ fun DecksScreen(
     onDismissAlert: (String) -> Unit,
     onOpenImport: () -> Unit,
     onExportSelectedDeck: () -> Unit,
-    onOpenCardInCatalog: (String) -> Unit,
+    onInspectDeckCard: (deckCardId: String, scryfallId: String) -> Unit,
     onCopyCardName: (String) -> Unit,
 ) {
     val widthClass = LocalWindowWidthClass.current
@@ -343,7 +343,7 @@ fun DecksScreen(
                             onIncrement = { id -> onAdjustDeckCardQty(id, +1) },
                             onDecrement = { id -> onAdjustDeckCardQty(id, -1) },
                             onMoveBoard = onMoveDeckCardBoard,
-                            onOpenCardInCatalog = onOpenCardInCatalog,
+                            onInspectDeckCard = onInspectDeckCard,
                             onCopyCardName = onCopyCardName,
                             onOpenAddCard = {
                                 onDeckCardSearchChange("")
@@ -466,7 +466,7 @@ private fun DeckCardListTab(
     onIncrement: (String) -> Unit,
     onDecrement: (String) -> Unit,
     onMoveBoard: (String, DeckBoard) -> Unit,
-    onOpenCardInCatalog: (String) -> Unit,
+    onInspectDeckCard: (deckCardId: String, scryfallId: String) -> Unit,
     onCopyCardName: (String) -> Unit,
     onOpenAddCard: () -> Unit,
 ) {
@@ -614,7 +614,7 @@ private fun DeckCardListTab(
                             legalityWarning = item.legalityStatus.takeIf {
                                 it == LegalityStatus.BANNED || it == LegalityStatus.NOT_LEGAL
                             },
-                            onCardClick = { onOpenCardInCatalog(item.entry.scryfallId) },
+                            onCardClick = { onInspectDeckCard(item.entry.id, item.entry.scryfallId) },
                             onCopyName = { onCopyCardName(item.cardName) },
                             onIncrement = { onIncrement(item.entry.id) },
                             onDecrement = { onDecrement(item.entry.id) },
@@ -652,7 +652,7 @@ private fun DeckCardListTab(
                                 val target = if (item.entry.board == DeckBoard.COMMANDER) DeckBoard.MAIN else DeckBoard.COMMANDER
                                 onMoveBoard(item.entry.id, target)
                             },
-                            onOpenCard = { onOpenCardInCatalog(item.entry.scryfallId) },
+                            onOpenCard = { onInspectDeckCard(item.entry.id, item.entry.scryfallId) },
                             onCopyCardName = { onCopyCardName(item.cardName) },
                         )
                     }
