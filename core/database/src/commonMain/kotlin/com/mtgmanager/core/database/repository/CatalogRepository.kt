@@ -1,0 +1,449 @@
+package com.mtgmanager.core.database.repository
+
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
+import app.cash.sqldelight.coroutines.mapToOne
+import com.mtgmanager.core.database.catalog.CatalogDatabase
+import com.mtgmanager.core.model.CardFaceRecord
+import com.mtgmanager.core.model.CardFinish
+import com.mtgmanager.core.model.CardLayout
+import com.mtgmanager.core.model.CardPartRecord
+import com.mtgmanager.core.model.CardPriceRecord
+import com.mtgmanager.core.model.CardRarity
+import com.mtgmanager.core.model.CatalogCardDetail
+import com.mtgmanager.core.model.CatalogCardImportItem
+import com.mtgmanager.core.model.CatalogCardSummary
+import com.mtgmanager.core.model.CatalogStats
+import com.mtgmanager.core.model.Currency
+import com.mtgmanager.core.model.LegalityStatus
+import com.mtgmanager.core.model.MtgFormat
+import com.mtgmanager.core.model.PriceConverter
+import com.mtgmanager.core.model.PriceMetric
+import com.mtgmanager.core.model.PriceStore
+import com.mtgmanager.core.model.SetRecord
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.withContext
+
+data class CatalogSyncMetaRecord(
+    val sourceKey: String,
+    val etag: String?,
+    val lastModified: String?,
+    val remoteUpdatedAt: String?,
+    val localSyncedAt: Long?,
+    val recordCount: Long,
+    val lastStatus: String,
+)
+
+class CatalogRepository(
+    private val db: CatalogDatabase,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
+    private val queries = db.catalogQueries
+
+    fun observeStats(): Flow<CatalogStats> = combine(
+        queries.countCards().asFlow().mapToOne(ioDispatcher),
+        queries.countSets().asFlow().mapToOne(ioDispatcher),
+        queries.countPrices().asFlow().mapToOne(ioDispatcher),
+        queries.countLegalities().asFlow().mapToOne(ioDispatcher),
+        queries.selectAllSyncMeta().asFlow().mapToList(ioDispatcher),
+    ) { cardCount, setCount, priceCount, legalityCount, metas ->
+        val catalogSync = metas.firstOrNull { it.source_key == SOURCE_SCRYFALL_DEFAULT_CARDS }?.local_synced_at
+        val mtgJsonSync = metas.firstOrNull { it.source_key == SOURCE_MTGJSON_PRICES_TODAY }?.local_synced_at
+        val lastPriceSync = listOfNotNull(catalogSync, mtgJsonSync).maxOrNull()
+        val eurToUsd = queries.selectFxRate(FX_PAIR_EUR_USD).executeAsOneOrNull() ?: DEFAULT_EUR_TO_USD
+        CatalogStats(
+            cardCount = cardCount,
+            setCount = setCount,
+            priceCount = priceCount,
+            legalityCount = legalityCount,
+            lastCatalogSyncAt = catalogSync,
+            lastPriceSyncAt = lastPriceSync,
+            eurToUsdRate = eurToUsd,
+        )
+    }
+
+    suspend fun getSyncMeta(sourceKey: String): CatalogSyncMetaRecord? = withContext(ioDispatcher) {
+        queries.selectSyncMeta(sourceKey).executeAsOneOrNull()?.let { row ->
+            CatalogSyncMetaRecord(
+                sourceKey = row.source_key,
+                etag = row.etag,
+                lastModified = row.last_modified,
+                remoteUpdatedAt = row.remote_updated_at,
+                localSyncedAt = row.local_synced_at,
+                recordCount = row.record_count,
+                lastStatus = row.last_status,
+            )
+        }
+    }
+
+    suspend fun saveSyncMeta(meta: CatalogSyncMetaRecord) = withContext(ioDispatcher) {
+        queries.upsertSyncMeta(
+            source_key = meta.sourceKey,
+            etag = meta.etag,
+            last_modified = meta.lastModified,
+            remote_updated_at = meta.remoteUpdatedAt,
+            local_synced_at = meta.localSyncedAt,
+            record_count = meta.recordCount,
+            last_status = meta.lastStatus,
+        )
+    }
+
+    suspend fun upsertSets(sets: List<SetRecord>) = withContext(ioDispatcher) {
+        if (sets.isEmpty()) return@withContext
+        db.transaction {
+            sets.forEach { set ->
+                queries.upsertSet(
+                    code = set.code,
+                    name = set.name,
+                    set_type = set.setType,
+                    released_at = set.releasedAt,
+                    card_count = set.cardCount.toLong(),
+                    icon_svg_uri = set.iconSvgUri,
+                    parent_set_code = set.parentSetCode,
+                    is_digital = if (set.isDigital) 1L else 0L,
+                )
+            }
+        }
+    }
+
+    suspend fun upsertCardsBatch(cards: List<CatalogCardImportItem>, updatedAtMillis: Long) = withContext(ioDispatcher) {
+        if (cards.isEmpty()) return@withContext
+        db.transaction {
+            cards.forEach { card ->
+                queries.upsertCard(
+                    scryfall_id = card.scryfallId,
+                    oracle_id = card.oracleId,
+                    mtgjson_uuid = null,
+                    name = card.name,
+                    printed_name = card.printedName,
+                    lang = card.lang,
+                    set_code = card.setCode,
+                    collector_number = card.collectorNumber,
+                    layout = card.layout,
+                    mana_cost = card.manaCost,
+                    cmc = card.cmc,
+                    type_line = card.typeLine,
+                    oracle_text = card.oracleText,
+                    colors_mask = card.colorsMask.toLong(),
+                    color_identity_mask = card.colorIdentityMask.toLong(),
+                    keywords_csv = card.keywordsCsv,
+                    rarity = card.rarity,
+                    finishes_mask = card.finishesMask.toLong(),
+                    frame_effects_csv = card.frameEffectsCsv,
+                    border_color = card.borderColor,
+                    artist = card.artist,
+                    released_at = card.releasedAt,
+                    power = card.power,
+                    toughness = card.toughness,
+                    loyalty = card.loyalty,
+                    defense = card.defense,
+                    edhrec_rank = card.edhrecRank?.toLong(),
+                    is_token = if (card.isToken) 1L else 0L,
+                    is_reserved = if (card.isReserved) 1L else 0L,
+                    is_promo = if (card.isPromo) 1L else 0L,
+                    image_uri_small = card.imageUriSmall,
+                    image_uri_normal = card.imageUriNormal,
+                    image_uri_large = card.imageUriLarge,
+                    image_uri_art_crop = card.imageUriArtCrop,
+                    cardmarket_id = card.cardmarketId,
+                    tcgplayer_id = card.tcgplayerId,
+                )
+
+                if (card.faces.isNotEmpty()) {
+                    queries.deleteCardFaces(card.scryfallId)
+                    card.faces.forEach { face ->
+                        queries.insertCardFace(
+                            scryfall_id = face.scryfallId,
+                            face_index = face.faceIndex.toLong(),
+                            name = face.name,
+                            mana_cost = face.manaCost,
+                            type_line = face.typeLine,
+                            oracle_text = face.oracleText,
+                            colors_mask = face.colorsMask.toLong(),
+                            power = face.power,
+                            toughness = face.toughness,
+                            loyalty = face.loyalty,
+                            defense = face.defense,
+                            image_uri_small = face.imageUriSmall,
+                            image_uri_normal = face.imageUriNormal,
+                            image_uri_large = face.imageUriLarge,
+                        )
+                    }
+                }
+
+                if (card.parts.isNotEmpty()) {
+                    queries.deleteCardParts(card.scryfallId)
+                    card.parts.forEach { part ->
+                        queries.insertCardPart(
+                            scryfall_id = part.scryfallId,
+                            related_scryfall_id = part.relatedScryfallId,
+                            component = part.component,
+                            related_name = part.relatedName,
+                        )
+                    }
+                }
+
+                val aggregatedFacesText = card.faces.joinToString(" ") { face ->
+                    listOfNotNull(face.name, face.typeLine, face.oracleText).joinToString(" ")
+                }
+                queries.deleteFtsEntry(card.scryfallId)
+                queries.insertFtsEntry(
+                    scryfall_id = card.scryfallId,
+                    name = card.name,
+                    printed_name = card.printedName.orEmpty(),
+                    type_line = card.typeLine,
+                    oracle_text = card.oracleText.orEmpty(),
+                    faces_text = aggregatedFacesText,
+                    set_code = card.setCode,
+                )
+
+                card.legalities.forEach { (format, status) ->
+                    queries.upsertLegality(
+                        oracle_id = card.oracleId,
+                        format = format,
+                        status = status,
+                        updated_at = updatedAtMillis,
+                    )
+                }
+
+                card.basePrices.forEach { price ->
+                    queries.upsertPrice(
+                        scryfall_id = price.scryfallId,
+                        provider = price.provider.dbKey,
+                        finish = price.finish.dbKey,
+                        currency = price.currency.code,
+                        price_primary = price.pricePrimary,
+                        price_low = price.priceLow,
+                        price_avg = price.priceAvg,
+                        price_buylist = price.priceBuylist,
+                        updated_at = price.updatedAt,
+                    )
+                }
+            }
+        }
+    }
+
+    suspend fun updateMtgJsonMappingsBatch(pairs: List<Pair<String, String>>) = withContext(ioDispatcher) {
+        if (pairs.isEmpty()) return@withContext
+        db.transaction {
+            pairs.forEach { (mtgJsonUuid, scryfallId) ->
+                queries.updateCardMtgJsonUuid(mtgjson_uuid = mtgJsonUuid, scryfall_id = scryfallId)
+            }
+        }
+    }
+
+    suspend fun getMtgJsonToScryfallMap(): Map<String, String> = withContext(ioDispatcher) {
+        val rows = queries.selectAllMtgJsonMappings().executeAsList()
+        val map = HashMap<String, String>(rows.size)
+        rows.forEach { row ->
+            val uuid = row.mtgjson_uuid
+            if (!uuid.isNullOrBlank()) {
+                map[uuid] = row.scryfall_id
+            }
+        }
+        map
+    }
+
+    suspend fun upsertPricesBatch(prices: List<CardPriceRecord>) = withContext(ioDispatcher) {
+        if (prices.isEmpty()) return@withContext
+        db.transaction {
+            prices.forEach { price ->
+                queries.upsertPrice(
+                    scryfall_id = price.scryfallId,
+                    provider = price.provider.dbKey,
+                    finish = price.finish.dbKey,
+                    currency = price.currency.code,
+                    price_primary = price.pricePrimary,
+                    price_low = price.priceLow,
+                    price_avg = price.priceAvg,
+                    price_buylist = price.priceBuylist,
+                    updated_at = price.updatedAt,
+                )
+            }
+        }
+    }
+
+    suspend fun upsertFxRates(eurToUsd: Double, updatedAtMillis: Long) = withContext(ioDispatcher) {
+        if (eurToUsd <= 0.0) return@withContext
+        db.transaction {
+            queries.upsertFxRate(FX_PAIR_EUR_USD, eurToUsd, updatedAtMillis)
+            queries.upsertFxRate(FX_PAIR_USD_EUR, 1.0 / eurToUsd, updatedAtMillis)
+        }
+    }
+
+    suspend fun getEurToUsdRate(): Double = withContext(ioDispatcher) {
+        queries.selectFxRate(FX_PAIR_EUR_USD).executeAsOneOrNull() ?: DEFAULT_EUR_TO_USD
+    }
+
+    suspend fun searchCards(
+        query: String,
+        store: PriceStore,
+        metric: PriceMetric,
+        displayCurrency: Currency,
+        limit: Long = 100L,
+    ): List<CatalogCardSummary> = withContext(ioDispatcher) {
+        val fx = getEurToUsdRate()
+        val ftsQuery = buildFtsMatchQuery(query)
+        if (ftsQuery == null) {
+            queries.selectBrowseCards(provider = store.dbKey, limit = limit).executeAsList().map { row ->
+                val rawPrice = pickMetric(row.price_primary, row.price_low, row.price_avg, metric)
+                val sourceCurrency = row.price_currency?.let(Currency::fromCode) ?: store.nativeCurrency
+                val converted = PriceConverter.convert(rawPrice, sourceCurrency, displayCurrency, fx)
+                CatalogCardSummary(
+                    scryfallId = row.scryfall_id,
+                    oracleId = row.oracle_id,
+                    name = row.name,
+                    setCode = row.set_code.uppercase(),
+                    setName = row.set_name,
+                    collectorNumber = row.collector_number,
+                    manaCost = row.mana_cost,
+                    cmc = row.cmc,
+                    typeLine = row.type_line,
+                    rarity = CardRarity.fromDbKey(row.rarity),
+                    layout = CardLayout.fromDbKey(row.layout),
+                    colorIdentityMask = row.color_identity_mask.toInt(),
+                    imageUriSmall = row.image_uri_small,
+                    imageUriNormal = row.image_uri_normal,
+                    primaryPrice = converted.amount,
+                    priceCurrency = converted.currency,
+                )
+            }
+        } else {
+            queries.searchCardsFts(provider = store.dbKey, ftsQuery = ftsQuery, limit = limit).executeAsList().map { row ->
+                val rawPrice = pickMetric(row.price_primary, row.price_low, row.price_avg, metric)
+                val sourceCurrency = row.price_currency?.let(Currency::fromCode) ?: store.nativeCurrency
+                val converted = PriceConverter.convert(rawPrice, sourceCurrency, displayCurrency, fx)
+                CatalogCardSummary(
+                    scryfallId = row.scryfall_id,
+                    oracleId = row.oracle_id,
+                    name = row.name,
+                    setCode = row.set_code.uppercase(),
+                    setName = row.set_name,
+                    collectorNumber = row.collector_number,
+                    manaCost = row.mana_cost,
+                    cmc = row.cmc,
+                    typeLine = row.type_line,
+                    rarity = CardRarity.fromDbKey(row.rarity),
+                    layout = CardLayout.fromDbKey(row.layout),
+                    colorIdentityMask = row.color_identity_mask.toInt(),
+                    imageUriSmall = row.image_uri_small,
+                    imageUriNormal = row.image_uri_normal,
+                    primaryPrice = converted.amount,
+                    priceCurrency = converted.currency,
+                )
+            }
+        }
+    }
+
+    suspend fun getCardDetail(scryfallId: String): CatalogCardDetail? = withContext(ioDispatcher) {
+        val row = queries.selectCardDetailRow(scryfallId).executeAsOneOrNull() ?: return@withContext null
+        val faces = queries.selectCardFaces(scryfallId).executeAsList().map { f ->
+            CardFaceRecord(
+                scryfallId = f.scryfall_id,
+                faceIndex = f.face_index.toInt(),
+                name = f.name,
+                manaCost = f.mana_cost,
+                typeLine = f.type_line,
+                oracleText = f.oracle_text,
+                colorsMask = f.colors_mask.toInt(),
+                power = f.power,
+                toughness = f.toughness,
+                loyalty = f.loyalty,
+                defense = f.defense,
+                imageUriSmall = f.image_uri_small,
+                imageUriNormal = f.image_uri_normal,
+                imageUriLarge = f.image_uri_large,
+            )
+        }
+        val parts = queries.selectCardParts(scryfallId).executeAsList().map { p ->
+            CardPartRecord(
+                scryfallId = p.scryfall_id,
+                relatedScryfallId = p.related_scryfall_id,
+                component = p.component,
+                relatedName = p.related_name,
+            )
+        }
+        val legalities = buildMap {
+            queries.selectCardLegalities(row.oracle_id).executeAsList().forEach { l ->
+                val format = MtgFormat.entries.firstOrNull { it.dbKey == l.format }
+                if (format != null) {
+                    put(format, LegalityStatus.fromDbKey(l.status))
+                }
+            }
+        }
+        val prices = queries.selectCardPrices(scryfallId).executeAsList().map { p ->
+            CardPriceRecord(
+                scryfallId = p.scryfall_id,
+                provider = PriceStore.fromDbKey(p.provider),
+                finish = CardFinish.fromDbKey(p.finish),
+                currency = Currency.fromCode(p.currency),
+                pricePrimary = p.price_primary,
+                priceLow = p.price_low,
+                priceAvg = p.price_avg,
+                priceBuylist = p.price_buylist,
+                updatedAt = p.updated_at,
+            )
+        }
+
+        CatalogCardDetail(
+            scryfallId = row.scryfall_id,
+            oracleId = row.oracle_id,
+            name = row.name,
+            setCode = row.set_code.uppercase(),
+            setName = row.set_name,
+            collectorNumber = row.collector_number,
+            manaCost = row.mana_cost,
+            cmc = row.cmc,
+            typeLine = row.type_line,
+            oracleText = row.oracle_text,
+            rarity = CardRarity.fromDbKey(row.rarity),
+            layout = CardLayout.fromDbKey(row.layout),
+            colorIdentityMask = row.color_identity_mask.toInt(),
+            artist = row.artist,
+            releasedAt = row.released_at,
+            power = row.power,
+            toughness = row.toughness,
+            loyalty = row.loyalty,
+            imageUriNormal = row.image_uri_normal,
+            imageUriLarge = row.image_uri_large,
+            faces = faces,
+            parts = parts,
+            legalities = legalities,
+            prices = prices,
+        )
+    }
+
+    private fun pickMetric(primary: Double?, low: Double?, avg: Double?, metric: PriceMetric): Double? = when (metric) {
+        PriceMetric.TREND -> primary ?: avg ?: low
+        PriceMetric.LOW -> low ?: primary
+        PriceMetric.AVG -> avg ?: primary
+    }
+
+    companion object {
+        const val SOURCE_SCRYFALL_SETS = "scryfall_sets"
+        const val SOURCE_SCRYFALL_DEFAULT_CARDS = "scryfall_default_cards"
+        const val SOURCE_MTGJSON_IDENTIFIERS = "mtgjson_identifiers"
+        const val SOURCE_MTGJSON_PRICES_TODAY = "mtgjson_prices_today"
+        const val SOURCE_SUPABASE_PRICE_DELTA = "supabase_price_delta"
+        const val SOURCE_FX_RATES = "fx_rates"
+
+        const val FX_PAIR_EUR_USD = "EUR_USD"
+        const val FX_PAIR_USD_EUR = "USD_EUR"
+        const val DEFAULT_EUR_TO_USD = 1.08
+
+        /**
+         * Safely converts free-form user input into an FTS5 prefix MATCH expression.
+         */
+        fun buildFtsMatchQuery(raw: String): String? {
+            val tokens = raw.trim()
+                .split(Regex("[\\s\"'*^():/\\\\,.;!?-]+"))
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+            if (tokens.isEmpty()) return null
+            return tokens.joinToString(" ") { token -> "\"$token\"*" }
+        }
+    }
+}

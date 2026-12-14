@@ -1,0 +1,41 @@
+package com.mtgmanager.core.model
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class MtgFormat(
+    val dbKey: String,
+    val displayName: String,
+    val minDeckSize: Int,
+    val maxCopies: Int,
+    val isSingleton: Boolean,
+    val usesCommander: Boolean,
+) {
+    COMMANDER("commander", "Commander / EDH", 100, 1, true, true),
+    STANDARD("standard", "Standard", 60, 4, false, false),
+    PIONEER("pioneer", "Pioneer", 60, 4, false, false),
+    MODERN("modern", "Modern", 60, 4, false, false),
+    LEGACY("legacy", "Legacy", 60, 4, false, false),
+    VINTAGE("vintage", "Vintage", 60, 4, false, false),
+    PAUPER("pauper", "Pauper", 60, 4, false, false),
+    BRAWL("brawl", "Brawl", 60, 1, true, true),
+    CASUAL("casual", "Casual", 40, Int.MAX_VALUE, false, false);
+
+    companion object {
+        fun fromDbKey(key: String): MtgFormat =
+            entries.firstOrNull { it.dbKey == key } ?: COMMANDER
+    }
+}
+
+@Serializable
+enum class LegalityStatus(val dbKey: String, val labelIt: String) {
+    LEGAL("legal", "Legale"),
+    NOT_LEGAL("not_legal", "Non legale"),
+    RESTRICTED("restricted", "Limitata"),
+    BANNED("banned", "Bandita");
+
+    companion object {
+        fun fromDbKey(key: String): LegalityStatus =
+            entries.firstOrNull { it.dbKey == key } ?: NOT_LEGAL
+    }
+}
