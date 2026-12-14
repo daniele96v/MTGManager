@@ -74,27 +74,46 @@ class ScryfallCatalogPriceSource(
             CatalogSyncProgress(
                 stage = CatalogSyncStage.SYNCING_CATALOG,
                 isRunning = true,
-                message = "Download e importazione streaming Scryfall…",
+                message = "Download pacchetto Scryfall (~80 MB)…",
                 processedItems = 0L,
             ),
         )
 
+        val seenOracleIds = HashSet<String>(40_000)
         val outcome = scryfallApiClient.streamDefaultCardsBulk(
             downloadUrl = downloadUri,
             ifNoneMatch = if (forceRefresh) null else existingMeta?.etag,
             updatedAtMillis = now,
-            batchSize = 500,
+            batchSize = 2000,
+            onDownloadProgress = { read, total ->
+                val mbRead = read / (1024 * 1024)
+                val mbTotal = if (total > 0L) total / (1024 * 1024) else 80L
+                val dlFraction = if (total > 0L) (read.toFloat() / total.toFloat()).coerceIn(0f, 1f) * 0.40f else null
+                onProgress(
+                    CatalogSyncProgress(
+                        stage = CatalogSyncStage.SYNCING_CATALOG,
+                        isRunning = true,
+                        message = "Download Scryfall: $mbRead / $mbTotal MB…",
+                        progressFraction = dlFraction,
+                    ),
+                )
+            },
         ) { batch, totalParsed ->
-            catalogRepository.upsertCardsBatch(batch, now)
-            // ~105k cards in default_cards -> smooth approximate progress indicator
-            val approxFraction = (totalParsed.toFloat() / 105_000f).coerceIn(0.02f, 0.98f)
+            catalogRepository.upsertCardsBatch(
+                cards = batch,
+                updatedAtMillis = now,
+                seenOracleIds = seenOracleIds,
+                updateFtsPerCard = false,
+            )
+            // 40% download + 55% DB import + 5% FTS5 rebuild
+            val importFraction = 0.40f + (totalParsed.toFloat() / 110_000f).coerceIn(0f, 1f) * 0.55f
             onProgress(
                 CatalogSyncProgress(
                     stage = CatalogSyncStage.SYNCING_CATALOG,
                     isRunning = true,
-                    message = "Importazione Scryfall: $totalParsed carte elaborate…",
+                    message = "Importazione Scryfall: $totalParsed carte salvate…",
                     processedItems = totalParsed,
-                    progressFraction = approxFraction,
+                    progressFraction = importFraction,
                 ),
             )
         }
@@ -107,6 +126,17 @@ class ScryfallCatalogPriceSource(
                 summary = "Catalogo Scryfall invariato (HTTP 304)",
             )
         }
+
+        onProgress(
+            CatalogSyncProgress(
+                stage = CatalogSyncStage.SYNCING_CATALOG,
+                isRunning = true,
+                message = "Costruzione indice ricerca veloce FTS5…",
+                processedItems = outcome.recordCount,
+                progressFraction = 0.96f,
+            ),
+        )
+        catalogRepository.rebuildFtsIndex()
 
         catalogRepository.saveSyncMeta(
             CatalogSyncMetaRecord(

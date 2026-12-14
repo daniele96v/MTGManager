@@ -67,3 +67,14 @@ android {
         targetCompatibility = JavaVersion.VERSION_21
     }
 }
+
+tasks.register<JavaExec>("seedCatalog") {
+    group = "mtgmanager"
+    description = "Pre-downloads Scryfall Bulk + MTGJSON prices + FX rates into catalog.db before launching the app"
+    val desktopCompilation = kotlin.jvm("desktop").compilations.getByName("main")
+    classpath = files(
+        desktopCompilation.output.allOutputs,
+        desktopCompilation.runtimeDependencyFiles,
+    )
+    mainClass.set("com.mtgmanager.core.sync.SeedCatalogCliKt")
+}

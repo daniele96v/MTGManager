@@ -111,31 +111,43 @@ class ScryfallApiClient(
         downloadUrl: String,
         ifNoneMatch: String?,
         updatedAtMillis: Long,
-        batchSize: Int = 500,
+        batchSize: Int = 2000,
+        onDownloadProgress: (bytesRead: Long, totalBytes: Long) -> Unit = { _, _ -> },
         onBatch: suspend (batch: List<CatalogCardImportItem>, totalParsed: Long) -> Unit,
     ): StreamSyncOutcome = withContext(Dispatchers.IO) {
-        streamDownloadClient.openStream(downloadUrl, ifNoneMatch).use { result ->
-            when (result) {
-                is StreamDownloadResult.NotModified -> StreamSyncOutcome(
-                    notModified = true,
-                    recordCount = 0L,
-                    etag = ifNoneMatch,
-                    lastModified = null,
-                )
+        when (
+            val downloaded = streamDownloadClient.downloadToTempFile(
+                url = downloadUrl,
+                prefix = "scryfall-default-cards-",
+                ifNoneMatch = ifNoneMatch,
+                onProgress = onDownloadProgress,
+            )
+        ) {
+            is FileDownloadResult.NotModified -> StreamSyncOutcome(
+                notModified = true,
+                recordCount = 0L,
+                etag = ifNoneMatch,
+                lastModified = null,
+            )
 
-                is StreamDownloadResult.Opened -> {
-                    val total = ScryfallBulkStreamParser.parseJsonLinesStream(
-                        inputStream = result.inputStream,
-                        updatedAtMillis = updatedAtMillis,
-                        batchSize = batchSize,
-                        onBatch = onBatch,
-                    )
+            is FileDownloadResult.Downloaded -> {
+                try {
+                    val total = streamDownloadClient.openDecodedFile(downloaded.file).use { stream ->
+                        ScryfallBulkStreamParser.parseJsonLinesStream(
+                            inputStream = stream,
+                            updatedAtMillis = updatedAtMillis,
+                            batchSize = batchSize,
+                            onBatch = onBatch,
+                        )
+                    }
                     StreamSyncOutcome(
                         notModified = false,
                         recordCount = total,
-                        etag = result.etag,
-                        lastModified = result.lastModified,
+                        etag = downloaded.etag,
+                        lastModified = downloaded.lastModified,
                     )
+                } finally {
+                    runCatching { downloaded.file.delete() }
                 }
             }
         }

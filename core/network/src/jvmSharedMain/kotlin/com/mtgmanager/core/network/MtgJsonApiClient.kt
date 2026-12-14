@@ -269,19 +269,31 @@ class MtgJsonApiClient(
 
     suspend fun streamCardIdentifiers(
         ifNoneMatch: String?,
-        batchSize: Int = 2000,
+        batchSize: Int = 4000,
+        onDownloadProgress: (bytesRead: Long, totalBytes: Long) -> Unit = { _, _ -> },
         onBatch: suspend (batch: List<Pair<String, String>>, totalMapped: Long) -> Unit,
     ): StreamSyncOutcome = withContext(Dispatchers.IO) {
-        streamDownloadClient.openStream(NetworkConfig.MTGJSON_IDENTIFIERS_CSV_GZ_URL, ifNoneMatch).use { result ->
-            when (result) {
-                is StreamDownloadResult.NotModified -> StreamSyncOutcome(true, 0L, ifNoneMatch, null)
-                is StreamDownloadResult.Opened -> {
-                    val total = MtgJsonStreamParser.parseCardIdentifiersCsv(
-                        inputStream = result.inputStream,
-                        batchSize = batchSize,
-                        onBatch = onBatch,
-                    )
-                    StreamSyncOutcome(false, total, result.etag, result.lastModified)
+        when (
+            val downloaded = streamDownloadClient.downloadToTempFile(
+                url = NetworkConfig.MTGJSON_IDENTIFIERS_CSV_GZ_URL,
+                prefix = "mtgjson-identifiers-",
+                ifNoneMatch = ifNoneMatch,
+                onProgress = onDownloadProgress,
+            )
+        ) {
+            is FileDownloadResult.NotModified -> StreamSyncOutcome(true, 0L, ifNoneMatch, null)
+            is FileDownloadResult.Downloaded -> {
+                try {
+                    val total = streamDownloadClient.openDecodedFile(downloaded.file).use { stream ->
+                        MtgJsonStreamParser.parseCardIdentifiersCsv(
+                            inputStream = stream,
+                            batchSize = batchSize,
+                            onBatch = onBatch,
+                        )
+                    }
+                    StreamSyncOutcome(false, total, downloaded.etag, downloaded.lastModified)
+                } finally {
+                    runCatching { downloaded.file.delete() }
                 }
             }
         }
@@ -291,21 +303,33 @@ class MtgJsonApiClient(
         ifNoneMatch: String?,
         uuidToScryfallId: Map<String, String>,
         updatedAtMillis: Long,
-        batchSize: Int = 1000,
+        batchSize: Int = 2000,
+        onDownloadProgress: (bytesRead: Long, totalBytes: Long) -> Unit = { _, _ -> },
         onBatch: suspend (batch: List<CardPriceRecord>, totalPrices: Long) -> Unit,
     ): StreamSyncOutcome = withContext(Dispatchers.IO) {
-        streamDownloadClient.openStream(NetworkConfig.MTGJSON_ALL_PRICES_TODAY_GZ_URL, ifNoneMatch).use { result ->
-            when (result) {
-                is StreamDownloadResult.NotModified -> StreamSyncOutcome(true, 0L, ifNoneMatch, null)
-                is StreamDownloadResult.Opened -> {
-                    val total = MtgJsonStreamParser.parseAllPricesToday(
-                        inputStream = result.inputStream,
-                        uuidToScryfallId = uuidToScryfallId,
-                        updatedAtMillis = updatedAtMillis,
-                        batchSize = batchSize,
-                        onBatch = onBatch,
-                    )
-                    StreamSyncOutcome(false, total, result.etag, result.lastModified)
+        when (
+            val downloaded = streamDownloadClient.downloadToTempFile(
+                url = NetworkConfig.MTGJSON_ALL_PRICES_TODAY_GZ_URL,
+                prefix = "mtgjson-prices-",
+                ifNoneMatch = ifNoneMatch,
+                onProgress = onDownloadProgress,
+            )
+        ) {
+            is FileDownloadResult.NotModified -> StreamSyncOutcome(true, 0L, ifNoneMatch, null)
+            is FileDownloadResult.Downloaded -> {
+                try {
+                    val total = streamDownloadClient.openDecodedFile(downloaded.file).use { stream ->
+                        MtgJsonStreamParser.parseAllPricesToday(
+                            inputStream = stream,
+                            uuidToScryfallId = uuidToScryfallId,
+                            updatedAtMillis = updatedAtMillis,
+                            batchSize = batchSize,
+                            onBatch = onBatch,
+                        )
+                    }
+                    StreamSyncOutcome(false, total, downloaded.etag, downloaded.lastModified)
+                } finally {
+                    runCatching { downloaded.file.delete() }
                 }
             }
         }
