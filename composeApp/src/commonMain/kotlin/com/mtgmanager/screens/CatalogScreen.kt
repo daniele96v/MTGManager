@@ -72,6 +72,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mtgmanager.core.model.AddToCollectionRequest
@@ -135,6 +136,7 @@ fun CatalogScreen(
     onAddToCollection: (AddToCollectionRequest) -> Unit,
     onAddToDeck: (deckId: String, scryfallId: String, oracleId: String, board: DeckBoard, quantity: Int, categoryTag: String?) -> Unit,
     onCopyCardName: (String) -> Unit,
+    onBrowseSet: (String) -> Unit,
 ) {
     val widthClass = LocalWindowWidthClass.current
     val hasRealCatalog = catalogStats.cardCount > 0L
@@ -236,6 +238,7 @@ fun CatalogScreen(
                         onToggleColor = onToggleColor,
                         onToggleColorless = onToggleColorless,
                         onSortSelected = { sort -> onFilterApply(filter.copy(sortBy = sort)) },
+                        onClearSetFilter = { onFilterApply(filter.copy(setCode = null)) },
                         onOpenFilters = { showFiltersDialog = true },
                         onResetFilters = onResetFilters,
                     )
@@ -356,6 +359,7 @@ fun CatalogScreen(
                         onAddToCollection = onAddToCollection,
                         onAddToDeck = onAddToDeck,
                         onCopyCardName = onCopyCardName,
+                        onBrowseSet = onBrowseSet,
                     )
                 } else {
                     Box(
@@ -402,6 +406,7 @@ private fun QuickFilterBar(
     onToggleColor: (ManaColor) -> Unit,
     onToggleColorless: () -> Unit,
     onSortSelected: (CatalogSortOption) -> Unit,
+    onClearSetFilter: () -> Unit,
     onOpenFilters: () -> Unit,
     onResetFilters: () -> Unit,
 ) {
@@ -469,6 +474,16 @@ private fun QuickFilterBar(
                     )
                 }
             }
+        }
+
+        val activeSetCode = filter.setCode
+        if (!activeSetCode.isNullOrBlank()) {
+            FilterChip(
+                selected = true,
+                onClick = onClearSetFilter,
+                label = { Text("Set: ${activeSetCode.uppercase()}") },
+                trailingIcon = { Icon(Icons.Outlined.Close, contentDescription = "Rimuovi filtro set", modifier = Modifier.size(14.dp)) },
+            )
         }
 
         if (filter.activeFilterCount > 0) {
@@ -712,6 +727,7 @@ private fun RealCatalogCardDetailPane(
     onAddToCollection: (AddToCollectionRequest) -> Unit,
     onAddToDeck: (deckId: String, scryfallId: String, oracleId: String, board: DeckBoard, quantity: Int, categoryTag: String?) -> Unit,
     onCopyCardName: (String) -> Unit,
+    onBrowseSet: (String) -> Unit,
 ) {
     var faceIndex by remember(card.scryfallId) { mutableStateOf(0) }
     var zoomImageUrl by remember(card.scryfallId) { mutableStateOf<String?>(null) }
@@ -840,9 +856,19 @@ private fun RealCatalogCardDetailPane(
                                 )
                             }
                         }
-                        SelectionContainer {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
                             Text(
-                                text = "${card.setName} (${card.setCode}) · #${card.collectorNumber} · ${card.rarity.labelIt}",
+                                text = "${card.setName} (${card.setCode})",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                textDecoration = TextDecoration.Underline,
+                                modifier = Modifier.clickable { onBrowseSet(card.setCode) },
+                            )
+                            Text(
+                                text = "· #${card.collectorNumber} · ${card.rarity.labelIt}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -1029,8 +1055,11 @@ private fun RealCatalogCardDetailPane(
                                     text = "${printing.setName} (${printing.setCode})",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    textDecoration = TextDecoration.Underline,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.clickable { onBrowseSet(printing.setCode) },
                                 )
                                 Text(
                                     text = "#${printing.collectorNumber} · ${printing.releasedAt ?: "—"} · ${printing.rarity.labelIt}",

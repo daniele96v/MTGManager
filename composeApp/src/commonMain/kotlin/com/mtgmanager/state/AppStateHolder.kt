@@ -275,6 +275,24 @@ class AppStateHolder(
         refreshCatalogResults(debounceMs = 0L)
     }
 
+    /**
+     * Jumps directly to the Catalog filtered to all cards belonging to [setCode].
+     */
+    fun browseSet(setCode: String) {
+        val normalized = setCode.trim().lowercase()
+        if (normalized.isEmpty()) return
+        _uiState.update {
+            it.copy(
+                currentDestination = AppDestination.CATALOG,
+                cardInspector = null,
+                selectedCardId = null,
+                selectedCatalogCardDetail = null,
+                catalogFilter = CatalogSearchFilter(setCode = normalized),
+            )
+        }
+        refreshCatalogResults(debounceMs = 0L)
+    }
+
     fun toggleDesktopTableView(enabled: Boolean) {
         _uiState.update { it.copy(isDesktopTableView = enabled) }
     }
@@ -847,7 +865,7 @@ class AppStateHolder(
                 store = snapshot.priceStore,
                 metric = snapshot.priceMetric,
                 displayCurrency = snapshot.displayCurrency,
-                limit = 150L,
+                limit = if (!snapshot.catalogFilter.setCode.isNullOrBlank()) 500L else 150L,
             )
             _uiState.update { state ->
                 val activeSelected = state.selectedCardId

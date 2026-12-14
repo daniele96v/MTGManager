@@ -119,6 +119,7 @@ fun MtgManagerApp(
                             )
                         },
                         onCopyCardName = copyCardName,
+                        onBrowseSet = stateHolder::browseSet,
                     )
 
                     AppDestination.COLLECTION -> CollectionScreen(
@@ -326,6 +327,7 @@ fun MtgManagerApp(
                 displayCurrency = uiState.displayCurrency,
                 eurToUsdRate = uiState.catalogStats.eurToUsdRate,
                 onSelectPrinting = stateHolder::changeInspectedCardPrinting,
+                onBrowseSet = stateHolder::browseSet,
                 onCopyCardName = copyCardName,
                 onAdjustQuantity = { delta ->
                     when (inspector.origin) {
