@@ -130,6 +130,19 @@ data class CatalogCardSummary(
     val priceCurrency: Currency,
 )
 
+data class CardPrintingSummary(
+    val scryfallId: String,
+    val setCode: String,
+    val setName: String,
+    val collectorNumber: String,
+    val releasedAt: String?,
+    val rarity: CardRarity,
+    val frameEffects: List<String>,
+    val imageUriSmall: String?,
+    val primaryPrice: Double?,
+    val priceCurrency: Currency,
+)
+
 data class CatalogCardDetail(
     val scryfallId: String,
     val oracleId: String,
@@ -144,18 +157,71 @@ data class CatalogCardDetail(
     val rarity: CardRarity,
     val layout: CardLayout,
     val colorIdentityMask: Int,
+    val finishesMask: Int = CardFinish.NONFOIL.bit,
+    val frameEffects: List<String> = emptyList(),
     val artist: String?,
     val releasedAt: String?,
     val power: String?,
     val toughness: String?,
     val loyalty: String?,
+    val defense: String? = null,
     val imageUriNormal: String?,
     val imageUriLarge: String?,
     val faces: List<CardFaceRecord>,
     val parts: List<CardPartRecord>,
     val legalities: Map<MtgFormat, LegalityStatus>,
     val prices: List<CardPriceRecord>,
+    val reprints: List<CardPrintingSummary> = emptyList(),
 )
+
+enum class ColorMatchMode(val dbKey: String, val labelIt: String) {
+    ANY("any", "Contiene colori"),
+    EXACT("exact", "Colori esatti"),
+    COMMANDER_IDENTITY("commander", "Identità Commander"),
+    COLORLESS("colorless", "Solo incolore"),
+}
+
+enum class CatalogSortOption(val dbKey: String, val labelIt: String) {
+    RELEVANCE("relevance", "Rilevanza / Popolarità"),
+    NAME_ASC("name_asc", "Nome (A–Z)"),
+    PRICE_DESC("price_desc", "Prezzo decrescente"),
+    PRICE_ASC("price_asc", "Prezzo crescente"),
+    RELEASED_DESC("released_desc", "Più recenti"),
+    CMC_ASC("cmc_asc", "Mana Value (CMC)"),
+}
+
+data class CatalogSearchFilter(
+    val query: String = "",
+    val selectedColorsMask: Int = 0,
+    val colorMatchMode: ColorMatchMode = ColorMatchMode.ANY,
+    val minCmc: Double? = null,
+    val maxCmc: Double? = null,
+    val rarity: CardRarity? = null,
+    val typeContains: String = "",
+    val setCode: String? = null,
+    val legalFormat: MtgFormat? = null,
+    val minPrice: Double? = null,
+    val maxPrice: Double? = null,
+    val includeTokens: Boolean = false,
+    val sortBy: CatalogSortOption = CatalogSortOption.RELEVANCE,
+) {
+    val activeFilterCount: Int
+        get() {
+            var count = 0
+            if (selectedColorsMask != 0 || colorMatchMode == ColorMatchMode.COLORLESS) count++
+            if (minCmc != null || maxCmc != null) count++
+            if (rarity != null) count++
+            if (typeContains.isNotBlank()) count++
+            if (!setCode.isNullOrBlank()) count++
+            if (legalFormat != null) count++
+            if (minPrice != null || maxPrice != null) count++
+            if (includeTokens) count++
+            return count
+        }
+
+    val isDefault: Boolean
+        get() = query.isBlank() && activeFilterCount == 0 && sortBy == CatalogSortOption.RELEVANCE
+}
 
 data class CatalogStats(
     val cardCount: Long = 0L,

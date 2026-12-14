@@ -6,9 +6,14 @@ import com.mtgmanager.core.model.AppThemeMode
 import com.mtgmanager.core.model.CardFaceRecord
 import com.mtgmanager.core.model.CardFinish
 import com.mtgmanager.core.model.CardPriceRecord
+import com.mtgmanager.core.model.CardRarity
 import com.mtgmanager.core.model.CatalogCardImportItem
+import com.mtgmanager.core.model.CatalogSearchFilter
+import com.mtgmanager.core.model.CatalogSortOption
+import com.mtgmanager.core.model.ColorMatchMode
 import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.ManaColor
+import com.mtgmanager.core.model.MtgFormat
 import com.mtgmanager.core.model.PriceMetric
 import com.mtgmanager.core.model.PriceStore
 import com.mtgmanager.core.model.SetRecord
@@ -177,11 +182,28 @@ class CatalogAndUserDatabaseTest {
         assertEquals(1, diacriticHits.size)
         assertEquals("scry-limdul", diacriticHits.first().scryfallId)
 
-        // Detail includes faces & legalities
+        // Detail includes faces, legalities, and reprints
         val detail = repo.getCardDetail("scry-delver")
         assertNotNull(detail)
         assertEquals(2, detail.faces.size)
         assertEquals(2, detail.legalities.size)
+        assertEquals(1, detail.reprints.size)
+
+        // Advanced filter: Commander identity mono-blue includes Delver (U) and excludes Lim-Dul (UB)
+        val monoBlueCommander = repo.searchCards(
+            filter = CatalogSearchFilter(
+                selectedColorsMask = ManaColor.BLUE.bit,
+                colorMatchMode = ColorMatchMode.COMMANDER_IDENTITY,
+                legalFormat = MtgFormat.PAUPER,
+                rarity = CardRarity.COMMON,
+                sortBy = CatalogSortOption.NAME_ASC,
+            ),
+            store = PriceStore.CARDMARKET,
+            metric = PriceMetric.TREND,
+            displayCurrency = Currency.EUR,
+        )
+        assertEquals(1, monoBlueCommander.size)
+        assertEquals("scry-delver", monoBlueCommander.first().scryfallId)
     }
 
     @Test

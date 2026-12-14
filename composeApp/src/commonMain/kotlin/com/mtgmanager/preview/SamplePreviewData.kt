@@ -9,8 +9,8 @@ import com.mtgmanager.core.model.MtgFormat
 import com.mtgmanager.core.model.PriceStore
 
 /**
- * Lightweight placeholder dataset used exclusively in Fase 1 to verify
- * the adaptive Design System (Mobile vs Desktop Master-Detail) before Fase 2 wires SQLite + Scryfall.
+ * Lightweight placeholder dataset shown only while `catalog.db` has not been downloaded yet.
+ * Includes direct Scryfall image endpoints so HD card artwork works immediately.
  */
 data class PreviewCard(
     val id: String,
@@ -27,6 +27,8 @@ data class PreviewCard(
     val rarity: CardRarity,
     val layout: CardLayout,
     val colorIdentityMask: Int,
+    val frontImageUrl: String,
+    val backImageUrl: String? = null,
     val legalities: Map<MtgFormat, LegalityStatus>,
     val pricesByStore: Map<PriceStore, Double>,
 ) {
@@ -35,10 +37,9 @@ data class PreviewCard(
         if (store.nativeCurrency == displayCurrency || displayCurrency == Currency.TIX || store == PriceStore.CARDHOARDER) {
             return raw
         }
-        // Static preview FX rate for Fase 1 UI check (replaced by live fx_rates table in Fase 2)
         return when {
-            store.nativeCurrency == Currency.EUR && displayCurrency == Currency.USD -> raw * 1.09
-            store.nativeCurrency == Currency.USD && displayCurrency == Currency.EUR -> raw * 0.92
+            store.nativeCurrency == Currency.EUR && displayCurrency == Currency.USD -> raw * 1.08
+            store.nativeCurrency == Currency.USD && displayCurrency == Currency.EUR -> raw / 1.08
             else -> raw
         }
     }
@@ -57,6 +58,7 @@ val Fase1PreviewCards: List<PreviewCard> = listOf(
         rarity = CardRarity.UNCOMMON,
         layout = CardLayout.NORMAL,
         colorIdentityMask = ManaColor.RED.bit,
+        frontImageUrl = "https://api.scryfall.com/cards/2x2/117?format=image&version=normal",
         legalities = mapOf(
             MtgFormat.COMMANDER to LegalityStatus.LEGAL,
             MtgFormat.MODERN to LegalityStatus.LEGAL,
@@ -85,6 +87,8 @@ val Fase1PreviewCards: List<PreviewCard> = listOf(
         rarity = CardRarity.COMMON,
         layout = CardLayout.TRANSFORM,
         colorIdentityMask = ManaColor.BLUE.bit,
+        frontImageUrl = "https://api.scryfall.com/cards/isd/51?format=image&version=normal&face=front",
+        backImageUrl = "https://api.scryfall.com/cards/isd/51?format=image&version=normal&face=back",
         legalities = mapOf(
             MtgFormat.COMMANDER to LegalityStatus.LEGAL,
             MtgFormat.LEGACY to LegalityStatus.LEGAL,
@@ -110,6 +114,7 @@ val Fase1PreviewCards: List<PreviewCard> = listOf(
         rarity = CardRarity.MYTHIC,
         layout = CardLayout.NORMAL,
         colorIdentityMask = ManaColor.COLORLESS_MASK,
+        frontImageUrl = "https://api.scryfall.com/cards/ltr/246?format=image&version=normal",
         legalities = mapOf(
             MtgFormat.COMMANDER to LegalityStatus.LEGAL,
             MtgFormat.MODERN to LegalityStatus.BANNED,
@@ -135,6 +140,7 @@ val Fase1PreviewCards: List<PreviewCard> = listOf(
         rarity = CardRarity.MYTHIC,
         layout = CardLayout.NORMAL,
         colorIdentityMask = ManaColor.toMask(listOf(ManaColor.WHITE, ManaColor.BLUE, ManaColor.BLACK, ManaColor.GREEN)),
+        frontImageUrl = "https://api.scryfall.com/cards/one/196?format=image&version=normal",
         legalities = mapOf(
             MtgFormat.COMMANDER to LegalityStatus.LEGAL,
             MtgFormat.PIONEER to LegalityStatus.LEGAL,

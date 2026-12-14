@@ -24,13 +24,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import coil3.compose.setSingletonImageLoaderFactory
 import com.mtgmanager.core.model.AppDestination
 import com.mtgmanager.core.ui.adaptive.AdaptiveAppScaffold
 import com.mtgmanager.core.ui.components.ColorIdentityRow
 import com.mtgmanager.core.ui.theme.MtgManagerTheme
+import com.mtgmanager.images.buildMtgImageLoader
 import com.mtgmanager.platform.getPlatformInfo
 import com.mtgmanager.preview.Fase1PreviewCards
-import com.mtgmanager.screens.CatalogSkeletonScreen
+import com.mtgmanager.screens.CatalogScreen
 import com.mtgmanager.screens.CollectionSkeletonScreen
 import com.mtgmanager.screens.DecksSkeletonScreen
 import com.mtgmanager.screens.SettingsSkeletonScreen
@@ -40,6 +42,9 @@ import com.mtgmanager.state.AppStateHolder
 fun MtgManagerApp(
     stateHolder: AppStateHolder = remember { AppStateHolder() },
 ) {
+    // Configure Coil 3 persistent disk cache + Scryfall User-Agent once across Android & Desktop
+    setSingletonImageLoaderFactory { context -> buildMtgImageLoader(context) }
+
     val uiState by stateHolder.uiState.collectAsState()
     val platformInfo = remember { getPlatformInfo() }
 
@@ -55,8 +60,10 @@ fun MtgManagerApp(
             onQuickSearchClick = { stateHolder.setQuickSearchOpen(true) },
         ) {
             when (uiState.currentDestination) {
-                AppDestination.CATALOG -> CatalogSkeletonScreen(
-                    searchQuery = uiState.searchQuery,
+                AppDestination.CATALOG -> CatalogScreen(
+                    filter = uiState.catalogFilter,
+                    isDesktopTableView = uiState.isDesktopTableView,
+                    availableSets = uiState.availableSets,
                     selectedCardId = uiState.selectedCardId,
                     activeStore = uiState.priceStore,
                     priceMetric = uiState.priceMetric,
@@ -66,6 +73,11 @@ fun MtgManagerApp(
                     dbCards = uiState.catalogResults,
                     selectedDbDetail = uiState.selectedCatalogCardDetail,
                     onSearchQueryChange = stateHolder::updateSearchQuery,
+                    onToggleColor = stateHolder::toggleColorFilter,
+                    onToggleColorless = stateHolder::toggleColorlessFilter,
+                    onFilterApply = { updated -> stateHolder.updateCatalogFilter { updated } },
+                    onResetFilters = stateHolder::resetCatalogFilters,
+                    onToggleTableView = stateHolder::toggleDesktopTableView,
                     onCardSelected = stateHolder::selectCard,
                     onDownloadCatalogClick = { stateHolder.syncCatalogAndPrices(forceRefresh = false) },
                 )

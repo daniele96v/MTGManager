@@ -9,11 +9,14 @@ import com.mtgmanager.core.model.CardFinish
 import com.mtgmanager.core.model.CardLayout
 import com.mtgmanager.core.model.CardPartRecord
 import com.mtgmanager.core.model.CardPriceRecord
+import com.mtgmanager.core.model.CardPrintingSummary
 import com.mtgmanager.core.model.CardRarity
 import com.mtgmanager.core.model.CatalogCardDetail
 import com.mtgmanager.core.model.CatalogCardImportItem
 import com.mtgmanager.core.model.CatalogCardSummary
+import com.mtgmanager.core.model.CatalogSearchFilter
 import com.mtgmanager.core.model.CatalogStats
+import com.mtgmanager.core.model.ColorMatchMode
 import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.LegalityStatus
 import com.mtgmanager.core.model.MtgFormat
@@ -299,17 +302,79 @@ class CatalogRepository(
         queries.selectFxRate(FX_PAIR_EUR_USD).executeAsOneOrNull() ?: DEFAULT_EUR_TO_USD
     }
 
+    suspend fun getAllSets(): List<SetRecord> = withContext(ioDispatcher) {
+        queries.selectAllSets().executeAsList().map { s ->
+            SetRecord(
+                code = s.code,
+                name = s.name,
+                setType = s.set_type,
+                releasedAt = s.released_at,
+                cardCount = s.card_count.toInt(),
+                iconSvgUri = s.icon_svg_uri,
+                parentSetCode = s.parent_set_code,
+                isDigital = s.is_digital != 0L,
+            )
+        }
+    }
+
     suspend fun searchCards(
         query: String,
         store: PriceStore,
         metric: PriceMetric,
         displayCurrency: Currency,
-        limit: Long = 100L,
+        limit: Long = 120L,
+    ): List<CatalogCardSummary> = searchCards(
+        filter = CatalogSearchFilter(query = query),
+        store = store,
+        metric = metric,
+        displayCurrency = displayCurrency,
+        limit = limit,
+    )
+
+    suspend fun searchCards(
+        filter: CatalogSearchFilter,
+        store: PriceStore,
+        metric: PriceMetric,
+        displayCurrency: Currency,
+        limit: Long = 150L,
     ): List<CatalogCardSummary> = withContext(ioDispatcher) {
         val fx = getEurToUsdRate()
-        val ftsQuery = buildFtsMatchQuery(query)
+        val ftsQuery = buildFtsMatchQuery(filter.query)
+
+        val effectiveColorMode = when {
+            filter.colorMatchMode == ColorMatchMode.COLORLESS -> "colorless"
+            filter.selectedColorsMask == 0 -> "all"
+            else -> filter.colorMatchMode.dbKey
+        }
+        val typeLike = filter.typeContains.trim().takeIf { it.isNotEmpty() }?.let { "%${it.lowercase()}%" }
+        val setCode = filter.setCode?.trim()?.takeIf { it.isNotEmpty() }?.lowercase()
+        val includeTokensFlag = if (filter.includeTokens) 1L else 0L
+
+        // Convert user price bounds from displayCurrency into store's native currency for SQL filtering
+        val nativeMinPrice = filter.minPrice?.let {
+            PriceConverter.convert(it, displayCurrency, store.nativeCurrency, fx).amount
+        }
+        val nativeMaxPrice = filter.maxPrice?.let {
+            PriceConverter.convert(it, displayCurrency, store.nativeCurrency, fx).amount
+        }
+
         if (ftsQuery == null) {
-            queries.selectBrowseCards(provider = store.dbKey, limit = limit).executeAsList().map { row ->
+            queries.browseCardsFiltered(
+                provider = store.dbKey,
+                includeTokens = includeTokensFlag,
+                colorMode = effectiveColorMode,
+                colorsMask = filter.selectedColorsMask.toLong(),
+                minCmc = filter.minCmc,
+                maxCmc = filter.maxCmc,
+                rarity = filter.rarity?.dbKey,
+                typeLike = typeLike,
+                setCode = setCode,
+                legalFormat = filter.legalFormat?.dbKey,
+                minPrice = nativeMinPrice,
+                maxPrice = nativeMaxPrice,
+                sortBy = filter.sortBy.dbKey,
+                limit = limit,
+            ).executeAsList().map { row ->
                 val rawPrice = pickMetric(row.price_primary, row.price_low, row.price_avg, metric)
                 val sourceCurrency = row.price_currency?.let(Currency::fromCode) ?: store.nativeCurrency
                 val converted = PriceConverter.convert(rawPrice, sourceCurrency, displayCurrency, fx)
@@ -333,7 +398,23 @@ class CatalogRepository(
                 )
             }
         } else {
-            queries.searchCardsFts(provider = store.dbKey, ftsQuery = ftsQuery, limit = limit).executeAsList().map { row ->
+            queries.searchCardsFilteredFts(
+                provider = store.dbKey,
+                ftsQuery = ftsQuery,
+                includeTokens = includeTokensFlag,
+                colorMode = effectiveColorMode,
+                colorsMask = filter.selectedColorsMask.toLong(),
+                minCmc = filter.minCmc,
+                maxCmc = filter.maxCmc,
+                rarity = filter.rarity?.dbKey,
+                typeLike = typeLike,
+                setCode = setCode,
+                legalFormat = filter.legalFormat?.dbKey,
+                minPrice = nativeMinPrice,
+                maxPrice = nativeMaxPrice,
+                sortBy = filter.sortBy.dbKey,
+                limit = limit,
+            ).executeAsList().map { row ->
                 val rawPrice = pickMetric(row.price_primary, row.price_low, row.price_avg, metric)
                 val sourceCurrency = row.price_currency?.let(Currency::fromCode) ?: store.nativeCurrency
                 val converted = PriceConverter.convert(rawPrice, sourceCurrency, displayCurrency, fx)
@@ -359,8 +440,14 @@ class CatalogRepository(
         }
     }
 
-    suspend fun getCardDetail(scryfallId: String): CatalogCardDetail? = withContext(ioDispatcher) {
+    suspend fun getCardDetail(
+        scryfallId: String,
+        store: PriceStore = PriceStore.DEFAULT,
+        metric: PriceMetric = PriceMetric.TREND,
+        displayCurrency: Currency = Currency.EUR,
+    ): CatalogCardDetail? = withContext(ioDispatcher) {
         val row = queries.selectCardDetailRow(scryfallId).executeAsOneOrNull() ?: return@withContext null
+        val fx = getEurToUsdRate()
         val faces = queries.selectCardFaces(scryfallId).executeAsList().map { f ->
             CardFaceRecord(
                 scryfallId = f.scryfall_id,
@@ -408,6 +495,26 @@ class CatalogRepository(
                 updatedAt = p.updated_at,
             )
         }
+        val reprints = queries.selectCardReprints(
+            provider = store.dbKey,
+            oracleId = row.oracle_id,
+        ).executeAsList().map { r ->
+            val rawPrice = pickMetric(r.price_primary, r.price_low, r.price_avg, metric)
+            val sourceCurrency = r.price_currency?.let(Currency::fromCode) ?: store.nativeCurrency
+            val converted = PriceConverter.convert(rawPrice, sourceCurrency, displayCurrency, fx)
+            CardPrintingSummary(
+                scryfallId = r.scryfall_id,
+                setCode = r.set_code.uppercase(),
+                setName = r.set_name,
+                collectorNumber = r.collector_number,
+                releasedAt = r.released_at,
+                rarity = CardRarity.fromDbKey(r.rarity),
+                frameEffects = r.frame_effects_csv.split(",").map { it.trim() }.filter { it.isNotEmpty() },
+                imageUriSmall = r.image_uri_small,
+                primaryPrice = converted.amount,
+                priceCurrency = converted.currency,
+            )
+        }
 
         CatalogCardDetail(
             scryfallId = row.scryfall_id,
@@ -423,17 +530,21 @@ class CatalogRepository(
             rarity = CardRarity.fromDbKey(row.rarity),
             layout = CardLayout.fromDbKey(row.layout),
             colorIdentityMask = row.color_identity_mask.toInt(),
+            finishesMask = row.finishes_mask.toInt(),
+            frameEffects = row.frame_effects_csv.split(",").map { it.trim() }.filter { it.isNotEmpty() },
             artist = row.artist,
             releasedAt = row.released_at,
             power = row.power,
             toughness = row.toughness,
             loyalty = row.loyalty,
+            defense = row.defense,
             imageUriNormal = row.image_uri_normal,
             imageUriLarge = row.image_uri_large,
             faces = faces,
             parts = parts,
             legalities = legalities,
             prices = prices,
+            reprints = reprints,
         )
     }
 

@@ -309,7 +309,12 @@ SELECT COUNT(*) FROM card_prices;
 countLegalities:
 SELECT COUNT(*) FROM card_legalities;
 
-searchCardsFts:
+selectAllSets:
+SELECT * FROM sets
+WHERE is_digital = 0
+ORDER BY released_at DESC, name ASC;
+
+searchCardsFilteredFts:
 SELECT
     c.scryfall_id,
     c.oracle_id,
@@ -337,10 +342,41 @@ LEFT JOIN card_prices p
     AND p.provider = :provider
     AND p.finish = 'nonfoil'
 WHERE cards_fts MATCH :ftsQuery
-ORDER BY bm25(cards_fts), c.released_at DESC
+  AND (:includeTokens = 1 OR c.is_token = 0)
+  AND (
+      :colorMode = 'all'
+      OR (:colorMode = 'colorless' AND c.color_identity_mask = 0)
+      OR (:colorMode = 'any' AND (c.color_identity_mask & :colorsMask) != 0)
+      OR (:colorMode = 'exact' AND c.color_identity_mask = :colorsMask)
+      OR (:colorMode = 'commander' AND (c.color_identity_mask & ~:colorsMask) = 0)
+  )
+  AND (:minCmc IS NULL OR c.cmc >= :minCmc)
+  AND (:maxCmc IS NULL OR c.cmc <= :maxCmc)
+  AND (:rarity IS NULL OR c.rarity = :rarity)
+  AND (:typeLike IS NULL OR LOWER(c.type_line) LIKE :typeLike)
+  AND (:setCode IS NULL OR c.set_code = :setCode)
+  AND (
+      :legalFormat IS NULL OR EXISTS (
+          SELECT 1 FROM card_legalities l
+          WHERE l.oracle_id = c.oracle_id
+            AND l.format = :legalFormat
+            AND l.status IN ('legal', 'restricted')
+      )
+  )
+  AND (:minPrice IS NULL OR COALESCE(p.price_primary, p.price_avg, p.price_low) >= :minPrice)
+  AND (:maxPrice IS NULL OR COALESCE(p.price_primary, p.price_avg, p.price_low) <= :maxPrice)
+ORDER BY
+    CASE WHEN :sortBy = 'name_asc' THEN c.name END ASC,
+    CASE WHEN :sortBy = 'price_desc' THEN COALESCE(p.price_primary, p.price_avg, p.price_low, -1.0) END DESC,
+    CASE WHEN :sortBy = 'price_asc' THEN CASE WHEN COALESCE(p.price_primary, p.price_avg, p.price_low) IS NULL THEN 1 ELSE 0 END END ASC,
+    CASE WHEN :sortBy = 'price_asc' THEN COALESCE(p.price_primary, p.price_avg, p.price_low) END ASC,
+    CASE WHEN :sortBy = 'released_desc' THEN c.released_at END DESC,
+    CASE WHEN :sortBy = 'cmc_asc' THEN c.cmc END ASC,
+    bm25(cards_fts) ASC,
+    c.released_at DESC
 LIMIT :limit;
 
-selectBrowseCards:
+browseCardsFiltered:
 SELECT
     c.scryfall_id,
     c.oracle_id,
@@ -366,9 +402,63 @@ LEFT JOIN card_prices p
     ON p.scryfall_id = c.scryfall_id
     AND p.provider = :provider
     AND p.finish = 'nonfoil'
-WHERE c.is_token = 0
-ORDER BY CASE WHEN c.edhrec_rank IS NULL THEN 1 ELSE 0 END, c.edhrec_rank ASC, c.released_at DESC
+WHERE (:includeTokens = 1 OR c.is_token = 0)
+  AND (
+      :colorMode = 'all'
+      OR (:colorMode = 'colorless' AND c.color_identity_mask = 0)
+      OR (:colorMode = 'any' AND (c.color_identity_mask & :colorsMask) != 0)
+      OR (:colorMode = 'exact' AND c.color_identity_mask = :colorsMask)
+      OR (:colorMode = 'commander' AND (c.color_identity_mask & ~:colorsMask) = 0)
+  )
+  AND (:minCmc IS NULL OR c.cmc >= :minCmc)
+  AND (:maxCmc IS NULL OR c.cmc <= :maxCmc)
+  AND (:rarity IS NULL OR c.rarity = :rarity)
+  AND (:typeLike IS NULL OR LOWER(c.type_line) LIKE :typeLike)
+  AND (:setCode IS NULL OR c.set_code = :setCode)
+  AND (
+      :legalFormat IS NULL OR EXISTS (
+          SELECT 1 FROM card_legalities l
+          WHERE l.oracle_id = c.oracle_id
+            AND l.format = :legalFormat
+            AND l.status IN ('legal', 'restricted')
+      )
+  )
+  AND (:minPrice IS NULL OR COALESCE(p.price_primary, p.price_avg, p.price_low) >= :minPrice)
+  AND (:maxPrice IS NULL OR COALESCE(p.price_primary, p.price_avg, p.price_low) <= :maxPrice)
+ORDER BY
+    CASE WHEN :sortBy = 'name_asc' THEN c.name END ASC,
+    CASE WHEN :sortBy = 'price_desc' THEN COALESCE(p.price_primary, p.price_avg, p.price_low, -1.0) END DESC,
+    CASE WHEN :sortBy = 'price_asc' THEN CASE WHEN COALESCE(p.price_primary, p.price_avg, p.price_low) IS NULL THEN 1 ELSE 0 END END ASC,
+    CASE WHEN :sortBy = 'price_asc' THEN COALESCE(p.price_primary, p.price_avg, p.price_low) END ASC,
+    CASE WHEN :sortBy = 'released_desc' THEN c.released_at END DESC,
+    CASE WHEN :sortBy = 'cmc_asc' THEN c.cmc END ASC,
+    CASE WHEN c.edhrec_rank IS NULL THEN 1 ELSE 0 END ASC,
+    c.edhrec_rank ASC,
+    c.released_at DESC
 LIMIT :limit;
+
+selectCardReprints:
+SELECT
+    c.scryfall_id,
+    c.set_code,
+    COALESCE(s.name, UPPER(c.set_code)) AS set_name,
+    c.collector_number,
+    c.released_at,
+    c.rarity,
+    c.frame_effects_csv,
+    c.image_uri_small,
+    p.price_primary,
+    p.price_low,
+    p.price_avg,
+    p.currency AS price_currency
+FROM cards c
+LEFT JOIN sets s ON s.code = c.set_code
+LEFT JOIN card_prices p
+    ON p.scryfall_id = c.scryfall_id
+    AND p.provider = :provider
+    AND p.finish = 'nonfoil'
+WHERE c.oracle_id = :oracleId
+ORDER BY c.released_at DESC, c.collector_number ASC;
 
 selectCardDetailRow:
 SELECT
