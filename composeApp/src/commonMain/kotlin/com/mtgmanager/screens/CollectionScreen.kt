@@ -101,7 +101,7 @@ fun CollectionScreen(
     onOpenImport: () -> Unit,
     onExportSelectedBinder: () -> Unit,
     onNavigateToCatalog: () -> Unit,
-    onOpenCardInCatalog: (String) -> Unit,
+    onInspectCollectionCard: (entryId: String, scryfallId: String) -> Unit,
     onCopyCardName: (String) -> Unit,
 ) {
     val widthClass = LocalWindowWidthClass.current
@@ -346,7 +346,7 @@ fun CollectionScreen(
                                     priceAmount = item.totalPrice,
                                     priceCurrency = item.priceCurrency,
                                     quantity = item.entry.quantity,
-                                    onCardClick = { editingEntry = item },
+                                    onCardClick = { onInspectCollectionCard(item.entry.id, item.entry.scryfallId) },
                                     onCopyName = { onCopyCardName(item.cardName) },
                                     onIncrement = { onAdjustQuantity(item.entry.id, +1) },
                                     onDecrement = { onAdjustQuantity(item.entry.id, -1) },
@@ -365,7 +365,7 @@ fun CollectionScreen(
                                     onIncrement = { onAdjustQuantity(item.entry.id, +1) },
                                     onDecrement = { onAdjustQuantity(item.entry.id, -1) },
                                     onEdit = { editingEntry = item },
-                                    onOpenInCatalog = { onOpenCardInCatalog(item.entry.scryfallId) },
+                                    onOpenInCatalog = { onInspectCollectionCard(item.entry.id, item.entry.scryfallId) },
                                     onCopyName = { onCopyCardName(item.cardName) },
                                 )
                             }

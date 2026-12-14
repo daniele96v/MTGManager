@@ -460,6 +460,30 @@ LEFT JOIN card_prices p
 WHERE c.oracle_id = :oracleId
 ORDER BY c.released_at DESC, c.collector_number ASC;
 
+selectPlayableReprintsByName:
+SELECT
+    c.scryfall_id,
+    c.set_code,
+    COALESCE(s.name, UPPER(c.set_code)) AS set_name,
+    c.collector_number,
+    c.released_at,
+    c.rarity,
+    c.frame_effects_csv,
+    c.image_uri_small,
+    p.price_primary,
+    p.price_low,
+    p.price_avg,
+    p.currency AS price_currency
+FROM cards c
+LEFT JOIN sets s ON s.code = c.set_code
+LEFT JOIN card_prices p
+    ON p.scryfall_id = c.scryfall_id
+    AND p.provider = :provider
+    AND p.finish = 'nonfoil'
+WHERE c.layout != 'art_series'
+  AND (LOWER(c.name) = :nameLower OR LOWER(c.name) LIKE :frontFaceLike)
+ORDER BY c.released_at DESC, c.collector_number ASC;
+
 selectCardDetailRow:
 SELECT
     c.*,

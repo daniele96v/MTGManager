@@ -292,6 +292,8 @@ INSERT INTO collection_entries(
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
     binder_id = excluded.binder_id,
+    scryfall_id = excluded.scryfall_id,
+    oracle_id = excluded.oracle_id,
     quantity = excluded.quantity,
     finish = excluded.finish,
     condition = excluded.condition,
@@ -392,6 +394,8 @@ INSERT INTO deck_cards(
 )
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
+    scryfall_id = excluded.scryfall_id,
+    oracle_id = excluded.oracle_id,
     board = excluded.board,
     quantity = excluded.quantity,
     finish = excluded.finish,

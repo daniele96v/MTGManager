@@ -520,7 +520,7 @@ class CatalogRepository(
                 updatedAt = p.updated_at,
             )
         }
-        val reprints = queries.selectCardReprints(
+        val reprintsByOracle = queries.selectCardReprints(
             provider = store.dbKey,
             oracleId = row.oracle_id,
         ).executeAsList().map { r ->
@@ -539,6 +539,35 @@ class CatalogRepository(
                 primaryPrice = converted.amount,
                 priceCurrency = converted.currency,
             )
+        }
+
+        // If an older imported entry matched an art_series card (different oracle_id), also include playable printings by name
+        val reprints = if (reprintsByOracle.size <= 1 || row.layout == "art_series") {
+            val baseName = row.name.substringBefore(" // ").trim().lowercase()
+            val byName = queries.selectPlayableReprintsByName(
+                provider = store.dbKey,
+                nameLower = baseName,
+                frontFaceLike = "$baseName // %",
+            ).executeAsList().map { r ->
+                val rawPrice = pickMetric(r.price_primary, r.price_low, r.price_avg, metric)
+                val sourceCurrency = r.price_currency?.let(Currency::fromCode) ?: store.nativeCurrency
+                val converted = PriceConverter.convert(rawPrice, sourceCurrency, displayCurrency, fx)
+                CardPrintingSummary(
+                    scryfallId = r.scryfall_id,
+                    setCode = r.set_code.uppercase(),
+                    setName = r.set_name,
+                    collectorNumber = r.collector_number,
+                    releasedAt = r.released_at,
+                    rarity = CardRarity.fromDbKey(r.rarity),
+                    frameEffects = r.frame_effects_csv.split(",").map { it.trim() }.filter { it.isNotEmpty() },
+                    imageUriSmall = r.image_uri_small,
+                    primaryPrice = converted.amount,
+                    priceCurrency = converted.currency,
+                )
+            }
+            (reprintsByOracle + byName).distinctBy { it.scryfallId }
+        } else {
+            reprintsByOracle
         }
 
         CatalogCardDetail(

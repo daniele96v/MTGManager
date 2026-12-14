@@ -305,6 +305,24 @@ class DeckRepository(
         refreshDeckDerivedMetadata(existing.deckId)
     }
 
+    suspend fun changeCardPrinting(deckCardId: String, newScryfallId: String, newOracleId: String) = withContext(ioDispatcher) {
+        val existing = queries.selectDeckCardById(deckCardId).executeAsOneOrNull()?.toModel() ?: return@withContext
+        val now = clockMillis()
+        userDb.transaction {
+            persistDeckCard(
+                existing.copy(
+                    scryfallId = newScryfallId,
+                    oracleId = newOracleId,
+                    updatedAt = now,
+                    updatedByDevice = deviceId,
+                ),
+                now,
+            )
+        }
+        refreshDeckDerivedMetadata(existing.deckId)
+        recordLegalityBaselineForCard(existing.deckId, newOracleId)
+    }
+
     suspend fun markAlertRead(alertId: String) = withContext(ioDispatcher) {
         queries.markLegalityAlertRead(alertId)
     }

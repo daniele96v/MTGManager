@@ -311,6 +311,11 @@ class CollectionRepository(
         updateEntry(existing.copy(quantity = nextQty))
     }
 
+    suspend fun changeEntryPrinting(entryId: String, newScryfallId: String, newOracleId: String) = withContext(ioDispatcher) {
+        val existing = queries.selectCollectionEntryById(entryId).executeAsOneOrNull()?.toModel() ?: return@withContext
+        updateEntry(existing.copy(scryfallId = newScryfallId, oracleId = newOracleId))
+    }
+
     suspend fun deleteEntry(entryId: String) = withContext(ioDispatcher) {
         val existing = queries.selectCollectionEntryById(entryId).executeAsOneOrNull()?.toModel() ?: return@withContext
         updateEntry(existing.copy(quantity = 0))

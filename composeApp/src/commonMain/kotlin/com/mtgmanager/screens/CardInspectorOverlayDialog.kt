@@ -1,0 +1,570 @@
+package com.mtgmanager.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Flip
+import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.mtgmanager.core.model.CardCondition
+import com.mtgmanager.core.model.CardFinish
+import com.mtgmanager.core.model.CatalogCardDetail
+import com.mtgmanager.core.model.CollectionEntryRecord
+import com.mtgmanager.core.model.Currency
+import com.mtgmanager.core.model.DeckBoard
+import com.mtgmanager.core.model.DeckCardRecord
+import com.mtgmanager.core.model.MoneyFormatter
+import com.mtgmanager.core.model.PriceConverter
+import com.mtgmanager.core.model.PriceMetric
+import com.mtgmanager.core.model.PriceStore
+import com.mtgmanager.core.ui.components.CardThumbnail
+import com.mtgmanager.core.ui.components.CardZoomLightbox
+import com.mtgmanager.core.ui.components.ColorIdentityRow
+import com.mtgmanager.core.ui.components.FlippableCardArtwork
+import com.mtgmanager.core.ui.components.LegalityBadge
+
+/**
+ * In-place overlay card inspector & printing/version selector opened directly over Decks or Collection
+ * without navigating away from the current screen.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun CardInspectorOverlayDialog(
+    card: CatalogCardDetail?,
+    isLoading: Boolean,
+    deckCardEntry: DeckCardRecord?,
+    collectionEntry: CollectionEntryRecord?,
+    activeStore: PriceStore,
+    priceMetric: PriceMetric,
+    displayCurrency: Currency,
+    eurToUsdRate: Double,
+    onSelectPrinting: (newScryfallId: String) -> Unit,
+    onCopyCardName: (String) -> Unit,
+    onAdjustQuantity: (delta: Int) -> Unit,
+    onChangeDeckBoard: (DeckBoard) -> Unit,
+    onUpdateCollectionEntry: (CollectionEntryRecord) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var faceIndex by remember(card?.scryfallId) { mutableStateOf(0) }
+    var zoomUrl by remember(card?.scryfallId) { mutableStateOf<String?>(null) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            modifier = Modifier
+                .padding(horizontal = 24.dp, vertical = 20.dp)
+                .widthIn(max = 980.dp)
+                .fillMaxWidth(0.94f)
+                .heightIn(max = 760.dp),
+        ) {
+            if (isLoading || card == null) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.fillMaxWidth().padding(48.dp),
+                ) {
+                    CircularProgressIndicator()
+                }
+            } else {
+                val frontFace = card.faces.getOrNull(0)
+                val backFace = card.faces.getOrNull(1)
+                val activeFace = card.faces.getOrNull(faceIndex)
+
+                val frontImageUrl = frontFace?.imageUriLarge
+                    ?: frontFace?.imageUriNormal
+                    ?: card.imageUriLarge
+                    ?: card.imageUriNormal
+                val backImageUrl = backFace?.imageUriLarge ?: backFace?.imageUriNormal
+                val hasDistinctBackImage = !backImageUrl.isNullOrBlank() && backImageUrl != frontImageUrl
+
+                val displayedName = activeFace?.name ?: card.name
+                val displayedMana = activeFace?.manaCost ?: card.manaCost
+                val displayedType = activeFace?.typeLine ?: card.typeLine
+                val displayedOracle = activeFace?.oracleText ?: card.oracleText.orEmpty()
+                val displayedPower = activeFace?.power ?: card.power
+                val displayedToughness = activeFace?.toughness ?: card.toughness
+                val displayedLoyalty = activeFace?.loyalty ?: card.loyalty
+                val activeZoomUrl = if (faceIndex == 1 && hasDistinctBackImage) backImageUrl else frontImageUrl
+
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // Overlay Top Bar
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            SelectionContainer(modifier = Modifier.weight(1f, fill = false)) {
+                                Text(
+                                    text = displayedName,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            IconButton(
+                                onClick = { onCopyCardName(displayedName) },
+                                modifier = Modifier.size(30.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.ContentCopy,
+                                    contentDescription = "Copia nome carta",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            ColorIdentityRow(colorIdentityMask = card.colorIdentityMask, pipSize = 18.dp)
+                        }
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Chiudi")
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    // Responsive 2-column (Desktop) / 1-column (Mobile) body
+                    BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        val twoColumn = maxWidth >= 700.dp
+
+                        val leftColumn: @Composable (Modifier) -> Unit = { mod ->
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = mod
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(18.dp),
+                            ) {
+                                FlippableCardArtwork(
+                                    frontImageUrl = frontImageUrl,
+                                    backImageUrl = backImageUrl,
+                                    isFlipped = faceIndex == 1 && hasDistinctBackImage,
+                                    contentDescription = displayedName,
+                                    onZoomClick = { if (!activeZoomUrl.isNullOrBlank()) zoomUrl = activeZoomUrl },
+                                    modifier = Modifier.widthIn(max = 260.dp).fillMaxWidth(),
+                                )
+
+                                if (card.faces.size > 1) {
+                                    FilledTonalButton(
+                                        onClick = { faceIndex = (faceIndex + 1) % card.faces.size },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    ) {
+                                        Icon(Icons.Outlined.Flip, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.size(6.dp))
+                                        Text(if (faceIndex == 0) "Gira carta" else "Mostra fronte")
+                                    }
+                                }
+
+                                // Context-specific quick controls (Deck or Collection)
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.padding(12.dp),
+                                    ) {
+                                        val currentQty = deckCardEntry?.quantity ?: collectionEntry?.quantity
+                                        if (currentQty != null) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) {
+                                                Text(
+                                                    text = if (deckCardEntry != null) "Copie nel mazzo" else "Copie nel raccoglitore",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                )
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    IconButton(onClick = { onAdjustQuantity(-1) }, modifier = Modifier.size(30.dp)) {
+                                                        Icon(Icons.Outlined.Remove, contentDescription = "Rimuovi 1")
+                                                    }
+                                                    Text(
+                                                        text = currentQty.toString(),
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier.padding(horizontal = 6.dp),
+                                                    )
+                                                    IconButton(onClick = { onAdjustQuantity(+1) }, modifier = Modifier.size(30.dp)) {
+                                                        Icon(Icons.Outlined.Add, contentDescription = "Aggiungi 1")
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        if (deckCardEntry != null) {
+                                            Text("Sezione (Board)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                DeckBoard.entries.forEach { b ->
+                                                    FilterChip(
+                                                        selected = deckCardEntry.board == b,
+                                                        onClick = { onChangeDeckBoard(b) },
+                                                        label = { Text(b.labelIt) },
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        if (collectionEntry != null) {
+                                            Text("Finitura", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                CardFinish.entries.forEach { f ->
+                                                    FilterChip(
+                                                        selected = collectionEntry.finish == f,
+                                                        onClick = { onUpdateCollectionEntry(collectionEntry.copy(finish = f)) },
+                                                        label = { Text(f.label) },
+                                                    )
+                                                }
+                                            }
+                                            Text("Condizione", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                CardCondition.entries.forEach { c ->
+                                                    FilterChip(
+                                                        selected = collectionEntry.condition == c,
+                                                        onClick = { onUpdateCollectionEntry(collectionEntry.copy(condition = c)) },
+                                                        label = { Text(c.code) },
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        val rightColumn: @Composable (Modifier) -> Unit = { mod ->
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(16.dp),
+                                modifier = mod
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(18.dp),
+                            ) {
+                                // Oracle text & stats
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.padding(14.dp),
+                                    ) {
+                                        SelectionContainer {
+                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Text(
+                                                    text = "${card.setName} (${card.setCode}) · #${card.collectorNumber} · ${card.rarity.labelIt}",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                                Text(
+                                                    text = displayedType,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                )
+                                                if (displayedOracle.isNotBlank()) {
+                                                    Text(text = displayedOracle, style = MaterialTheme.typography.bodyMedium)
+                                                }
+                                            }
+                                        }
+                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            if (!displayedMana.isNullOrBlank()) AssistChip(onClick = {}, label = { Text(displayedMana) })
+                                            if (!displayedPower.isNullOrBlank() && !displayedToughness.isNullOrBlank()) {
+                                                AssistChip(onClick = {}, label = { Text("$displayedPower / $displayedToughness") })
+                                            }
+                                            if (!displayedLoyalty.isNullOrBlank()) {
+                                                AssistChip(onClick = {}, label = { Text("Fedeltà: $displayedLoyalty") })
+                                            }
+                                            if (!card.artist.isNullOrBlank()) {
+                                                AssistChip(onClick = {}, label = { Text("Art: ${card.artist}") })
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Version / Printing Picker (updates the card in-place in Deck or Collection!)
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = "Scegli Versione / Edizione (${card.reprints.size})",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Text(
+                                        text = "Clicca un'edizione per sostituire subito la stampa e l'artwork in questo ${if (deckCardEntry != null) "mazzo" else "raccoglitore"}.",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        card.reprints.take(30).forEach { printing ->
+                                            val isCurrent = printing.scryfallId == card.scryfallId
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = if (isCurrent) {
+                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                                },
+                                                border = BorderStroke(
+                                                    width = if (isCurrent) 1.5.dp else 1.dp,
+                                                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                                ),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable(enabled = !isCurrent) { onSelectPrinting(printing.scryfallId) },
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                                ) {
+                                                    CardThumbnail(
+                                                        imageUrl = printing.imageUriSmall,
+                                                        contentDescription = printing.setName,
+                                                        cornerRadius = 4.dp,
+                                                        modifier = Modifier.width(34.dp),
+                                                    )
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = "${printing.setName} (${printing.setCode})",
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                        val details = buildList {
+                                                            add("#${printing.collectorNumber}")
+                                                            printing.releasedAt?.let(::add)
+                                                            add(printing.rarity.labelIt)
+                                                            if (printing.frameEffects.isNotEmpty()) {
+                                                                add(printing.frameEffects.joinToString(", "))
+                                                            }
+                                                        }
+                                                        Text(
+                                                            text = details.joinToString(" · "),
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = MoneyFormatter.format(printing.primaryPrice, printing.priceCurrency),
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                    )
+                                                    if (isCurrent) {
+                                                        Icon(
+                                                            imageVector = Icons.Outlined.Check,
+                                                            contentDescription = "Versione attiva",
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(18.dp),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Multi-Store Prices
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("Listini Multi-Negozio", style = MaterialTheme.typography.titleMedium)
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        PriceStore.entries.forEach { store ->
+                                            val normalRec = card.prices.firstOrNull { it.provider == store && it.finish == CardFinish.NONFOIL }
+                                            val foilRec = card.prices.firstOrNull { it.provider == store && it.finish == CardFinish.FOIL }
+                                            val targetCurrency = if (store == PriceStore.CARDHOARDER) Currency.TIX else displayCurrency
+                                            val normalConv = PriceConverter.convert(normalRec?.valueForMetric(priceMetric), normalRec?.currency ?: store.nativeCurrency, targetCurrency, eurToUsdRate)
+                                            val foilConv = PriceConverter.convert(foilRec?.valueForMetric(priceMetric), foilRec?.currency ?: store.nativeCurrency, targetCurrency, eurToUsdRate)
+
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = if (store == activeStore) {
+                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                                },
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    if (store == activeStore) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                                ),
+                                            ) {
+                                                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                                    Text(store.displayName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    Text(
+                                                        text = MoneyFormatter.format(normalConv.amount, normalConv.currency),
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                    )
+                                                    foilConv.amount?.let { f ->
+                                                        Text(
+                                                            text = "Foil: ${MoneyFormatter.format(f, foilConv.currency)}",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Legalities
+                                if (card.legalities.isNotEmpty()) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("Legalità Formati", style = MaterialTheme.typography.titleMedium)
+                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            card.legalities.forEach { (format, status) ->
+                                                LegalityBadge(status = status, formatLabel = format.displayName)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (twoColumn) {
+                            Row(modifier = Modifier.fillMaxSize()) {
+                                leftColumn(Modifier.weight(0.38f).fillMaxHeight())
+                                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                rightColumn(Modifier.weight(0.62f).fillMaxHeight())
+                            }
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState()),
+                            ) {
+                                // Compact single-scroll layout on phones
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                ) {
+                                    FlippableCardArtwork(
+                                        frontImageUrl = frontImageUrl,
+                                        backImageUrl = backImageUrl,
+                                        isFlipped = faceIndex == 1 && hasDistinctBackImage,
+                                        contentDescription = displayedName,
+                                        onZoomClick = { if (!activeZoomUrl.isNullOrBlank()) zoomUrl = activeZoomUrl },
+                                        modifier = Modifier.widthIn(max = 220.dp).fillMaxWidth(0.7f),
+                                    )
+                                    if (card.faces.size > 1) {
+                                        FilledTonalButton(onClick = { faceIndex = (faceIndex + 1) % card.faces.size }) {
+                                            Icon(Icons.Outlined.Flip, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.size(6.dp))
+                                            Text(if (faceIndex == 0) "Gira carta" else "Mostra fronte")
+                                        }
+                                    }
+                                }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                // Show printings + oracle text inline
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                ) {
+                                    SelectionContainer {
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(displayedType, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                                            if (displayedOracle.isNotBlank()) Text(displayedOracle, style = MaterialTheme.typography.bodyMedium)
+                                        }
+                                    }
+                                    Text("Scegli Versione (${card.reprints.size})", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                                    card.reprints.take(20).forEach { printing ->
+                                        val isCurrent = printing.scryfallId == card.scryfallId
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceContainerLow,
+                                            border = BorderStroke(1.dp, if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable(enabled = !isCurrent) { onSelectPrinting(printing.scryfallId) },
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                modifier = Modifier.padding(8.dp),
+                                            ) {
+                                                CardThumbnail(imageUrl = printing.imageUriSmall, contentDescription = printing.setName, modifier = Modifier.width(30.dp))
+                                                Text("${printing.setName} (${printing.setCode}) #${printing.collectorNumber}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text(MoneyFormatter.format(printing.primaryPrice, printing.priceCurrency), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    zoomUrl?.let { url ->
+        CardZoomLightbox(
+            imageUrl = url,
+            cardName = card?.name.orEmpty(),
+            onDismiss = { zoomUrl = null },
+        )
+    }
+}

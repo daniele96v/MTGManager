@@ -48,6 +48,16 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+enum class CardInspectorOrigin { DECK_CARD, COLLECTION_ENTRY }
+
+data class CardInspectorState(
+    val origin: CardInspectorOrigin,
+    val entryId: String,
+    val scryfallId: String,
+    val detail: CatalogCardDetail? = null,
+    val isLoading: Boolean = true,
+)
+
 data class AppUiState(
     val currentDestination: AppDestination = AppDestination.CATALOG,
     val themeMode: AppThemeMode = AppThemeMode.DARK,
@@ -87,6 +97,8 @@ data class AppUiState(
     val isImportProcessing: Boolean = false,
     val pendingImportReport: ImportResolutionReport? = null,
     val importStatusBanner: String? = null,
+    // In-place Card Inspector & Printing Picker Overlay
+    val cardInspector: CardInspectorState? = null,
 ) {
     val searchQuery: String
         get() = catalogFilter.query
@@ -634,6 +646,90 @@ class AppStateHolder(
 
     fun showBannerMessage(message: String) {
         _uiState.update { it.copy(importStatusBanner = message) }
+    }
+
+    // =========================================================================
+    // In-Place Card Inspector & Printing Picker Overlay (Decks & Collection)
+    // =========================================================================
+
+    fun openDeckCardInspector(deckCardId: String, scryfallId: String) {
+        openInspector(CardInspectorOrigin.DECK_CARD, deckCardId, scryfallId)
+    }
+
+    fun openCollectionCardInspector(entryId: String, scryfallId: String) {
+        openInspector(CardInspectorOrigin.COLLECTION_ENTRY, entryId, scryfallId)
+    }
+
+    fun closeCardInspector() {
+        _uiState.update { it.copy(cardInspector = null) }
+    }
+
+    fun changeInspectedCardPrinting(newScryfallId: String) {
+        val current = _uiState.value.cardInspector ?: return
+        val catRepo = catalogRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            val s = _uiState.value
+            val newDetail = catRepo.getCardDetail(
+                scryfallId = newScryfallId,
+                store = s.priceStore,
+                metric = s.priceMetric,
+                displayCurrency = s.displayCurrency,
+            ) ?: return@launch
+
+            when (current.origin) {
+                CardInspectorOrigin.DECK_CARD -> {
+                    deckRepository?.changeCardPrinting(current.entryId, newDetail.scryfallId, newDetail.oracleId)
+                }
+
+                CardInspectorOrigin.COLLECTION_ENTRY -> {
+                    collectionRepository?.changeEntryPrinting(current.entryId, newDetail.scryfallId, newDetail.oracleId)
+                    collectionRepository?.recordDailyValuationSnapshots(s.priceStore, s.priceMetric, s.displayCurrency)
+                }
+            }
+
+            _uiState.update { state ->
+                state.copy(
+                    cardInspector = current.copy(
+                        scryfallId = newDetail.scryfallId,
+                        detail = newDetail,
+                        isLoading = false,
+                    ),
+                    importStatusBanner = "Versione aggiornata: ${newDetail.name} (${newDetail.setCode} #${newDetail.collectorNumber})",
+                )
+            }
+        }
+    }
+
+    private fun openInspector(origin: CardInspectorOrigin, entryId: String, scryfallId: String) {
+        _uiState.update {
+            it.copy(
+                cardInspector = CardInspectorState(
+                    origin = origin,
+                    entryId = entryId,
+                    scryfallId = scryfallId,
+                    detail = null,
+                    isLoading = true,
+                ),
+            )
+        }
+        val catRepo = catalogRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            val s = _uiState.value
+            val detail = catRepo.getCardDetail(
+                scryfallId = scryfallId,
+                store = s.priceStore,
+                metric = s.priceMetric,
+                displayCurrency = s.displayCurrency,
+            )
+            _uiState.update { state ->
+                val cur = state.cardInspector
+                if (cur != null && cur.entryId == entryId && cur.scryfallId == scryfallId) {
+                    state.copy(cardInspector = cur.copy(detail = detail, isLoading = false))
+                } else {
+                    state
+                }
+            }
+        }
     }
 
     fun close() {

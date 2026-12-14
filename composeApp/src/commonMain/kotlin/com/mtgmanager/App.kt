@@ -46,6 +46,7 @@ import com.mtgmanager.images.buildMtgImageLoader
 import com.mtgmanager.platform.getPlatformInfo
 import com.mtgmanager.platform.saveExportTextFile
 import com.mtgmanager.preview.Fase1PreviewCards
+import com.mtgmanager.screens.CardInspectorOverlayDialog
 import com.mtgmanager.screens.CatalogScreen
 import com.mtgmanager.screens.CollectionScreen
 import com.mtgmanager.screens.DecksScreen
@@ -53,6 +54,7 @@ import com.mtgmanager.screens.ImportConfirmationDialog
 import com.mtgmanager.screens.ManualImportInputDialog
 import com.mtgmanager.screens.SettingsSkeletonScreen
 import com.mtgmanager.state.AppStateHolder
+import com.mtgmanager.state.CardInspectorOrigin
 
 @Composable
 fun MtgManagerApp(
@@ -143,10 +145,7 @@ fun MtgManagerApp(
                             }
                         },
                         onNavigateToCatalog = { stateHolder.selectDestination(AppDestination.CATALOG) },
-                        onOpenCardInCatalog = { scryfallId ->
-                            stateHolder.selectDestination(AppDestination.CATALOG)
-                            stateHolder.selectCard(scryfallId)
-                        },
+                        onInspectCollectionCard = stateHolder::openCollectionCardInspector,
                         onCopyCardName = copyCardName,
                     )
 
@@ -180,10 +179,7 @@ fun MtgManagerApp(
                                 }
                             }
                         },
-                        onOpenCardInCatalog = { scryfallId ->
-                            stateHolder.selectDestination(AppDestination.CATALOG)
-                            stateHolder.selectCard(scryfallId)
-                        },
+                        onInspectDeckCard = stateHolder::openDeckCardInspector,
                         onCopyCardName = copyCardName,
                     )
 
@@ -306,6 +302,42 @@ fun MtgManagerApp(
                 onConfirmToBinder = stateHolder::confirmImportToBinder,
                 onConfirmToDeck = stateHolder::confirmImportToDeck,
                 onDismiss = stateHolder::dismissPendingImport,
+            )
+        }
+
+        uiState.cardInspector?.let { inspector ->
+            val liveDeckEntry = if (inspector.origin == CardInspectorOrigin.DECK_CARD) {
+                uiState.selectedDeckCards.firstOrNull { it.entry.id == inspector.entryId }?.entry
+            } else {
+                null
+            }
+            val liveCollectionEntry = if (inspector.origin == CardInspectorOrigin.COLLECTION_ENTRY) {
+                uiState.selectedBinderEntries.firstOrNull { it.entry.id == inspector.entryId }?.entry
+            } else {
+                null
+            }
+            CardInspectorOverlayDialog(
+                card = inspector.detail,
+                isLoading = inspector.isLoading,
+                deckCardEntry = liveDeckEntry,
+                collectionEntry = liveCollectionEntry,
+                activeStore = uiState.priceStore,
+                priceMetric = uiState.priceMetric,
+                displayCurrency = uiState.displayCurrency,
+                eurToUsdRate = uiState.catalogStats.eurToUsdRate,
+                onSelectPrinting = stateHolder::changeInspectedCardPrinting,
+                onCopyCardName = copyCardName,
+                onAdjustQuantity = { delta ->
+                    when (inspector.origin) {
+                        CardInspectorOrigin.DECK_CARD -> stateHolder.adjustDeckCardQuantity(inspector.entryId, delta)
+                        CardInspectorOrigin.COLLECTION_ENTRY -> stateHolder.adjustCollectionQuantity(inspector.entryId, delta)
+                    }
+                },
+                onChangeDeckBoard = { board ->
+                    stateHolder.moveDeckCardBoard(inspector.entryId, board)
+                },
+                onUpdateCollectionEntry = stateHolder::updateCollectionEntry,
+                onDismiss = stateHolder::closeCardInspector,
             )
         }
 
