@@ -14,6 +14,7 @@ import androidx.compose.ui.window.rememberWindowState
 import com.mtgmanager.di.platformDiModule
 import com.mtgmanager.di.sharedAppModule
 import com.mtgmanager.state.AppStateHolder
+import io.github.vinceglb.filekit.FileKit
 import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
 import java.awt.Dimension
@@ -28,6 +29,7 @@ import java.io.File
 import java.nio.charset.StandardCharsets
 
 fun main() {
+    FileKit.init(appId = "MTGManager")
     val koin = GlobalContext.getOrNull() ?: startKoin {
         modules(platformDiModule(), sharedAppModule)
     }.koin

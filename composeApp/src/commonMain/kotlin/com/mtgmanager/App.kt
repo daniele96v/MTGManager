@@ -30,7 +30,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -65,6 +67,7 @@ fun MtgManagerApp(
 
     val uiState by stateHolder.uiState.collectAsState()
     val platformInfo = remember { getPlatformInfo() }
+    val uiScope = rememberCoroutineScope()
     val clipboardManager = LocalClipboardManager.current
     val copyCardName: (String) -> Unit = { name ->
         clipboardManager.setText(AnnotatedString(name))
@@ -139,9 +142,11 @@ fun MtgManagerApp(
                         onExportSelectedBinder = {
                             val export = stateHolder.buildSelectedBinderCsvExport()
                             if (export != null) {
-                                val savedPath = saveExportTextFile(export.first, export.second)
-                                if (savedPath != null) {
-                                    stateHolder.showBannerMessage("Esportato CSV in: $savedPath")
+                                uiScope.launch {
+                                    val savedPath = saveExportTextFile(export.first, export.second)
+                                    if (savedPath != null) {
+                                        stateHolder.showBannerMessage("Esportato CSV: $savedPath")
+                                    }
                                 }
                             }
                         },
@@ -174,9 +179,11 @@ fun MtgManagerApp(
                         onExportSelectedDeck = {
                             val export = stateHolder.buildSelectedDeckTxtExport()
                             if (export != null) {
-                                val savedPath = saveExportTextFile(export.first, export.second)
-                                if (savedPath != null) {
-                                    stateHolder.showBannerMessage("Mazzo esportato in: $savedPath")
+                                uiScope.launch {
+                                    val savedPath = saveExportTextFile(export.first, export.second)
+                                    if (savedPath != null) {
+                                        stateHolder.showBannerMessage("Mazzo esportato: $savedPath")
+                                    }
                                 }
                             }
                         },

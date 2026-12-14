@@ -45,6 +45,8 @@ kotlin {
             implementation(libs.lifecycle.runtime.compose)
             implementation(libs.koin.core)
             implementation(libs.koin.compose)
+            implementation(libs.filekit.core)
+            implementation(libs.filekit.dialogs)
         }
 
         androidMain.dependencies {

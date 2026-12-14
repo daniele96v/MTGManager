@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +49,7 @@ import com.mtgmanager.core.model.MtgFormat
 import com.mtgmanager.core.ui.components.CardThumbnail
 import com.mtgmanager.core.ui.theme.MtgTheme
 import com.mtgmanager.platform.pickImportTextFile
+import kotlinx.coroutines.launch
 
 enum class ImportTargetKind(val labelIt: String) {
     DECK("Mazzo"),
@@ -61,6 +63,7 @@ fun ManualImportInputDialog(
     onDismiss: () -> Unit,
 ) {
     var pastedText by remember { mutableStateOf("") }
+    val coroutineScope = rememberCoroutineScope()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -72,29 +75,29 @@ fun ManualImportInputDialog(
             ) {
                 Text(
                     text = if (isDesktop) {
-                        "Puoi selezionare un file .txt/.csv, trascinarlo direttamente sulla finestra dell'app oppure incollare qui la lista (formato Arena, Moxfield, Archidekt, ManaBox)."
+                        "Seleziona un file .txt/.csv con Esplora File, trascinalo direttamente sulla finestra dell'app oppure incolla qui la lista (Arena, Moxfield, Archidekt, ManaBox)."
                     } else {
-                        "Incolla qui una lista carte in formato TXT (es. 4 Lightning Bolt (LEA)) oppure CSV ManaBox/Moxfield."
+                        "Scegli un file .txt/.csv dal telefono oppure incolla qui una lista carte (formato TXT o CSV ManaBox/Moxfield)."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                if (isDesktop) {
-                    OutlinedButton(
-                        onClick = {
+                OutlinedButton(
+                    onClick = {
+                        coroutineScope.launch {
                             val picked = pickImportTextFile()
                             if (picked != null) {
                                 onSubmitText(picked.fileName, picked.content)
                                 onDismiss()
                             }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Outlined.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.size(8.dp))
-                        Text("Scegli file .txt / .csv dal PC…")
-                    }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Outlined.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text("Scegli file .txt / .csv…")
                 }
 
                 OutlinedTextField(

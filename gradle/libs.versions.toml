@@ -1,6 +1,6 @@
 [versions]
 agp = "8.13.2"
-android-compileSdk = "35"
+android-compileSdk = "36"
 android-minSdk = "26"
 android-targetSdk = "35"
 androidx-activityCompose = "1.10.1"
@@ -8,6 +8,7 @@ androidx-core-ktx = "1.15.0"
 androidx-work = "2.10.5"
 coil3 = "3.3.0"
 compose-multiplatform = "1.9.3"
+filekit = "0.12.0"
 jackson-core = "2.19.4"
 koin = "4.1.1"
 kotlin = "2.2.21"
@@ -26,6 +27,9 @@ androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref
 
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil3" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil3" }
+
+filekit-core = { module = "io.github.vinceglb:filekit-core", version.ref = "filekit" }
+filekit-dialogs = { module = "io.github.vinceglb:filekit-dialogs", version.ref = "filekit" }
 
 jackson-core = { module = "com.fasterxml.jackson.core:jackson-core", version.ref = "jackson-core" }
 
