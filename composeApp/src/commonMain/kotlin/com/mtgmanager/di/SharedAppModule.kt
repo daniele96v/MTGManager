@@ -3,6 +3,8 @@ package com.mtgmanager.di
 import com.mtgmanager.core.database.DatabaseBundle
 import com.mtgmanager.core.database.DatabaseDriverFactory
 import com.mtgmanager.core.database.repository.CatalogRepository
+import com.mtgmanager.core.database.repository.CollectionRepository
+import com.mtgmanager.core.database.repository.DeckRepository
 import com.mtgmanager.core.database.repository.UserSettingsRepository
 import com.mtgmanager.core.network.FxRatesApiClient
 import com.mtgmanager.core.sync.CatalogAndPriceSyncOrchestrator
@@ -25,11 +27,28 @@ val sharedAppModule: Module = module {
 
     single { CatalogRepository(get()) }
     single { UserSettingsRepository(db = get(), deviceId = get(named("device_id"))) }
+    single {
+        CollectionRepository(
+            userDb = get(),
+            catalogRepository = get(),
+            deviceId = get(named("device_id")),
+        )
+    }
+    single {
+        DeckRepository(
+            userDb = get(),
+            catalogRepository = get(),
+            collectionRepository = get(),
+            deviceId = get(named("device_id")),
+        )
+    }
     single { FxRatesApiClient(get()) }
-
     single { SupabasePriceDeltaSource() }
 
     single {
+        val settingsRepo: UserSettingsRepository = get()
+        val collectionRepo: CollectionRepository = get()
+        val deckRepo: DeckRepository = get()
         CatalogAndPriceSyncOrchestrator(
             catalogRepository = get(),
             fxRatesApiClient = get(),
@@ -38,6 +57,15 @@ val sharedAppModule: Module = module {
                 get<PriceSource>(named(QUALIFIER_MTGJSON_SOURCE)),
                 get<SupabasePriceDeltaSource>(),
             ),
+            onPostSync = {
+                val settings = settingsRepo.getCurrentSettings()
+                collectionRepo.recordDailyValuationSnapshots(
+                    store = settings.priceProvider,
+                    metric = settings.priceMetric,
+                    displayCurrency = settings.displayCurrency,
+                )
+                deckRepo.reconcileAllDecksLegality()
+            },
         )
     }
 
@@ -45,6 +73,8 @@ val sharedAppModule: Module = module {
         AppStateHolder(
             userSettingsRepository = get(),
             catalogRepository = get(),
+            collectionRepository = get(),
+            deckRepository = get(),
             syncOrchestrator = get(),
             backgroundSyncScheduler = get(),
         )

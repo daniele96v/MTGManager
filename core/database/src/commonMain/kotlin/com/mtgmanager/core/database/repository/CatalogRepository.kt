@@ -40,6 +40,28 @@ data class CatalogSyncMetaRecord(
     val lastStatus: String,
 )
 
+data class CatalogCardLookup(
+    val scryfallId: String,
+    val oracleId: String,
+    val name: String,
+    val setCode: String,
+    val setName: String,
+    val collectorNumber: String,
+    val manaCost: String?,
+    val cmc: Double,
+    val typeLine: String,
+    val rarity: CardRarity,
+    val colorsMask: Int,
+    val colorIdentityMask: Int,
+    val imageUriSmall: String?,
+    val imageUriNormal: String?,
+    val pricesByFinish: Map<CardFinish, Double?>,
+    val priceCurrency: Currency,
+) {
+    fun priceForFinish(finish: CardFinish): Double? =
+        pricesByFinish[finish] ?: pricesByFinish[CardFinish.NONFOIL]
+}
+
 class CatalogRepository(
     private val db: CatalogDatabase,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -546,6 +568,84 @@ class CatalogRepository(
             prices = prices,
             reprints = reprints,
         )
+    }
+
+    suspend fun getCardsMetadataByIds(
+        scryfallIds: Collection<String>,
+        store: PriceStore,
+        metric: PriceMetric,
+        displayCurrency: Currency,
+    ): Map<String, CatalogCardLookup> = withContext(ioDispatcher) {
+        val uniqueIds = scryfallIds.distinct()
+        if (uniqueIds.isEmpty()) return@withContext emptyMap()
+        val fx = getEurToUsdRate()
+
+        val result = HashMap<String, CatalogCardLookup>(uniqueIds.size)
+        // Chunk in batches of 400 to stay well under SQLite's bind variable limit (999)
+        uniqueIds.chunked(400).forEach { chunk ->
+            val cardRows = queries.selectCardsByIds(chunk).executeAsList()
+            val priceRows = queries.selectPricesForCardsAndProvider(
+                provider = store.dbKey,
+                scryfallIds = chunk,
+            ).executeAsList()
+
+            val pricesByCardFinish = HashMap<Pair<String, CardFinish>, Pair<Double?, Currency>>()
+            priceRows.forEach { p ->
+                val finish = CardFinish.fromDbKey(p.finish)
+                val raw = pickMetric(p.price_primary, p.price_low, p.price_avg, metric)
+                val conv = PriceConverter.convert(
+                    amount = raw,
+                    fromCurrency = Currency.fromCode(p.currency),
+                    toCurrency = if (store == PriceStore.CARDHOARDER) Currency.TIX else displayCurrency,
+                    eurToUsdRate = fx,
+                )
+                pricesByCardFinish[p.scryfall_id to finish] = conv.amount to conv.currency
+            }
+
+            cardRows.forEach { row ->
+                result[row.scryfall_id] = CatalogCardLookup(
+                    scryfallId = row.scryfall_id,
+                    oracleId = row.oracle_id,
+                    name = row.name,
+                    setCode = row.set_code.uppercase(),
+                    setName = row.set_name,
+                    collectorNumber = row.collector_number,
+                    manaCost = row.mana_cost,
+                    cmc = row.cmc,
+                    typeLine = row.type_line,
+                    rarity = CardRarity.fromDbKey(row.rarity),
+                    colorsMask = row.colors_mask.toInt(),
+                    colorIdentityMask = row.color_identity_mask.toInt(),
+                    imageUriSmall = row.image_uri_small,
+                    imageUriNormal = row.image_uri_normal,
+                    pricesByFinish = mapOf(
+                        CardFinish.NONFOIL to (pricesByCardFinish[row.scryfall_id to CardFinish.NONFOIL]?.first),
+                        CardFinish.FOIL to (pricesByCardFinish[row.scryfall_id to CardFinish.FOIL]?.first),
+                        CardFinish.ETCHED to (pricesByCardFinish[row.scryfall_id to CardFinish.ETCHED]?.first),
+                    ),
+                    priceCurrency = if (store == PriceStore.CARDHOARDER) Currency.TIX else displayCurrency,
+                )
+            }
+        }
+        result
+    }
+
+    suspend fun getLegalitiesForFormat(
+        oracleIds: Collection<String>,
+        format: MtgFormat,
+    ): Map<String, LegalityStatus> = withContext(ioDispatcher) {
+        val unique = oracleIds.distinct()
+        if (unique.isEmpty()) return@withContext emptyMap()
+        val result = HashMap<String, LegalityStatus>(unique.size)
+        unique.chunked(400).forEach { chunk ->
+            queries.selectLegalitiesForOraclesAndFormat(
+                format = format.dbKey,
+                oracleIds = chunk,
+            ).executeAsList().forEach { row ->
+                result[row.oracle_id] = LegalityStatus.fromDbKey(row.status)
+            }
+        }
+        result
     }
 
     private fun pickMetric(primary: Double?, low: Double?, avg: Double?, metric: PriceMetric): Double? = when (metric) {
