@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -86,6 +87,7 @@ fun CardInspectorOverlayDialog(
     displayCurrency: Currency,
     eurToUsdRate: Double,
     onSelectPrinting: (newScryfallId: String) -> Unit,
+    onBrowseSet: (setCode: String) -> Unit,
     onCopyCardName: (String) -> Unit,
     onAdjustQuantity: (delta: Int) -> Unit,
     onChangeDeckBoard: (DeckBoard) -> Unit,
@@ -308,13 +310,25 @@ fun CardInspectorOverlayDialog(
                                         verticalArrangement = Arrangement.spacedBy(8.dp),
                                         modifier = Modifier.padding(14.dp),
                                     ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Text(
+                                                text = "${card.setName} (${card.setCode})",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                textDecoration = TextDecoration.Underline,
+                                                modifier = Modifier.clickable { onBrowseSet(card.setCode) },
+                                            )
+                                            Text(
+                                                text = "· #${card.collectorNumber} · ${card.rarity.labelIt}",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
                                         SelectionContainer {
                                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                Text(
-                                                    text = "${card.setName} (${card.setCode}) · #${card.collectorNumber} · ${card.rarity.labelIt}",
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
                                                 Text(
                                                     text = displayedType,
                                                     style = MaterialTheme.typography.titleSmall,
@@ -387,8 +401,11 @@ fun CardInspectorOverlayDialog(
                                                             text = "${printing.setName} (${printing.setCode})",
                                                             style = MaterialTheme.typography.bodyMedium,
                                                             fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                                            color = MaterialTheme.colorScheme.primary,
+                                                            textDecoration = TextDecoration.Underline,
                                                             maxLines = 1,
                                                             overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier.clickable { onBrowseSet(printing.setCode) },
                                                         )
                                                         val details = buildList {
                                                             add("#${printing.collectorNumber}")
