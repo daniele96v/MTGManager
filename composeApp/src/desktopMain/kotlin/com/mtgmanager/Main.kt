@@ -1,5 +1,6 @@
 package com.mtgmanager
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -16,6 +17,15 @@ import com.mtgmanager.state.AppStateHolder
 import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
 import java.awt.Dimension
+import java.awt.datatransfer.DataFlavor
+import java.awt.dnd.DnDConstants
+import java.awt.dnd.DropTarget
+import java.awt.dnd.DropTargetAdapter
+import java.awt.dnd.DropTargetDragEvent
+import java.awt.dnd.DropTargetDropEvent
+import java.awt.dnd.DropTargetEvent
+import java.io.File
+import java.nio.charset.StandardCharsets
 
 fun main() {
     val koin = GlobalContext.getOrNull() ?: startKoin {
@@ -46,6 +56,54 @@ fun main() {
             },
         ) {
             window.minimumSize = Dimension(900, 600)
+
+            // Native OS Drag & Drop for .txt / .csv deck & binder lists
+            LaunchedEffect(window) {
+                window.dropTarget = DropTarget(
+                    window,
+                    DnDConstants.ACTION_COPY,
+                    object : DropTargetAdapter() {
+                        override fun dragEnter(dtde: DropTargetDragEvent) {
+                            if (dtde.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
+                                dtde.acceptDrag(DnDConstants.ACTION_COPY)
+                                stateHolder.setFileDragHovering(true)
+                            } else {
+                                dtde.rejectDrag()
+                            }
+                        }
+
+                        override fun dragExit(dte: DropTargetEvent) {
+                            stateHolder.setFileDragHovering(false)
+                        }
+
+                        override fun drop(dtde: DropTargetDropEvent) {
+                            stateHolder.setFileDragHovering(false)
+                            if (!dtde.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
+                                dtde.rejectDrop()
+                                return
+                            }
+                            dtde.acceptDrop(DnDConstants.ACTION_COPY)
+                            val dropped = runCatching {
+                                @Suppress("UNCHECKED_CAST")
+                                val files = dtde.transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<File>
+                                val textFile = files?.firstOrNull { f ->
+                                    f.isFile && (f.name.endsWith(".txt", ignoreCase = true) || f.name.endsWith(".csv", ignoreCase = true))
+                                }
+                                if (textFile != null) {
+                                    val content = textFile.readText(StandardCharsets.UTF_8)
+                                    stateHolder.prepareImportFromText(textFile.name, content)
+                                    true
+                                } else {
+                                    false
+                                }
+                            }.getOrDefault(false)
+                            dtde.dropComplete(dropped)
+                        }
+                    },
+                    true,
+                )
+            }
+
             MtgManagerApp(stateHolder = stateHolder)
         }
     }

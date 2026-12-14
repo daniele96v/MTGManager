@@ -9,6 +9,8 @@ import com.mtgmanager.core.model.AppDestination
 import com.mtgmanager.core.model.AppThemeMode
 import com.mtgmanager.core.model.BinderType
 import com.mtgmanager.core.model.CardFinish
+import com.mtgmanager.core.model.CardListExporter
+import com.mtgmanager.core.model.CardListImportParser
 import com.mtgmanager.core.model.CatalogCardDetail
 import com.mtgmanager.core.model.CatalogCardSummary
 import com.mtgmanager.core.model.CatalogSearchFilter
@@ -23,6 +25,7 @@ import com.mtgmanager.core.model.DeckBoard
 import com.mtgmanager.core.model.DeckCardView
 import com.mtgmanager.core.model.DeckLegalityAlertModel
 import com.mtgmanager.core.model.DeckSummary
+import com.mtgmanager.core.model.ImportResolutionReport
 import com.mtgmanager.core.model.ManaColor
 import com.mtgmanager.core.model.MtgFormat
 import com.mtgmanager.core.model.PriceMetric
@@ -78,6 +81,12 @@ data class AppUiState(
     val legalityAlerts: List<DeckLegalityAlertModel> = emptyList(),
     val deckCardSearchQuery: String = "",
     val deckCardSearchResults: List<CatalogCardSummary> = emptyList(),
+    // Drag & Drop / Import & Export
+    val isFileDragHovering: Boolean = false,
+    val isManualImportOpen: Boolean = false,
+    val isImportProcessing: Boolean = false,
+    val pendingImportReport: ImportResolutionReport? = null,
+    val importStatusBanner: String? = null,
 ) {
     val searchQuery: String
         get() = catalogFilter.query
@@ -484,6 +493,147 @@ class AppStateHolder(
         scope.launch(Dispatchers.IO) {
             repo.dismissAlert(alertId)
         }
+    }
+
+    // =========================================================================
+    // Drag & Drop + TXT / CSV Import & Export
+    // =========================================================================
+
+    fun setFileDragHovering(hovering: Boolean) {
+        _uiState.update { it.copy(isFileDragHovering = hovering) }
+    }
+
+    fun setManualImportOpen(open: Boolean) {
+        _uiState.update { it.copy(isManualImportOpen = open) }
+    }
+
+    fun clearImportStatusBanner() {
+        _uiState.update { it.copy(importStatusBanner = null) }
+    }
+
+    fun prepareImportFromText(fileName: String, content: String) {
+        val repo = catalogRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            _uiState.update { it.copy(isImportProcessing = true, importStatusBanner = null) }
+            val parsed = CardListImportParser.parse(content, fileName)
+            val report = repo.resolveImportedLines(
+                fileName = fileName,
+                detectedFormat = parsed.detectedFormat,
+                lines = parsed.items,
+            )
+            _uiState.update {
+                it.copy(
+                    isImportProcessing = false,
+                    pendingImportReport = report,
+                )
+            }
+        }
+    }
+
+    fun dismissPendingImport() {
+        _uiState.update { it.copy(pendingImportReport = null) }
+    }
+
+    fun confirmImportToBinder(binderId: String?, newBinderName: String?) {
+        val report = _uiState.value.pendingImportReport ?: return
+        val repo = collectionRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            _uiState.update { it.copy(isImportProcessing = true, pendingImportReport = null) }
+            val targetBinderId = if (!newBinderName.isNullOrBlank()) {
+                repo.createOrUpdateBinder(
+                    name = newBinderName,
+                    type = BinderType.CUSTOM,
+                    description = "Importato da ${report.fileName}",
+                    colorHex = "#A98BFF",
+                    includeInTotalValue = true,
+                ).id
+            } else {
+                binderId ?: return@launch
+            }
+
+            report.resolved.forEach { item ->
+                repo.addToCollection(
+                    AddToCollectionRequest(
+                        binderId = targetBinderId,
+                        scryfallId = item.scryfallId,
+                        oracleId = item.oracleId,
+                        quantity = item.parsed.quantity,
+                        finish = item.parsed.finish,
+                        condition = item.parsed.condition,
+                        language = item.parsed.language,
+                        purchasePrice = item.parsed.purchasePrice,
+                        purchaseCurrency = item.parsed.purchaseCurrency,
+                    ),
+                )
+            }
+            val s = _uiState.value
+            repo.recordDailyValuationSnapshots(s.priceStore, s.priceMetric, s.displayCurrency)
+            _uiState.update {
+                it.copy(
+                    isImportProcessing = false,
+                    currentDestination = AppDestination.COLLECTION,
+                    importStatusBanner = "Importate ${report.totalResolvedCopies} carte nel raccoglitore!",
+                )
+            }
+            selectBinder(targetBinderId)
+        }
+    }
+
+    fun confirmImportToDeck(deckId: String?, newDeckName: String?, newDeckFormat: MtgFormat) {
+        val report = _uiState.value.pendingImportReport ?: return
+        val repo = deckRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            _uiState.update { it.copy(isImportProcessing = true, pendingImportReport = null) }
+            val targetDeckId = if (!newDeckName.isNullOrBlank()) {
+                repo.createOrUpdateDeck(
+                    name = newDeckName,
+                    format = newDeckFormat,
+                    description = "Importato da ${report.fileName}",
+                ).id
+            } else {
+                deckId ?: return@launch
+            }
+
+            report.resolved.forEach { item ->
+                repo.addCardToDeck(
+                    deckId = targetDeckId,
+                    scryfallId = item.scryfallId,
+                    oracleId = item.oracleId,
+                    board = item.parsed.board,
+                    quantity = item.parsed.quantity,
+                    finish = item.parsed.finish,
+                    categoryTag = item.parsed.categoryTag,
+                )
+            }
+            _uiState.update {
+                it.copy(
+                    isImportProcessing = false,
+                    currentDestination = AppDestination.DECKS,
+                    importStatusBanner = "Importate ${report.totalResolvedCopies} carte nel mazzo!",
+                )
+            }
+            selectDeck(targetDeckId)
+        }
+    }
+
+    fun buildSelectedBinderCsvExport(): Pair<String, String>? {
+        val s = _uiState.value
+        val binder = s.collectionOverview.binders.firstOrNull { it.binder.id == s.selectedBinderId }
+            ?: return null
+        val safeName = binder.binder.name.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        return "${safeName}_manabox.csv" to CardListExporter.exportBinderToManaBoxCsv(s.selectedBinderEntries)
+    }
+
+    fun buildSelectedDeckTxtExport(): Pair<String, String>? {
+        val s = _uiState.value
+        val deck = s.deckSummaries.firstOrNull { it.deck.id == s.selectedDeckId }
+            ?: return null
+        val safeName = deck.deck.name.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        return "${safeName}.txt" to CardListExporter.exportDeckToTxt(s.selectedDeckCards)
+    }
+
+    fun showBannerMessage(message: String) {
+        _uiState.update { it.copy(importStatusBanner = message) }
     }
 
     fun close() {

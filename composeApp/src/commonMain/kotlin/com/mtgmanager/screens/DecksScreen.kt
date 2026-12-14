@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.NotificationsActive
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Style
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
@@ -113,6 +115,8 @@ fun DecksScreen(
     onDeckCardSearchChange: (String) -> Unit,
     onCheckLegalityNow: () -> Unit,
     onDismissAlert: (String) -> Unit,
+    onOpenImport: () -> Unit,
+    onExportSelectedDeck: () -> Unit,
     onOpenCardInCatalog: (String) -> Unit,
 ) {
     val widthClass = LocalWindowWidthClass.current
@@ -148,10 +152,15 @@ fun DecksScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        FilledTonalButton(onClick = { showDeckEditor = true }) {
-                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.size(4.dp))
-                            Text("Nuovo")
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = onOpenImport) {
+                                Icon(Icons.Outlined.UploadFile, contentDescription = "Importa mazzo TXT/CSV")
+                            }
+                            FilledTonalButton(onClick = { showDeckEditor = true }) {
+                                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.size(4.dp))
+                                Text("Nuovo")
+                            }
                         }
                     }
                 }
@@ -256,6 +265,14 @@ fun DecksScreen(
                                 Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.size(4.dp))
                                 Text("Carta")
+                            }
+                            IconButton(onClick = onOpenImport) {
+                                Icon(Icons.Outlined.UploadFile, contentDescription = "Importa TXT/CSV")
+                            }
+                            if (selectedDeckCards.isNotEmpty()) {
+                                IconButton(onClick = onExportSelectedDeck) {
+                                    Icon(Icons.Outlined.Download, contentDescription = "Esporta lista TXT")
+                                }
                             }
                             IconButton(onClick = onCheckLegalityNow) {
                                 Icon(Icons.Outlined.Refresh, contentDescription = "Controlla legalità")

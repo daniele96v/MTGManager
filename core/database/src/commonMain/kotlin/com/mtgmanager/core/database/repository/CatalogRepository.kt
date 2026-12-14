@@ -18,11 +18,14 @@ import com.mtgmanager.core.model.CatalogSearchFilter
 import com.mtgmanager.core.model.CatalogStats
 import com.mtgmanager.core.model.ColorMatchMode
 import com.mtgmanager.core.model.Currency
+import com.mtgmanager.core.model.ImportResolutionReport
 import com.mtgmanager.core.model.LegalityStatus
 import com.mtgmanager.core.model.MtgFormat
+import com.mtgmanager.core.model.ParsedCardLine
 import com.mtgmanager.core.model.PriceConverter
 import com.mtgmanager.core.model.PriceMetric
 import com.mtgmanager.core.model.PriceStore
+import com.mtgmanager.core.model.ResolvedImportItem
 import com.mtgmanager.core.model.SetRecord
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -646,6 +649,81 @@ class CatalogRepository(
             }
         }
         result
+    }
+
+    /**
+     * Resolves parsed TXT/CSV lines offline against `catalog.db` with 4-tier matching:
+     * 1. Exact Scryfall ID
+     * 2. Exact (set_code, collector_number)
+     * 3. Exact (name or DFC front face, set_code)
+     * 4. Exact name/DFC front face -> FTS5 diacritic-insensitive fallback
+     */
+    suspend fun resolveImportedLines(
+        fileName: String,
+        detectedFormat: String,
+        lines: List<ParsedCardLine>,
+    ): ImportResolutionReport = withContext(ioDispatcher) {
+        val resolved = mutableListOf<ResolvedImportItem>()
+        val unresolved = mutableListOf<ParsedCardLine>()
+
+        lines.forEach { line ->
+            val match = resolveSingleLine(line)
+            if (match != null) {
+                resolved += match
+            } else {
+                unresolved += line
+            }
+        }
+
+        ImportResolutionReport(
+            fileName = fileName,
+            detectedFormat = detectedFormat,
+            resolved = resolved,
+            unresolved = unresolved,
+        )
+    }
+
+    private fun resolveSingleLine(line: ParsedCardLine): ResolvedImportItem? {
+        // 1. Exact Scryfall ID
+        line.scryfallId?.takeIf { it.isNotBlank() }?.let { id ->
+            queries.selectCardForImportById(id).executeAsOneOrNull()?.let { r ->
+                return ResolvedImportItem(line, r.scryfall_id, r.oracle_id, r.name, r.set_code.uppercase(), r.collector_number, r.image_uri_small)
+            }
+        }
+
+        val set = line.setCode?.lowercase()?.takeIf { it.isNotBlank() }
+        val num = line.collectorNumber?.trim()?.takeIf { it.isNotBlank() }
+
+        // 2. Exact (set, collector_number)
+        if (set != null && num != null) {
+            queries.selectCardForImportBySetCollector(set, num).executeAsOneOrNull()?.let { r ->
+                return ResolvedImportItem(line, r.scryfall_id, r.oracle_id, r.name, r.set_code.uppercase(), r.collector_number, r.image_uri_small)
+            }
+        }
+
+        val nameLower = line.cardName.trim().lowercase()
+        if (nameLower.isEmpty()) return null
+        val frontFaceLike = "$nameLower // %"
+
+        // 3. Exact name + set
+        if (set != null) {
+            queries.selectCardForImportByNameAndSet(set, nameLower, frontFaceLike).executeAsOneOrNull()?.let { r ->
+                return ResolvedImportItem(line, r.scryfall_id, r.oracle_id, r.name, r.set_code.uppercase(), r.collector_number, r.image_uri_small)
+            }
+        }
+
+        // 4a. Exact name (any set)
+        queries.selectCardForImportByName(nameLower, frontFaceLike).executeAsOneOrNull()?.let { r ->
+            return ResolvedImportItem(line, r.scryfall_id, r.oracle_id, r.name, r.set_code.uppercase(), r.collector_number, r.image_uri_small)
+        }
+
+        // 4b. Diacritic-insensitive FTS5 fallback (e.g. "Lim-Dul's Vault" -> "Lim-Dûl's Vault")
+        val fts = buildFtsMatchQuery(line.cardName) ?: return null
+        queries.selectCardForImportByFts(fts).executeAsOneOrNull()?.let { r ->
+            return ResolvedImportItem(line, r.scryfall_id, r.oracle_id, r.name, r.set_code.uppercase(), r.collector_number, r.image_uri_small)
+        }
+
+        return null
     }
 
     private fun pickMetric(primary: Double?, low: Double?, avg: Double?, metric: PriceMetric): Double? = when (metric) {

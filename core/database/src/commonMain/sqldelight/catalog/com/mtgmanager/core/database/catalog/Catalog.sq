@@ -516,3 +516,41 @@ SELECT oracle_id, status
 FROM card_legalities
 WHERE format = :format
   AND oracle_id IN :oracleIds;
+
+selectCardForImportById:
+SELECT scryfall_id, oracle_id, name, set_code, collector_number, image_uri_small
+FROM cards
+WHERE scryfall_id = ?
+LIMIT 1;
+
+selectCardForImportBySetCollector:
+SELECT scryfall_id, oracle_id, name, set_code, collector_number, image_uri_small
+FROM cards
+WHERE set_code = :setCode
+  AND LOWER(collector_number) = LOWER(:collectorNumber)
+LIMIT 1;
+
+selectCardForImportByNameAndSet:
+SELECT scryfall_id, oracle_id, name, set_code, collector_number, image_uri_small
+FROM cards
+WHERE set_code = :setCode
+  AND (LOWER(name) = :nameLower OR LOWER(name) LIKE :frontFaceLike)
+ORDER BY is_promo ASC, released_at DESC
+LIMIT 1;
+
+selectCardForImportByName:
+SELECT scryfall_id, oracle_id, name, set_code, collector_number, image_uri_small
+FROM cards
+WHERE is_token = 0
+  AND (LOWER(name) = :nameLower OR LOWER(name) LIKE :frontFaceLike)
+ORDER BY is_promo ASC, released_at DESC
+LIMIT 1;
+
+selectCardForImportByFts:
+SELECT c.scryfall_id, c.oracle_id, c.name, c.set_code, c.collector_number, c.image_uri_small
+FROM cards_fts f
+JOIN cards c ON c.scryfall_id = f.scryfall_id
+WHERE cards_fts MATCH :ftsQuery
+  AND c.is_token = 0
+ORDER BY bm25(cards_fts) ASC, c.is_promo ASC, c.released_at DESC
+LIMIT 1;

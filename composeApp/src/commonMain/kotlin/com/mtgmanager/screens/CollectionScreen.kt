@@ -24,12 +24,14 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -86,6 +88,8 @@ fun CollectionScreen(
     onAdjustQuantity: (entryId: String, delta: Int) -> Unit,
     onUpdateEntry: (CollectionEntryRecord) -> Unit,
     onDeleteEntry: (String) -> Unit,
+    onOpenImport: () -> Unit,
+    onExportSelectedBinder: () -> Unit,
     onNavigateToCatalog: () -> Unit,
     onOpenCardInCatalog: (String) -> Unit,
 ) {
@@ -135,10 +139,15 @@ fun CollectionScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        FilledTonalButton(onClick = { showCreateBinderDialog = true }) {
-                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.size(4.dp))
-                            Text("Binder")
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = onOpenImport) {
+                                Icon(Icons.Outlined.UploadFile, contentDescription = "Importa TXT/CSV")
+                            }
+                            FilledTonalButton(onClick = { showCreateBinderDialog = true }) {
+                                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.size(4.dp))
+                                Text("Binder")
+                            }
                         }
                     }
                 }
@@ -230,6 +239,14 @@ fun CollectionScreen(
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            IconButton(onClick = onOpenImport) {
+                                Icon(Icons.Outlined.UploadFile, contentDescription = "Importa TXT/CSV")
+                            }
+                            if (binderEntries.isNotEmpty()) {
+                                IconButton(onClick = onExportSelectedBinder) {
+                                    Icon(Icons.Outlined.Download, contentDescription = "Esporta CSV ManaBox")
+                                }
+                            }
                             IconButton(onClick = { editingBinder = effectiveBinder.binder }) {
                                 Icon(Icons.Outlined.Edit, contentDescription = "Modifica raccoglitore")
                             }
