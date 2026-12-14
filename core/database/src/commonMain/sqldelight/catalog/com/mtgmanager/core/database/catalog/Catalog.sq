@@ -227,9 +227,28 @@ VALUES (?, ?, ?, ?);
 deleteFtsEntry:
 DELETE FROM cards_fts WHERE scryfall_id = ?;
 
+clearFts:
+DELETE FROM cards_fts;
+
 insertFtsEntry:
 INSERT INTO cards_fts(scryfall_id, name, printed_name, type_line, oracle_text, faces_text, set_code)
 VALUES (?, ?, ?, ?, ?, ?, ?);
+
+rebuildFtsFromCards:
+INSERT INTO cards_fts(scryfall_id, name, printed_name, type_line, oracle_text, faces_text, set_code)
+SELECT
+    c.scryfall_id,
+    c.name,
+    COALESCE(c.printed_name, ''),
+    c.type_line,
+    COALESCE(c.oracle_text, ''),
+    COALESCE((
+        SELECT GROUP_CONCAT(f.name || ' ' || f.type_line || ' ' || COALESCE(f.oracle_text, ''), ' ')
+        FROM card_faces f
+        WHERE f.scryfall_id = c.scryfall_id
+    ), ''),
+    c.set_code
+FROM cards c;
 
 upsertLegality:
 INSERT INTO card_legalities(oracle_id, format, status, updated_at)

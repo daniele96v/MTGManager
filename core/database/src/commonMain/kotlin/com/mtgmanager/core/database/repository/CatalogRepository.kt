@@ -109,7 +109,12 @@ class CatalogRepository(
         }
     }
 
-    suspend fun upsertCardsBatch(cards: List<CatalogCardImportItem>, updatedAtMillis: Long) = withContext(ioDispatcher) {
+    suspend fun upsertCardsBatch(
+        cards: List<CatalogCardImportItem>,
+        updatedAtMillis: Long,
+        seenOracleIds: MutableSet<String>? = null,
+        updateFtsPerCard: Boolean = true,
+    ) = withContext(ioDispatcher) {
         if (cards.isEmpty()) return@withContext
         db.transaction {
             cards.forEach { card ->
@@ -186,27 +191,32 @@ class CatalogRepository(
                     }
                 }
 
-                val aggregatedFacesText = card.faces.joinToString(" ") { face ->
-                    listOfNotNull(face.name, face.typeLine, face.oracleText).joinToString(" ")
-                }
-                queries.deleteFtsEntry(card.scryfallId)
-                queries.insertFtsEntry(
-                    scryfall_id = card.scryfallId,
-                    name = card.name,
-                    printed_name = card.printedName.orEmpty(),
-                    type_line = card.typeLine,
-                    oracle_text = card.oracleText.orEmpty(),
-                    faces_text = aggregatedFacesText,
-                    set_code = card.setCode,
-                )
-
-                card.legalities.forEach { (format, status) ->
-                    queries.upsertLegality(
-                        oracle_id = card.oracleId,
-                        format = format,
-                        status = status,
-                        updated_at = updatedAtMillis,
+                if (updateFtsPerCard) {
+                    val aggregatedFacesText = card.faces.joinToString(" ") { face ->
+                        listOfNotNull(face.name, face.typeLine, face.oracleText).joinToString(" ")
+                    }
+                    queries.deleteFtsEntry(card.scryfallId)
+                    queries.insertFtsEntry(
+                        scryfall_id = card.scryfallId,
+                        name = card.name,
+                        printed_name = card.printedName.orEmpty(),
+                        type_line = card.typeLine,
+                        oracle_text = card.oracleText.orEmpty(),
+                        faces_text = aggregatedFacesText,
+                        set_code = card.setCode,
                     )
+                }
+
+                val shouldWriteLegalities = seenOracleIds == null || seenOracleIds.add(card.oracleId)
+                if (shouldWriteLegalities) {
+                    card.legalities.forEach { (format, status) ->
+                        queries.upsertLegality(
+                            oracle_id = card.oracleId,
+                            format = format,
+                            status = status,
+                            updated_at = updatedAtMillis,
+                        )
+                    }
                 }
 
                 card.basePrices.forEach { price ->
@@ -223,6 +233,17 @@ class CatalogRepository(
                     )
                 }
             }
+        }
+    }
+
+    /**
+     * Rebuilds the entire FTS5 search index in one bulk SQL operation (O(N) ~1-2s for 100k+ cards),
+     * avoiding O(N^2) per-row unindexed DELETE scans during bulk catalog import.
+     */
+    suspend fun rebuildFtsIndex() = withContext(ioDispatcher) {
+        db.transaction {
+            queries.clearFts()
+            queries.rebuildFtsFromCards()
         }
     }
 

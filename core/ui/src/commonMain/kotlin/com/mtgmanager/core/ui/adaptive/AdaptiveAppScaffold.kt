@@ -118,59 +118,63 @@ fun AdaptiveAppScaffold(
                 }
 
                 WindowWidthClass.MEDIUM -> {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.background),
+                    Surface(
+                        color = MaterialTheme.colorScheme.background,
+                        contentColor = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.fillMaxSize(),
                     ) {
-                        NavigationRail(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            header = {
-                                BrandLogoMark(modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
-                            },
-                        ) {
-                            AppDestination.entries.forEach { destination ->
-                                val badgeCount = if (destination == AppDestination.DECKS) legalityAlertCount else 0
-                                NavigationRailItem(
-                                    selected = destination == currentDestination,
-                                    onClick = { onDestinationSelected(destination) },
-                                    icon = {
-                                        DestinationIconWithBadge(
-                                            icon = destination.icon(),
-                                            contentDescription = destination.labelIt,
-                                            badgeCount = badgeCount,
-                                        )
-                                    },
-                                    label = { Text(destination.shortLabelIt, maxLines = 1) },
-                                )
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            NavigationRail(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                header = {
+                                    BrandLogoMark(modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
+                                },
+                            ) {
+                                AppDestination.entries.forEach { destination ->
+                                    val badgeCount = if (destination == AppDestination.DECKS) legalityAlertCount else 0
+                                    NavigationRailItem(
+                                        selected = destination == currentDestination,
+                                        onClick = { onDestinationSelected(destination) },
+                                        icon = {
+                                            DestinationIconWithBadge(
+                                                icon = destination.icon(),
+                                                contentDescription = destination.labelIt,
+                                                badgeCount = badgeCount,
+                                            )
+                                        },
+                                        label = { Text(destination.shortLabelIt, maxLines = 1) },
+                                    )
+                                }
                             }
-                        }
-                        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                            content(widthClass)
+                            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                content(widthClass)
+                            }
                         }
                     }
                 }
 
                 WindowWidthClass.EXPANDED -> {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.background),
+                    Surface(
+                        color = MaterialTheme.colorScheme.background,
+                        contentColor = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.fillMaxSize(),
                     ) {
-                        DesktopSidebar(
-                            currentDestination = currentDestination,
-                            onDestinationSelected = onDestinationSelected,
-                            legalityAlertCount = legalityAlertCount,
-                            syncState = syncState,
-                            activeStore = activeStore,
-                            activeCurrency = activeCurrency,
-                            shortcutHint = shortcutHint,
-                            onQuickSearchClick = onQuickSearchClick,
-                        )
-                        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                            content(widthClass)
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            DesktopSidebar(
+                                currentDestination = currentDestination,
+                                onDestinationSelected = onDestinationSelected,
+                                legalityAlertCount = legalityAlertCount,
+                                syncState = syncState,
+                                activeStore = activeStore,
+                                activeCurrency = activeCurrency,
+                                shortcutHint = shortcutHint,
+                                onQuickSearchClick = onQuickSearchClick,
+                            )
+                            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                content(widthClass)
+                            }
                         }
                     }
                 }
