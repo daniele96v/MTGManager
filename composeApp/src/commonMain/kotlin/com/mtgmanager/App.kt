@@ -34,6 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import coil3.compose.setSingletonImageLoaderFactory
 import com.mtgmanager.core.model.AppDestination
@@ -61,6 +63,11 @@ fun MtgManagerApp(
 
     val uiState by stateHolder.uiState.collectAsState()
     val platformInfo = remember { getPlatformInfo() }
+    val clipboardManager = LocalClipboardManager.current
+    val copyCardName: (String) -> Unit = { name ->
+        clipboardManager.setText(AnnotatedString(name))
+        stateHolder.showBannerMessage("Copiato: $name")
+    }
 
     MtgManagerTheme(themeMode = uiState.themeMode) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -109,6 +116,7 @@ fun MtgManagerApp(
                                 categoryTag = tag,
                             )
                         },
+                        onCopyCardName = copyCardName,
                     )
 
                     AppDestination.COLLECTION -> CollectionScreen(
@@ -139,6 +147,7 @@ fun MtgManagerApp(
                             stateHolder.selectDestination(AppDestination.CATALOG)
                             stateHolder.selectCard(scryfallId)
                         },
+                        onCopyCardName = copyCardName,
                     )
 
                     AppDestination.DECKS -> DecksScreen(
@@ -175,6 +184,7 @@ fun MtgManagerApp(
                             stateHolder.selectDestination(AppDestination.CATALOG)
                             stateHolder.selectCard(scryfallId)
                         },
+                        onCopyCardName = copyCardName,
                     )
 
                     AppDestination.SETTINGS -> SettingsSkeletonScreen(

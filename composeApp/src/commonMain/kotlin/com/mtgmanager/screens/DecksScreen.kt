@@ -2,6 +2,7 @@ package com.mtgmanager.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,9 +19,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -28,21 +34,25 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material.icons.outlined.ViewList
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -51,9 +61,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -75,6 +85,7 @@ import com.mtgmanager.core.model.DeckRecord
 import com.mtgmanager.core.model.DeckRuleValidator
 import com.mtgmanager.core.model.DeckStatsCalculator
 import com.mtgmanager.core.model.DeckSummary
+import com.mtgmanager.core.model.DeckValidationIssue
 import com.mtgmanager.core.model.LegalityStatus
 import com.mtgmanager.core.model.MoneyFormatter
 import com.mtgmanager.core.model.MtgFormat
@@ -82,20 +93,29 @@ import com.mtgmanager.core.model.PriceStore
 import com.mtgmanager.core.model.ValidationSeverity
 import com.mtgmanager.core.ui.adaptive.LocalWindowWidthClass
 import com.mtgmanager.core.ui.adaptive.MasterDetailLayout
+import com.mtgmanager.core.ui.components.CardGridSize
 import com.mtgmanager.core.ui.components.CardThumbnail
+import com.mtgmanager.core.ui.components.CardVisualGridTile
 import com.mtgmanager.core.ui.components.ColorDistributionComparison
 import com.mtgmanager.core.ui.components.ColorIdentityRow
+import com.mtgmanager.core.ui.components.GridSizeSelector
 import com.mtgmanager.core.ui.components.LegalityBadge
 import com.mtgmanager.core.ui.components.ManaCurveChart
 import com.mtgmanager.core.ui.theme.MtgTheme
 import kotlin.math.roundToInt
 
 private enum class DeckDetailTab(val labelIt: String) {
-    LIST("Lista Carte"),
+    LIST("Carte"),
     STATS("Statistiche"),
     HAND("Mano Iniziale"),
 }
 
+private enum class DeckGroupBy(val labelIt: String) {
+    TYPE("Tipo Carta"),
+    BOARD("Sezione"),
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DecksScreen(
     deckSummaries: List<DeckSummary>,
@@ -118,6 +138,7 @@ fun DecksScreen(
     onOpenImport: () -> Unit,
     onExportSelectedDeck: () -> Unit,
     onOpenCardInCatalog: (String) -> Unit,
+    onCopyCardName: (String) -> Unit,
 ) {
     val widthClass = LocalWindowWidthClass.current
     val currency = if (activeStore == PriceStore.CARDHOARDER) Currency.TIX else displayCurrency
@@ -129,13 +150,19 @@ fun DecksScreen(
     var showAddCardPicker by remember { mutableStateOf(false) }
     var activeTab by remember(effectiveDeck?.deck?.id) { mutableStateOf(DeckDetailTab.LIST) }
 
+    // EDHREC-style visual grid toggle, card size, grouping, and inline deck filter
+    var isGridView by remember { mutableStateOf(true) }
+    var gridSize by remember { mutableStateOf(CardGridSize.MEDIUM) }
+    var groupBy by remember { mutableStateOf(DeckGroupBy.TYPE) }
+    var inDeckFilter by remember(effectiveDeck?.deck?.id) { mutableStateOf("") }
+
     MasterDetailLayout(
         hasSelection = selectedDeckId != null && effectiveDeck != null,
-        masterWeight = 0.40f,
+        masterWeight = 0.27f,
         masterPane = {
             LazyColumn(
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 item {
@@ -147,17 +174,20 @@ fun DecksScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Mazzi", style = MaterialTheme.typography.headlineMedium)
                             Text(
-                                text = "${deckSummaries.size} mazzi · Validazione & legalità reattiva",
+                                text = "${deckSummaries.size} mazzi salvati",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = onOpenImport) {
                                 Icon(Icons.Outlined.UploadFile, contentDescription = "Importa mazzo TXT/CSV")
                             }
-                            FilledTonalButton(onClick = { showDeckEditor = true }) {
-                                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            FilledTonalButton(
+                                onClick = { showDeckEditor = true },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            ) {
+                                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.size(4.dp))
                                 Text("Nuovo")
                             }
@@ -165,7 +195,6 @@ fun DecksScreen(
                     }
                 }
 
-                // Reactive Legality Alerts Inbox
                 if (legalityAlerts.isNotEmpty()) {
                     item {
                         LegalityAlertsBox(
@@ -187,17 +216,17 @@ fun DecksScreen(
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.padding(24.dp),
+                                modifier = Modifier.padding(20.dp),
                             ) {
-                                Icon(Icons.Outlined.Style, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
-                                Text("Nessun mazzo ancora creato", style = MaterialTheme.typography.titleMedium)
+                                Icon(Icons.Outlined.Style, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp))
+                                Text("Nessun mazzo", style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    text = "Crea un mazzo Commander, Modern, Standard o Pauper con validazione regole e controllo legalità automatico.",
+                                    text = "Crea un mazzo o trascina qui un file .txt/.csv per importarlo automaticamente.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 Button(onClick = { showDeckEditor = true }) {
-                                    Text("Crea il tuo primo mazzo")
+                                    Text("Crea mazzo")
                                 }
                             }
                         }
@@ -230,7 +259,7 @@ fun DecksScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                             if (!widthClass.supportsMasterDetail) {
@@ -243,7 +272,9 @@ fun DecksScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Text(effectiveDeck.deck.name, style = MaterialTheme.typography.titleLarge)
+                                    SelectionContainer {
+                                        Text(effectiveDeck.deck.name, style = MaterialTheme.typography.titleLarge)
+                                    }
                                     ColorIdentityRow(colorIdentityMask = effectiveDeck.deck.colorIdentityMask, pipSize = 16.dp)
                                 }
                                 Text(
@@ -286,8 +317,7 @@ fun DecksScreen(
                         }
                     }
 
-                    // Tabs
-                    TabRow(selectedTabIndex = activeTab.ordinal) {
+                    PrimaryTabRow(selectedTabIndex = activeTab.ordinal) {
                         DeckDetailTab.entries.forEach { tab ->
                             Tab(
                                 selected = activeTab == tab,
@@ -302,10 +332,19 @@ fun DecksScreen(
                             deck = effectiveDeck.deck,
                             cards = selectedDeckCards,
                             issues = validationIssues,
+                            isGridView = isGridView,
+                            gridSize = gridSize,
+                            groupBy = groupBy,
+                            inDeckFilter = inDeckFilter,
+                            onToggleGridView = { isGridView = it },
+                            onGridSizeChange = { gridSize = it },
+                            onGroupByChange = { groupBy = it },
+                            onInDeckFilterChange = { inDeckFilter = it },
                             onIncrement = { id -> onAdjustDeckCardQty(id, +1) },
                             onDecrement = { id -> onAdjustDeckCardQty(id, -1) },
                             onMoveBoard = onMoveDeckCardBoard,
                             onOpenCardInCatalog = onOpenCardInCatalog,
+                            onCopyCardName = onCopyCardName,
                             onOpenAddCard = {
                                 onDeckCardSearchChange("")
                                 showAddCardPicker = true
@@ -361,6 +400,319 @@ fun DecksScreen(
             },
             onDismiss = { showAddCardPicker = false },
         )
+    }
+}
+
+private fun groupDeckCards(
+    cards: List<DeckCardView>,
+    groupBy: DeckGroupBy,
+): List<Pair<String, List<DeckCardView>>> {
+    if (groupBy == DeckGroupBy.BOARD) {
+        return DeckBoard.entries
+            .map { board -> board.labelIt to cards.filter { it.entry.board == board } }
+            .filter { (_, list) -> list.isNotEmpty() }
+    }
+
+    // EDHREC-style grouping by Card Type (with Commanders & Sideboard/Maybeboard cleanly separated)
+    val order = listOf(
+        "Comandante",
+        "Creature",
+        "Planeswalker",
+        "Istantanei",
+        "Stregonerie",
+        "Artefatti",
+        "Incantesimi",
+        "Terre",
+        "Altro",
+        "Sideboard",
+        "Maybeboard",
+    )
+    val grouped = cards.groupBy { card ->
+        when (card.entry.board) {
+            DeckBoard.COMMANDER -> "Comandante"
+            DeckBoard.SIDEBOARD -> "Sideboard"
+            DeckBoard.MAYBEBOARD -> "Maybeboard"
+            else -> when {
+                card.typeLine.contains("Creature", ignoreCase = true) -> "Creature"
+                card.typeLine.contains("Planeswalker", ignoreCase = true) -> "Planeswalker"
+                card.typeLine.contains("Instant", ignoreCase = true) -> "Istantanei"
+                card.typeLine.contains("Sorcery", ignoreCase = true) -> "Stregonerie"
+                card.typeLine.contains("Artifact", ignoreCase = true) -> "Artefatti"
+                card.typeLine.contains("Enchantment", ignoreCase = true) -> "Incantesimi"
+                card.typeLine.contains("Land", ignoreCase = true) -> "Terre"
+                else -> "Altro"
+            }
+        }
+    }
+    return order.mapNotNull { key ->
+        val list = grouped[key]?.sortedBy { it.cardName } ?: return@mapNotNull null
+        if (list.isEmpty()) null else key to list
+    }
+}
+
+@Composable
+private fun DeckCardListTab(
+    deck: DeckRecord,
+    cards: List<DeckCardView>,
+    issues: List<DeckValidationIssue>,
+    isGridView: Boolean,
+    gridSize: CardGridSize,
+    groupBy: DeckGroupBy,
+    inDeckFilter: String,
+    onToggleGridView: (Boolean) -> Unit,
+    onGridSizeChange: (CardGridSize) -> Unit,
+    onGroupByChange: (DeckGroupBy) -> Unit,
+    onInDeckFilterChange: (String) -> Unit,
+    onIncrement: (String) -> Unit,
+    onDecrement: (String) -> Unit,
+    onMoveBoard: (String, DeckBoard) -> Unit,
+    onOpenCardInCatalog: (String) -> Unit,
+    onCopyCardName: (String) -> Unit,
+    onOpenAddCard: () -> Unit,
+) {
+    val ext = MtgTheme.extendedColors
+    val filteredCards = remember(cards, inDeckFilter) {
+        if (inDeckFilter.isBlank()) {
+            cards
+        } else {
+            val q = inDeckFilter.trim().lowercase()
+            cards.filter {
+                it.cardName.lowercase().contains(q) || it.typeLine.lowercase().contains(q)
+            }
+        }
+    }
+    val sections = remember(filteredCards, groupBy) {
+        groupDeckCards(filteredCards, groupBy)
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        // EDHREC / Archidekt-inspired toolbar: View (Grid/List) + Size (S/M/L) + GroupBy + Search in deck
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                FilterChip(
+                    selected = isGridView,
+                    onClick = { onToggleGridView(true) },
+                    leadingIcon = { Icon(Icons.Outlined.GridView, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("Griglia") },
+                )
+                FilterChip(
+                    selected = !isGridView,
+                    onClick = { onToggleGridView(false) },
+                    leadingIcon = { Icon(Icons.Outlined.ViewList, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("Lista") },
+                )
+
+                if (isGridView) {
+                    GridSizeSelector(selectedSize = gridSize, onSizeSelected = onGridSizeChange)
+                }
+
+                Spacer(modifier = Modifier.width(4.dp))
+
+                DeckGroupBy.entries.forEach { g ->
+                    FilterChip(
+                        selected = groupBy == g,
+                        onClick = { onGroupByChange(g) },
+                        label = { Text(g.labelIt) },
+                    )
+                }
+
+                OutlinedTextField(
+                    value = inDeckFilter,
+                    onValueChange = onInDeckFilterChange,
+                    placeholder = { Text("Filtra nel mazzo…", style = MaterialTheme.typography.bodyMedium) },
+                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    trailingIcon = if (inDeckFilter.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { onInDeckFilterChange("") }, modifier = Modifier.size(20.dp)) {
+                                Icon(Icons.Outlined.Close, contentDescription = "Pulisci", modifier = Modifier.size(14.dp))
+                            }
+                        }
+                    } else null,
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.width(210.dp),
+                )
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+        if (cards.isEmpty()) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.weight(1f).fillMaxWidth()) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text("Nessuna carta nel mazzo.", style = MaterialTheme.typography.titleSmall)
+                    Button(onClick = onOpenAddCard) {
+                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text("Aggiungi carte dal Catalogo")
+                    }
+                }
+            }
+            return
+        }
+
+        if (isGridView) {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = gridSize.minCellWidth),
+                contentPadding = PaddingValues(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) {
+                if (issues.isNotEmpty() || cards.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        DeckValidationBanner(deck = deck, issues = issues)
+                    }
+                }
+
+                sections.forEach { (sectionTitle, list) ->
+                    val sectionCount = list.sumOf { it.entry.quantity }
+                    item(
+                        key = "grid-hdr-$sectionTitle",
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+                        ) {
+                            Text(
+                                text = "$sectionTitle ($sectionCount)",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+
+                    items(list, key = { it.entry.id }) { item ->
+                        CardVisualGridTile(
+                            cardName = item.cardName,
+                            imageUrl = item.imageUriNormal ?: item.imageUriSmall,
+                            subtitle = listOfNotNull(
+                                item.setCode,
+                                if (item.ownedQuantity > 0) "In coll: ${item.ownedQuantity}x" else null,
+                            ).joinToString(" · "),
+                            priceAmount = item.totalPrice,
+                            priceCurrency = item.priceCurrency,
+                            quantity = item.entry.quantity,
+                            legalityWarning = item.legalityStatus.takeIf {
+                                it == LegalityStatus.BANNED || it == LegalityStatus.NOT_LEGAL
+                            },
+                            onCardClick = { onOpenCardInCatalog(item.entry.scryfallId) },
+                            onCopyName = { onCopyCardName(item.cardName) },
+                            onIncrement = { onIncrement(item.entry.id) },
+                            onDecrement = { onDecrement(item.entry.id) },
+                        )
+                    }
+                }
+            }
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) {
+                item {
+                    DeckValidationBanner(deck = deck, issues = issues)
+                }
+
+                sections.forEach { (sectionTitle, list) ->
+                    item(key = "list-hdr-$sectionTitle") {
+                        val sectionCount = list.sumOf { it.entry.quantity }
+                        Text(
+                            text = "$sectionTitle ($sectionCount)",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                    items(list, key = { it.entry.id }) { item ->
+                        DeckCardRow(
+                            item = item,
+                            usesCommander = deck.format.usesCommander,
+                            onIncrement = { onIncrement(item.entry.id) },
+                            onDecrement = { onDecrement(item.entry.id) },
+                            onToggleCommander = {
+                                val target = if (item.entry.board == DeckBoard.COMMANDER) DeckBoard.MAIN else DeckBoard.COMMANDER
+                                onMoveBoard(item.entry.id, target)
+                            },
+                            onOpenCard = { onOpenCardInCatalog(item.entry.scryfallId) },
+                            onCopyCardName = { onCopyCardName(item.cardName) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeckValidationBanner(
+    deck: DeckRecord,
+    issues: List<DeckValidationIssue>,
+) {
+    val ext = MtgTheme.extendedColors
+    if (issues.isNotEmpty()) {
+        val hasError = issues.any { it.severity == ValidationSeverity.ERROR }
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = if (hasError) ext.bannedBg else ext.restrictedBg,
+            border = BorderStroke(1.dp, (if (hasError) ext.bannedFg else ext.restrictedFg).copy(alpha = 0.45f)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Controllo Regole ${deck.format.displayName} (${issues.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (hasError) ext.bannedFg else ext.restrictedFg,
+                )
+                SelectionContainer {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        issues.take(6).forEach { issue ->
+                            Text("• ${issue.message}", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+                if (issues.size > 6) {
+                    Text("… e altri ${issues.size - 6} avvisi", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    } else {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = ext.legalBg,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(12.dp),
+            ) {
+                Icon(Icons.Outlined.CheckCircleOutline, contentDescription = null, tint = ext.legalFg, modifier = Modifier.size(18.dp))
+                Text(
+                    text = "Mazzo valido per ${deck.format.displayName}!",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = ext.legalFg,
+                )
+            }
+        }
     }
 }
 
@@ -432,7 +784,7 @@ private fun DeckSummaryCard(
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (selected) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
             } else {
                 MaterialTheme.colorScheme.surface
             },
@@ -447,13 +799,13 @@ private fun DeckSummaryCard(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(10.dp),
         ) {
             CardThumbnail(
                 imageUrl = summary.coverImageUri,
                 contentDescription = summary.deck.name,
-                modifier = Modifier.width(42.dp),
+                modifier = Modifier.width(40.dp),
             )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -464,10 +816,10 @@ private fun DeckSummaryCard(
                         }
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ColorIdentityRow(colorIdentityMask = summary.deck.colorIdentityMask, pipSize = 15.dp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ColorIdentityRow(colorIdentityMask = summary.deck.colorIdentityMask, pipSize = 14.dp)
                     Text(
-                        text = "${summary.deck.format.displayName} · ${summary.mainCardCount + summary.commanderCount} carte",
+                        text = "${summary.mainCardCount + summary.commanderCount} carte",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -483,123 +835,8 @@ private fun DeckSummaryCard(
                     imageVector = if (summary.isValid) Icons.Outlined.CheckCircleOutline else Icons.Outlined.ErrorOutline,
                     contentDescription = if (summary.isValid) "Mazzo valido" else "${summary.errorCount} problemi",
                     tint = if (summary.isValid) ext.legalFg else ext.bannedFg,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(16.dp),
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun DeckCardListTab(
-    deck: DeckRecord,
-    cards: List<DeckCardView>,
-    issues: List<com.mtgmanager.core.model.DeckValidationIssue>,
-    onIncrement: (String) -> Unit,
-    onDecrement: (String) -> Unit,
-    onMoveBoard: (String, DeckBoard) -> Unit,
-    onOpenCardInCatalog: (String) -> Unit,
-    onOpenAddCard: () -> Unit,
-) {
-    val ext = MtgTheme.extendedColors
-    val grouped = remember(cards) {
-        DeckBoard.entries
-            .map { board -> board to cards.filter { it.entry.board == board } }
-            .filter { (_, list) -> list.isNotEmpty() }
-    }
-
-    LazyColumn(
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        // Validation banner
-        if (issues.isNotEmpty()) {
-            item {
-                val hasError = issues.any { it.severity == ValidationSeverity.ERROR }
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (hasError) ext.bannedBg else ext.restrictedBg,
-                    border = BorderStroke(1.dp, (if (hasError) ext.bannedFg else ext.restrictedFg).copy(alpha = 0.45f)),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "Controllo Regole ${deck.format.displayName} (${issues.size})",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = if (hasError) ext.bannedFg else ext.restrictedFg,
-                        )
-                        issues.take(6).forEach { issue ->
-                            Text("• ${issue.message}", style = MaterialTheme.typography.bodyMedium)
-                        }
-                        if (issues.size > 6) {
-                            Text("… e altri ${issues.size - 6} avvisi", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                }
-            }
-        } else if (cards.isNotEmpty()) {
-            item {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = ext.legalBg,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(12.dp),
-                    ) {
-                        Icon(Icons.Outlined.CheckCircleOutline, contentDescription = null, tint = ext.legalFg, modifier = Modifier.size(18.dp))
-                        Text(
-                            text = "Mazzo valido per ${deck.format.displayName}!",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = ext.legalFg,
-                        )
-                    }
-                }
-            }
-        }
-
-        if (cards.isEmpty()) {
-            item {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
-                ) {
-                    Text("Nessuna carta nel mazzo.", style = MaterialTheme.typography.titleSmall)
-                    Button(onClick = onOpenAddCard) {
-                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.size(6.dp))
-                        Text("Aggiungi carte dal Catalogo")
-                    }
-                }
-            }
-        } else {
-            grouped.forEach { (board, list) ->
-                item(key = "header-${board.dbKey}") {
-                    val boardTotal = list.sumOf { it.entry.quantity }
-                    Text(
-                        text = "${board.labelIt} ($boardTotal)",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                }
-                items(list, key = { it.entry.id }) { item ->
-                    DeckCardRow(
-                        item = item,
-                        usesCommander = deck.format.usesCommander,
-                        onIncrement = { onIncrement(item.entry.id) },
-                        onDecrement = { onDecrement(item.entry.id) },
-                        onToggleCommander = {
-                            val target = if (item.entry.board == DeckBoard.COMMANDER) DeckBoard.MAIN else DeckBoard.COMMANDER
-                            onMoveBoard(item.entry.id, target)
-                        },
-                        onOpenCard = { onOpenCardInCatalog(item.entry.scryfallId) },
-                    )
-                }
             }
         }
     }
@@ -613,6 +850,7 @@ private fun DeckCardRow(
     onDecrement: () -> Unit,
     onToggleCommander: () -> Unit,
     onOpenCard: () -> Unit,
+    onCopyCardName: () -> Unit,
 ) {
     Card(
         shape = RoundedCornerShape(10.dp),
@@ -635,13 +873,23 @@ private fun DeckCardRow(
             )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = item.cardName,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clickable(onClick = onOpenCard),
-                    )
+                    SelectionContainer {
+                        Text(
+                            text = item.cardName,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.clickable(onClick = onOpenCard),
+                        )
+                    }
+                    IconButton(onClick = onCopyCardName, modifier = Modifier.size(22.dp)) {
+                        Icon(
+                            Icons.Outlined.ContentCopy,
+                            contentDescription = "Copia nome carta",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(13.dp),
+                        )
+                    }
                     if (item.legalityStatus == LegalityStatus.BANNED || item.legalityStatus == LegalityStatus.NOT_LEGAL) {
                         LegalityBadge(status = item.legalityStatus)
                     }
@@ -842,7 +1090,7 @@ private fun OpeningHandSimulatorTab(
                 drawnHand.forEachIndexed { idx, card ->
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.width(126.dp),
+                        modifier = Modifier.width(136.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         CardThumbnail(
@@ -851,12 +1099,14 @@ private fun OpeningHandSimulatorTab(
                             cornerRadius = 8.dp,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        Text(
-                            text = "${idx + 1}. ${card.cardName}",
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        SelectionContainer {
+                            Text(
+                                text = "${idx + 1}. ${card.cardName}",
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }

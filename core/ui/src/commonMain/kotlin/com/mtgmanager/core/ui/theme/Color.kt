@@ -5,38 +5,38 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
-// Obsidian dark-first surface hierarchy (inspired by ManaBox & modern desktop card managers)
-val DarkBackground = Color(0xFF0D1017)
-val DarkSurface = Color(0xFF131823)
-val DarkSurfaceVariant = Color(0xFF1B2230)
-val DarkSurfaceContainerHigh = Color(0xFF232C3D)
-val DarkOutline = Color(0xFF2F3A4F)
+// EDHREC-inspired dark slate/charcoal hierarchy with crisp sky-cobalt & warm gold accents
+val DarkBackground = Color(0xFF10141A)
+val DarkSurface = Color(0xFF171D26)
+val DarkSurfaceVariant = Color(0xFF202834)
+val DarkSurfaceContainerHigh = Color(0xFF283241)
+val DarkOutline = Color(0xFF344155)
 
-val ArcanePrimaryDark = Color(0xFFA98BFF)
-val ArcaneOnPrimaryDark = Color(0xFF1E103D)
-val ArcanePrimaryContainerDark = Color(0xFF33235C)
-val ArcaneOnPrimaryContainerDark = Color(0xFFE9DDFF)
+val ArcanePrimaryDark = Color(0xFF56A8FF)
+val ArcaneOnPrimaryDark = Color(0xFF06203C)
+val ArcanePrimaryContainerDark = Color(0xFF1B3A5C)
+val ArcaneOnPrimaryContainerDark = Color(0xFFD6EAFF)
 
-val GuildGoldDark = Color(0xFFE5B85C)
+val GuildGoldDark = Color(0xFFE6B95C)
 val GuildOnGoldDark = Color(0xFF2D2005)
 val GuildGoldContainerDark = Color(0xFF47340D)
 val GuildOnGoldContainerDark = Color(0xFFFFE5B0)
 
-val DarkOnSurface = Color(0xFFEAF0FA)
-val DarkOnSurfaceVariant = Color(0xFF9AA8BE)
+val DarkOnSurface = Color(0xFFEDF2F8)
+val DarkOnSurfaceVariant = Color(0xFF9AA8BC)
 val DarkError = Color(0xFFFF7A85)
-val DarkErrorContainer = Color(0xFF5C1922)
+val DarkErrorContainer = Color(0xFF521822)
 
 // Light palette
-val LightBackground = Color(0xFFF6F7FB)
+val LightBackground = Color(0xFFF4F6FA)
 val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceVariant = Color(0xFFECEFF6)
-val LightOutline = Color(0xFFCFD6E4)
+val LightSurfaceVariant = Color(0xFFE9EEF5)
+val LightOutline = Color(0xFFCBD4E2)
 
-val ArcanePrimaryLight = Color(0xFF5D3FD3)
+val ArcanePrimaryLight = Color(0xFF1D63B8)
 val ArcaneOnPrimaryLight = Color(0xFFFFFFFF)
-val ArcanePrimaryContainerLight = Color(0xFFE9E2FF)
-val ArcaneOnPrimaryContainerLight = Color(0xFF1F0F59)
+val ArcanePrimaryContainerLight = Color(0xFFD9EAFF)
+val ArcaneOnPrimaryContainerLight = Color(0xFF0A2A52)
 
 val GuildGoldLight = Color(0xFF9E6B0C)
 val GuildOnGoldLight = Color(0xFFFFFFFF)

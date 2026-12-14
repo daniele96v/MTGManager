@@ -21,17 +21,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Flip
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.TableRows
@@ -89,10 +95,13 @@ import com.mtgmanager.core.model.PriceStore
 import com.mtgmanager.core.model.SetRecord
 import com.mtgmanager.core.ui.adaptive.LocalWindowWidthClass
 import com.mtgmanager.core.ui.adaptive.MasterDetailLayout
+import com.mtgmanager.core.ui.components.CardGridSize
 import com.mtgmanager.core.ui.components.CardThumbnail
+import com.mtgmanager.core.ui.components.CardVisualGridTile
 import com.mtgmanager.core.ui.components.CardZoomLightbox
 import com.mtgmanager.core.ui.components.ColorIdentityRow
 import com.mtgmanager.core.ui.components.FlippableCardArtwork
+import com.mtgmanager.core.ui.components.GridSizeSelector
 import com.mtgmanager.core.ui.components.LegalityBadge
 import com.mtgmanager.core.ui.components.ManaPip
 import com.mtgmanager.core.ui.components.PriceBadge
@@ -125,10 +134,13 @@ fun CatalogScreen(
     onDownloadCatalogClick: () -> Unit,
     onAddToCollection: (AddToCollectionRequest) -> Unit,
     onAddToDeck: (deckId: String, scryfallId: String, oracleId: String, board: DeckBoard, quantity: Int, categoryTag: String?) -> Unit,
+    onCopyCardName: (String) -> Unit,
 ) {
     val widthClass = LocalWindowWidthClass.current
     val hasRealCatalog = catalogStats.cardCount > 0L
     var showFiltersDialog by remember { mutableStateOf(false) }
+    var isVisualGrid by remember { mutableStateOf(false) }
+    var gridSize by remember { mutableStateOf(CardGridSize.SMALL) }
 
     if (hasRealCatalog) {
         val effectiveSelectedId = selectedCardId ?: if (widthClass.supportsMasterDetail) {
@@ -164,15 +176,35 @@ fun CatalogScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (widthClass.supportsMasterDetail) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (isVisualGrid) {
+                                GridSizeSelector(selectedSize = gridSize, onSizeSelected = { gridSize = it })
+                            }
                             IconButton(
-                                onClick = { onToggleTableView(!isDesktopTableView) },
+                                onClick = {
+                                    isVisualGrid = !isVisualGrid
+                                    if (isVisualGrid) onToggleTableView(false)
+                                },
                             ) {
                                 Icon(
-                                    imageVector = if (isDesktopTableView) Icons.Outlined.ViewAgenda else Icons.Outlined.TableRows,
-                                    contentDescription = if (isDesktopTableView) "Vista schede" else "Vista tabellare",
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    imageVector = Icons.Outlined.GridView,
+                                    contentDescription = "Griglia immagini",
+                                    tint = if (isVisualGrid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                            }
+                            if (widthClass.supportsMasterDetail) {
+                                IconButton(
+                                    onClick = {
+                                        isVisualGrid = false
+                                        onToggleTableView(!isDesktopTableView)
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = if (isDesktopTableView) Icons.Outlined.ViewAgenda else Icons.Outlined.TableRows,
+                                        contentDescription = if (isDesktopTableView) "Vista schede" else "Vista tabellare",
+                                        tint = if (isDesktopTableView && !isVisualGrid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     }
@@ -250,6 +282,27 @@ fun CatalogScreen(
                                 }
                             }
                         }
+                    } else if (isVisualGrid) {
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(minSize = gridSize.minCellWidth),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            contentPadding = PaddingValues(bottom = 24.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            items(dbCards, key = { it.scryfallId }) { card ->
+                                CardVisualGridTile(
+                                    cardName = card.name,
+                                    imageUrl = card.imageUriNormal ?: card.imageUriSmall,
+                                    subtitle = "${card.setCode} #${card.collectorNumber}",
+                                    priceAmount = card.primaryPrice,
+                                    priceCurrency = card.priceCurrency,
+                                    selected = card.scryfallId == effectiveSelectedId && widthClass.supportsMasterDetail,
+                                    onCardClick = { onCardSelected(card.scryfallId) },
+                                    onCopyName = { onCopyCardName(card.name) },
+                                )
+                            }
+                        }
                     } else if (widthClass.supportsMasterDetail && isDesktopTableView) {
                         DesktopCardTableHeader()
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -279,6 +332,7 @@ fun CatalogScreen(
                                     activeStore = activeStore,
                                     selected = isSelected,
                                     onClick = { onCardSelected(card.scryfallId) },
+                                    onCopyName = { onCopyCardName(card.name) },
                                 )
                             }
                         }
@@ -301,6 +355,7 @@ fun CatalogScreen(
                         onSelectCardId = onCardSelected,
                         onAddToCollection = onAddToCollection,
                         onAddToDeck = onAddToDeck,
+                        onCopyCardName = onCopyCardName,
                     )
                 } else {
                     Box(
@@ -545,6 +600,7 @@ private fun RealCatalogCardRow(
     activeStore: PriceStore,
     selected: Boolean,
     onClick: () -> Unit,
+    onCopyName: () -> Unit,
 ) {
     val border = if (selected) {
         BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
@@ -580,15 +636,25 @@ private fun RealCatalogCardRow(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(
-                        text = card.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    SelectionContainer(modifier = Modifier.weight(1f, fill = false)) {
+                        Text(
+                            text = card.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    IconButton(onClick = onCopyName, modifier = Modifier.size(22.dp)) {
+                        Icon(
+                            imageVector = Icons.Outlined.ContentCopy,
+                            contentDescription = "Copia nome carta",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(13.dp),
+                        )
+                    }
                     if (card.layout.hasMultipleFaces) {
                         Icon(
                             imageVector = Icons.Outlined.Flip,
@@ -645,6 +711,7 @@ private fun RealCatalogCardDetailPane(
     onSelectCardId: (String) -> Unit,
     onAddToCollection: (AddToCollectionRequest) -> Unit,
     onAddToDeck: (deckId: String, scryfallId: String, oracleId: String, board: DeckBoard, quantity: Int, categoryTag: String?) -> Unit,
+    onCopyCardName: (String) -> Unit,
 ) {
     var faceIndex by remember(card.scryfallId) { mutableStateOf(0) }
     var zoomImageUrl by remember(card.scryfallId) { mutableStateOf<String?>(null) }
@@ -754,12 +821,32 @@ private fun RealCatalogCardDetailPane(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(text = displayedName, style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            text = "${card.setName} (${card.setCode}) · #${card.collectorNumber} · ${card.rarity.labelIt}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            SelectionContainer(modifier = Modifier.weight(1f, fill = false)) {
+                                Text(text = displayedName, style = MaterialTheme.typography.titleLarge)
+                            }
+                            IconButton(
+                                onClick = { onCopyCardName(displayedName) },
+                                modifier = Modifier.size(28.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.ContentCopy,
+                                    contentDescription = "Copia nome carta",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                        SelectionContainer {
+                            Text(
+                                text = "${card.setName} (${card.setCode}) · #${card.collectorNumber} · ${card.rarity.labelIt}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                     ColorIdentityRow(colorIdentityMask = card.colorIdentityMask, pipSize = 22.dp)
                 }
@@ -787,13 +874,17 @@ private fun RealCatalogCardDetailPane(
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                Text(
-                    text = displayedType,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                if (displayedOracle.isNotBlank()) {
-                    Text(text = displayedOracle, style = MaterialTheme.typography.bodyLarge)
+                SelectionContainer {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = displayedType,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        if (displayedOracle.isNotBlank()) {
+                            Text(text = displayedOracle, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
                 }
                 if (!card.artist.isNullOrBlank()) {
                     Text(
