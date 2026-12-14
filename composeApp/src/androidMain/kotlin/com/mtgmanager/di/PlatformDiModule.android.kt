@@ -17,6 +17,7 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.Module
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
+import java.io.File
 
 actual fun platformDiModule(): Module = module {
     single(named("device_id")) { "android-${Build.MODEL.replace(" ", "_")}" }
@@ -24,7 +25,7 @@ actual fun platformDiModule(): Module = module {
 
     single { NetworkClientFactory.createOkHttpClient() }
     single { NetworkClientFactory.createKtorClient(get()) }
-    single { StreamDownloadClient(get()) }
+    single { StreamDownloadClient(get(), tempDirectory = File(androidContext().cacheDir, "sync_tmp")) }
     single { ScryfallRateLimiter() }
     single { ScryfallApiClient(get(), get(), get()) }
     single { MtgJsonApiClient(get(), get()) }

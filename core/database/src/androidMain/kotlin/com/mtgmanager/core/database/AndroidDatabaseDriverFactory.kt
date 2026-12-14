@@ -20,6 +20,7 @@ class AndroidDatabaseDriverFactory(
                 super.onConfigure(db)
                 db.enableWriteAheadLogging()
                 db.setForeignKeyConstraintsEnabled(true)
+                runCatching { db.query("PRAGMA busy_timeout = 10000").close() }
             }
         },
     )
@@ -33,6 +34,7 @@ class AndroidDatabaseDriverFactory(
                 super.onConfigure(db)
                 db.enableWriteAheadLogging()
                 db.setForeignKeyConstraintsEnabled(true)
+                runCatching { db.query("PRAGMA busy_timeout = 10000").close() }
             }
         },
     )

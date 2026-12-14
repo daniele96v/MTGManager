@@ -84,15 +84,16 @@ CREATE TABLE card_parts (
     PRIMARY KEY (scryfall_id, related_scryfall_id, component)
 );
 
-CREATE VIRTUAL TABLE cards_fts USING fts5(
-    scryfall_id UNINDEXED,
+CREATE VIRTUAL TABLE cards_fts USING fts4(
+    scryfall_id,
     name,
     printed_name,
     type_line,
     oracle_text,
     faces_text,
     set_code,
-    tokenize = 'unicode61 remove_diacritics 2'
+    notindexed=scryfall_id,
+    tokenize=unicode61
 );
 
 CREATE TABLE card_legalities (
@@ -372,7 +373,8 @@ ORDER BY
     CASE WHEN :sortBy = 'price_asc' THEN COALESCE(p.price_primary, p.price_avg, p.price_low) END ASC,
     CASE WHEN :sortBy = 'released_desc' THEN c.released_at END DESC,
     CASE WHEN :sortBy = 'cmc_asc' THEN c.cmc END ASC,
-    bm25(cards_fts) ASC,
+    CASE WHEN c.edhrec_rank IS NULL THEN 1 ELSE 0 END ASC,
+    c.edhrec_rank ASC,
     c.released_at DESC
 LIMIT :limit;
 
@@ -579,5 +581,5 @@ JOIN cards c ON c.scryfall_id = f.scryfall_id
 WHERE cards_fts MATCH :ftsQuery
   AND c.is_token = 0
   AND c.layout != 'art_series'
-ORDER BY bm25(cards_fts) ASC, CASE WHEN c.layout = 'normal' THEN 0 ELSE 1 END, c.is_promo ASC, c.released_at DESC
+ORDER BY CASE WHEN c.layout = 'normal' THEN 0 ELSE 1 END, c.is_promo ASC, c.released_at DESC
 LIMIT 1;

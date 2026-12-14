@@ -35,6 +35,7 @@ import com.mtgmanager.core.model.SyncConnectionState
 import com.mtgmanager.core.model.ValuationSnapshotRecord
 import com.mtgmanager.core.sync.BackgroundSyncScheduler
 import com.mtgmanager.core.sync.CatalogAndPriceSyncOrchestrator
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -112,7 +113,16 @@ class AppStateHolder(
     private val syncOrchestrator: CatalogAndPriceSyncOrchestrator? = null,
     private val backgroundSyncScheduler: BackgroundSyncScheduler? = null,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        throwable.printStackTrace()
+        _uiState.update {
+            it.copy(
+                isImportProcessing = false,
+                importStatusBanner = "Errore: ${throwable.message ?: throwable::class.simpleName ?: "Operazione interrotta"}",
+            )
+        }
+    }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + exceptionHandler)
     private val _uiState = MutableStateFlow(AppUiState())
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 

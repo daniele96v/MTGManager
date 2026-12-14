@@ -285,13 +285,13 @@ fun ImportConfirmationDialog(
                         shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 170.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        LazyColumn(
+                        Column(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.padding(8.dp),
                         ) {
-                            items(report.resolved.take(50)) { item ->
+                            report.resolved.take(25).forEach { item ->
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -317,6 +317,13 @@ fun ImportConfirmationDialog(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
+                            }
+                            if (report.resolved.size > 25) {
+                                Text(
+                                    text = "… e altre ${report.resolved.size - 25} carte",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }

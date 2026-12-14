@@ -27,13 +27,13 @@ actual fun buildMtgImageLoader(context: PlatformContext): ImageLoader {
         }
         .memoryCache {
             MemoryCache.Builder()
-                .maxSizePercent(context, percent = 0.25)
+                .maxSizePercent(context, percent = 0.15)
                 .build()
         }
         .diskCache {
             DiskCache.Builder()
                 .directory(File(context.cacheDir, "card_images").toOkioPath())
-                .maxSizeBytes(500L * 1024L * 1024L) // 500 MB persistent disk cache
+                .maxSizeBytes(250L * 1024L * 1024L) // 250 MB persistent disk cache on Android
                 .build()
         }
         .crossfade(true)

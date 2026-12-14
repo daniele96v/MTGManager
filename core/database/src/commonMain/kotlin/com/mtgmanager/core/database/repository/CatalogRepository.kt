@@ -774,15 +774,17 @@ class CatalogRepository(
         const val DEFAULT_EUR_TO_USD = 1.08
 
         /**
-         * Safely converts free-form user input into an FTS5 prefix MATCH expression.
+         * Safely converts free-form user input into an FTS4-compatible prefix MATCH expression.
+         * Strips non-alphanumeric punctuation and skips FTS boolean keywords so MATCH never throws.
          */
         fun buildFtsMatchQuery(raw: String): String? {
+            val reserved = setOf("AND", "OR", "NOT", "NEAR")
             val tokens = raw.trim()
-                .split(Regex("[\\s\"'*^():/\\\\,.;!?-]+"))
+                .split(Regex("[^\\p{L}\\p{N}]+"))
                 .map { it.trim() }
-                .filter { it.isNotEmpty() }
+                .filter { it.isNotEmpty() && it.uppercase() !in reserved }
             if (tokens.isEmpty()) return null
-            return tokens.joinToString(" ") { token -> "\"$token\"*" }
+            return tokens.joinToString(" ") { token -> "$token*" }
         }
     }
 }

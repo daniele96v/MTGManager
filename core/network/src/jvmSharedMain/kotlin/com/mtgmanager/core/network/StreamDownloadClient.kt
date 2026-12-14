@@ -44,6 +44,7 @@ sealed class FileDownloadResult {
 
 class StreamDownloadClient(
     private val okHttpClient: OkHttpClient,
+    private val tempDirectory: File? = null,
 ) {
     /**
      * Downloads a remote resource at full network speed into a local temporary file, closing the HTTP
@@ -75,7 +76,12 @@ class StreamDownloadClient(
             }
             val body = resp.body ?: error("Body vuoto per $url")
             val totalBytes = body.contentLength()
-            val tempFile = File.createTempFile(prefix, ".tmp")
+            val dir = tempDirectory?.apply { mkdirs() }
+            val tempFile = if (dir != null) {
+                File.createTempFile(prefix, ".tmp", dir)
+            } else {
+                File.createTempFile(prefix, ".tmp")
+            }
             try {
                 var bytesRead = 0L
                 var lastReportedAt = 0L

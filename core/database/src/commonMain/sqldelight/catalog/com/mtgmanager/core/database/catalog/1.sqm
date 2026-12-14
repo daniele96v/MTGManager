@@ -1,0 +1,29 @@
+-- Migrate cards_fts from FTS5 to Android-universal FTS4 (unicode61 tokenizer)
+DROP TABLE IF EXISTS cards_fts;
+
+CREATE VIRTUAL TABLE cards_fts USING fts4(
+    scryfall_id,
+    name,
+    printed_name,
+    type_line,
+    oracle_text,
+    faces_text,
+    set_code,
+    notindexed=scryfall_id,
+    tokenize=unicode61
+);
+
+INSERT INTO cards_fts(scryfall_id, name, printed_name, type_line, oracle_text, faces_text, set_code)
+SELECT
+    c.scryfall_id,
+    c.name,
+    COALESCE(c.printed_name, ''),
+    c.type_line,
+    COALESCE(c.oracle_text, ''),
+    COALESCE((
+        SELECT GROUP_CONCAT(f.name || ' ' || f.type_line || ' ' || COALESCE(f.oracle_text, ''), ' ')
+        FROM card_faces f
+        WHERE f.scryfall_id = c.scryfall_id
+    ), ''),
+    c.set_code
+FROM cards c;
