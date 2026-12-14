@@ -68,6 +68,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mtgmanager.core.model.AddToCollectionRequest
+import com.mtgmanager.core.model.BinderSummary
 import com.mtgmanager.core.model.CardFinish
 import com.mtgmanager.core.model.CatalogCardDetail
 import com.mtgmanager.core.model.CatalogCardSummary
@@ -77,6 +79,8 @@ import com.mtgmanager.core.model.CatalogStats
 import com.mtgmanager.core.model.CatalogSyncProgress
 import com.mtgmanager.core.model.ColorMatchMode
 import com.mtgmanager.core.model.Currency
+import com.mtgmanager.core.model.DeckBoard
+import com.mtgmanager.core.model.DeckSummary
 import com.mtgmanager.core.model.ManaColor
 import com.mtgmanager.core.model.MoneyFormatter
 import com.mtgmanager.core.model.PriceConverter
@@ -108,6 +112,9 @@ fun CatalogScreen(
     syncProgress: CatalogSyncProgress,
     dbCards: List<CatalogCardSummary>,
     selectedDbDetail: CatalogCardDetail?,
+    selectedCardOwnedCount: Int,
+    binders: List<BinderSummary>,
+    decks: List<DeckSummary>,
     onSearchQueryChange: (String) -> Unit,
     onToggleColor: (ManaColor) -> Unit,
     onToggleColorless: () -> Unit,
@@ -116,6 +123,8 @@ fun CatalogScreen(
     onToggleTableView: (Boolean) -> Unit,
     onCardSelected: (String?) -> Unit,
     onDownloadCatalogClick: () -> Unit,
+    onAddToCollection: (AddToCollectionRequest) -> Unit,
+    onAddToDeck: (deckId: String, scryfallId: String, oracleId: String, board: DeckBoard, quantity: Int, categoryTag: String?) -> Unit,
 ) {
     val widthClass = LocalWindowWidthClass.current
     val hasRealCatalog = catalogStats.cardCount > 0L
@@ -280,6 +289,9 @@ fun CatalogScreen(
                 if (selectedDbDetail != null) {
                     RealCatalogCardDetailPane(
                         card = selectedDbDetail,
+                        ownedCount = selectedCardOwnedCount,
+                        binders = binders,
+                        decks = decks,
                         activeStore = activeStore,
                         priceMetric = priceMetric,
                         displayCurrency = displayCurrency,
@@ -287,6 +299,8 @@ fun CatalogScreen(
                         showBackButton = !widthClass.supportsMasterDetail,
                         onBack = { onCardSelected(null) },
                         onSelectCardId = onCardSelected,
+                        onAddToCollection = onAddToCollection,
+                        onAddToDeck = onAddToDeck,
                     )
                 } else {
                     Box(
@@ -619,6 +633,9 @@ private fun RealCatalogCardRow(
 @Composable
 private fun RealCatalogCardDetailPane(
     card: CatalogCardDetail,
+    ownedCount: Int,
+    binders: List<BinderSummary>,
+    decks: List<DeckSummary>,
     activeStore: PriceStore,
     priceMetric: PriceMetric,
     displayCurrency: Currency,
@@ -626,9 +643,13 @@ private fun RealCatalogCardDetailPane(
     showBackButton: Boolean,
     onBack: () -> Unit,
     onSelectCardId: (String) -> Unit,
+    onAddToCollection: (AddToCollectionRequest) -> Unit,
+    onAddToDeck: (deckId: String, scryfallId: String, oracleId: String, board: DeckBoard, quantity: Int, categoryTag: String?) -> Unit,
 ) {
     var faceIndex by remember(card.scryfallId) { mutableStateOf(0) }
     var zoomImageUrl by remember(card.scryfallId) { mutableStateOf<String?>(null) }
+    var showAddToCollection by remember(card.scryfallId) { mutableStateOf(false) }
+    var showAddToDeck by remember(card.scryfallId) { mutableStateOf(false) }
 
     val frontFace = card.faces.getOrNull(0)
     val backFace = card.faces.getOrNull(1)
@@ -697,6 +718,21 @@ private fun RealCatalogCardDetailPane(
                             "Faccia ${faceIndex + 1}/${card.faces.size}: ${card.faces[(faceIndex + 1) % card.faces.size].name}"
                         },
                     )
+                }
+            }
+
+            // Quick Actions: Add to Collection / Add to Deck + Owned count
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(onClick = { showAddToCollection = true }) {
+                    Icon(Icons.Outlined.Style, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text(if (ownedCount > 0) "Collezione ($ownedCount)" else "+ Collezione")
+                }
+                FilledTonalButton(onClick = { showAddToDeck = true }) {
+                    Text("+ Aggiungi a Mazzo")
                 }
             }
         }
@@ -928,6 +964,30 @@ private fun RealCatalogCardDetailPane(
             imageUrl = url,
             cardName = displayedName,
             onDismiss = { zoomImageUrl = null },
+        )
+    }
+
+    if (showAddToCollection) {
+        AddToCollectionDialog(
+            cardName = card.name,
+            scryfallId = card.scryfallId,
+            oracleId = card.oracleId,
+            availableFinishesMask = card.finishesMask,
+            binders = binders,
+            displayCurrency = displayCurrency,
+            onConfirm = onAddToCollection,
+            onDismiss = { showAddToCollection = false },
+        )
+    }
+
+    if (showAddToDeck) {
+        AddToDeckDialog(
+            cardName = card.name,
+            decks = decks,
+            onConfirm = { deckId, board, qty, tag ->
+                onAddToDeck(deckId, card.scryfallId, card.oracleId, board, qty, tag)
+            },
+            onDismiss = { showAddToDeck = false },
         )
     }
 }

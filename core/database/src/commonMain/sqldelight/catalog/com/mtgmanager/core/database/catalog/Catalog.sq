@@ -485,3 +485,34 @@ selectCardPrices:
 SELECT * FROM card_prices
 WHERE scryfall_id = ?
 ORDER BY provider ASC, finish ASC;
+
+selectCardsByIds:
+SELECT
+    c.scryfall_id,
+    c.oracle_id,
+    c.name,
+    c.set_code,
+    COALESCE(s.name, UPPER(c.set_code)) AS set_name,
+    c.collector_number,
+    c.mana_cost,
+    c.cmc,
+    c.type_line,
+    c.rarity,
+    c.colors_mask,
+    c.color_identity_mask,
+    c.image_uri_small,
+    c.image_uri_normal
+FROM cards c
+LEFT JOIN sets s ON s.code = c.set_code
+WHERE c.scryfall_id IN ?;
+
+selectPricesForCardsAndProvider:
+SELECT * FROM card_prices
+WHERE provider = :provider
+  AND scryfall_id IN :scryfallIds;
+
+selectLegalitiesForOraclesAndFormat:
+SELECT oracle_id, status
+FROM card_legalities
+WHERE format = :format
+  AND oracle_id IN :oracleIds;

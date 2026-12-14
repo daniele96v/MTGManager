@@ -17,6 +17,7 @@ class CatalogAndPriceSyncOrchestrator(
     private val fxRatesApiClient: FxRatesApiClient,
     private val catalogSources: List<PriceSource>,
     private val priceOnlySources: List<PriceSource>,
+    private val onPostSync: suspend () -> Unit = {},
     private val clockMillis: () -> Long = ::currentEpochMillis,
 ) {
     private val syncMutex = Mutex()
@@ -92,6 +93,7 @@ class CatalogAndPriceSyncOrchestrator(
         }
         return try {
             val results = block()
+            runCatching { onPostSync() }
             val completedAt = clockMillis()
             val summaryText = results
                 .filter { it.summary.isNotBlank() }

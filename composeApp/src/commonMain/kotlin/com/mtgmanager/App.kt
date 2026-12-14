@@ -33,8 +33,8 @@ import com.mtgmanager.images.buildMtgImageLoader
 import com.mtgmanager.platform.getPlatformInfo
 import com.mtgmanager.preview.Fase1PreviewCards
 import com.mtgmanager.screens.CatalogScreen
-import com.mtgmanager.screens.CollectionSkeletonScreen
-import com.mtgmanager.screens.DecksSkeletonScreen
+import com.mtgmanager.screens.CollectionScreen
+import com.mtgmanager.screens.DecksScreen
 import com.mtgmanager.screens.SettingsSkeletonScreen
 import com.mtgmanager.state.AppStateHolder
 
@@ -72,6 +72,9 @@ fun MtgManagerApp(
                     syncProgress = uiState.catalogSyncProgress,
                     dbCards = uiState.catalogResults,
                     selectedDbDetail = uiState.selectedCatalogCardDetail,
+                    selectedCardOwnedCount = uiState.selectedCardOwnedCount,
+                    binders = uiState.collectionOverview.binders,
+                    decks = uiState.deckSummaries,
                     onSearchQueryChange = stateHolder::updateSearchQuery,
                     onToggleColor = stateHolder::toggleColorFilter,
                     onToggleColorless = stateHolder::toggleColorlessFilter,
@@ -80,15 +83,63 @@ fun MtgManagerApp(
                     onToggleTableView = stateHolder::toggleDesktopTableView,
                     onCardSelected = stateHolder::selectCard,
                     onDownloadCatalogClick = { stateHolder.syncCatalogAndPrices(forceRefresh = false) },
+                    onAddToCollection = stateHolder::addToCollection,
+                    onAddToDeck = { deckId, scryfallId, oracleId, board, qty, tag ->
+                        stateHolder.addCardToDeck(
+                            deckId = deckId,
+                            scryfallId = scryfallId,
+                            oracleId = oracleId,
+                            board = board,
+                            quantity = qty,
+                            categoryTag = tag,
+                        )
+                    },
                 )
 
-                AppDestination.COLLECTION -> CollectionSkeletonScreen(
+                AppDestination.COLLECTION -> CollectionScreen(
+                    overview = uiState.collectionOverview,
+                    selectedBinderId = uiState.selectedBinderId,
+                    binderEntries = uiState.selectedBinderEntries,
+                    valuationHistory = uiState.valuationHistory,
                     activeStore = uiState.priceStore,
                     displayCurrency = uiState.displayCurrency,
+                    onSelectBinder = stateHolder::selectBinder,
+                    onSaveBinder = stateHolder::createOrUpdateBinder,
+                    onDeleteBinder = stateHolder::deleteBinder,
+                    onAdjustQuantity = stateHolder::adjustCollectionQuantity,
+                    onUpdateEntry = stateHolder::updateCollectionEntry,
+                    onDeleteEntry = stateHolder::deleteCollectionEntry,
+                    onNavigateToCatalog = { stateHolder.selectDestination(AppDestination.CATALOG) },
+                    onOpenCardInCatalog = { scryfallId ->
+                        stateHolder.selectDestination(AppDestination.CATALOG)
+                        stateHolder.selectCard(scryfallId)
+                    },
                 )
 
-                AppDestination.DECKS -> DecksSkeletonScreen(
-                    legalityAlertCount = if (uiState.legalityAlertsEnabled) uiState.legalityAlertCount else 0,
+                AppDestination.DECKS -> DecksScreen(
+                    deckSummaries = uiState.deckSummaries,
+                    selectedDeckId = uiState.selectedDeckId,
+                    selectedDeckCards = uiState.selectedDeckCards,
+                    legalityAlerts = if (uiState.legalityAlertsEnabled) uiState.legalityAlerts else emptyList(),
+                    activeStore = uiState.priceStore,
+                    displayCurrency = uiState.displayCurrency,
+                    deckCardSearchQuery = uiState.deckCardSearchQuery,
+                    deckCardSearchResults = uiState.deckCardSearchResults,
+                    onSelectDeck = stateHolder::selectDeck,
+                    onSaveDeck = stateHolder::createOrUpdateDeck,
+                    onDeleteDeck = stateHolder::deleteDeck,
+                    onAddCardToDeck = { deckId, scryfallId, oracleId, board ->
+                        stateHolder.addCardToDeck(deckId, scryfallId, oracleId, board)
+                    },
+                    onAdjustDeckCardQty = stateHolder::adjustDeckCardQuantity,
+                    onMoveDeckCardBoard = stateHolder::moveDeckCardBoard,
+                    onDeckCardSearchChange = stateHolder::updateDeckCardSearchQuery,
+                    onCheckLegalityNow = stateHolder::checkDecksLegalityNow,
+                    onDismissAlert = stateHolder::dismissLegalityAlert,
+                    onOpenCardInCatalog = { scryfallId ->
+                        stateHolder.selectDestination(AppDestination.CATALOG)
+                        stateHolder.selectCard(scryfallId)
+                    },
                 )
 
                 AppDestination.SETTINGS -> SettingsSkeletonScreen(

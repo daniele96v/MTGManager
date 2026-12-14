@@ -1,0 +1,123 @@
+package com.mtgmanager.core.model
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class BinderType(val dbKey: String, val labelIt: String, val defaultIncludeInValue: Boolean) {
+    COLLECTION("collection", "Collezione", true),
+    TRADE("trade", "Scambi", true),
+    WISHLIST("wishlist", "Wishlist", false),
+    CUSTOM("custom", "Raccoglitore", true);
+
+    companion object {
+        fun fromDbKey(key: String): BinderType =
+            entries.firstOrNull { it.dbKey == key } ?: CUSTOM
+    }
+}
+
+@Serializable
+data class BinderRecord(
+    val id: String,
+    val name: String,
+    val type: BinderType,
+    val description: String? = null,
+    val colorHex: String? = "#A98BFF",
+    val iconName: String? = "collections_bookmark",
+    val sortOrder: Int = 0,
+    val includeInTotalValue: Boolean = type.defaultIncludeInValue,
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+    val deletedAt: Long? = null,
+    val updatedByDevice: String = "local",
+)
+
+data class BinderSummary(
+    val binder: BinderRecord,
+    val totalCards: Int,
+    val uniqueCards: Int,
+    val totalValue: Double,
+    val pricedCards: Int,
+    val currency: Currency,
+)
+
+@Serializable
+data class CollectionEntryRecord(
+    val id: String,
+    val binderId: String,
+    val scryfallId: String,
+    val oracleId: String,
+    val quantity: Int = 1,
+    val finish: CardFinish = CardFinish.NONFOIL,
+    val condition: CardCondition = CardCondition.NEAR_MINT,
+    val language: String = "en",
+    val isAltered: Boolean = false,
+    val isSigned: Boolean = false,
+    val isMisprint: Boolean = false,
+    val purchasePrice: Double? = null,
+    val purchaseCurrency: Currency? = null,
+    val purchasedAt: Long? = null,
+    val notes: String? = null,
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+    val deletedAt: Long? = null,
+    val updatedByDevice: String = "local",
+)
+
+data class CollectionEntryView(
+    val entry: CollectionEntryRecord,
+    val cardName: String,
+    val setCode: String,
+    val setName: String,
+    val collectorNumber: String,
+    val typeLine: String,
+    val colorIdentityMask: Int,
+    val rarity: CardRarity,
+    val imageUriSmall: String?,
+    val imageUriNormal: String?,
+    val unitPrice: Double?,
+    val priceCurrency: Currency,
+) {
+    val totalPrice: Double?
+        get() = unitPrice?.let { it * entry.quantity }
+}
+
+data class AddToCollectionRequest(
+    val binderId: String,
+    val scryfallId: String,
+    val oracleId: String,
+    val quantity: Int = 1,
+    val finish: CardFinish = CardFinish.NONFOIL,
+    val condition: CardCondition = CardCondition.NEAR_MINT,
+    val language: String = "en",
+    val isAltered: Boolean = false,
+    val isSigned: Boolean = false,
+    val isMisprint: Boolean = false,
+    val purchasePrice: Double? = null,
+    val purchaseCurrency: Currency? = null,
+    val notes: String? = null,
+)
+
+@Serializable
+data class ValuationSnapshotRecord(
+    val id: String,
+    val scopeType: String, // "total", "binder", "deck"
+    val scopeId: String?,
+    val snapshotDate: String, // YYYY-MM-DD
+    val provider: PriceStore,
+    val currency: Currency,
+    val totalValue: Double,
+    val cardCount: Int,
+    val pricedCardCount: Int,
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+    val deletedAt: Long? = null,
+    val updatedByDevice: String = "local",
+)
+
+data class CollectionOverview(
+    val binders: List<BinderSummary> = emptyList(),
+    val totalValue: Double = 0.0,
+    val totalCards: Int = 0,
+    val uniqueCards: Int = 0,
+    val currency: Currency = Currency.EUR,
+)

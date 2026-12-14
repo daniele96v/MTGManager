@@ -209,3 +209,248 @@ LIMIT ?;
 countUnreadLegalityAlerts:
 SELECT COUNT(*) FROM deck_legality_alerts
 WHERE is_read = 0 AND dismissed_at IS NULL;
+
+-- Binders CRUD
+selectBinderById:
+SELECT * FROM binders WHERE id = ?;
+
+upsertBinder:
+INSERT INTO binders(
+    id, name, type, description, color_hex, icon_name, sort_order,
+    include_in_total_value, created_at, updated_at, deleted_at, updated_by_device
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(id) DO UPDATE SET
+    name = excluded.name,
+    type = excluded.type,
+    description = excluded.description,
+    color_hex = excluded.color_hex,
+    icon_name = excluded.icon_name,
+    sort_order = excluded.sort_order,
+    include_in_total_value = excluded.include_in_total_value,
+    updated_at = excluded.updated_at,
+    deleted_at = excluded.deleted_at,
+    updated_by_device = excluded.updated_by_device;
+
+softDeleteBinder:
+UPDATE binders
+SET deleted_at = ?, updated_at = ?, updated_by_device = ?
+WHERE id = ?;
+
+-- Collection Entries CRUD
+selectAllActiveEntries:
+SELECT * FROM collection_entries
+WHERE deleted_at IS NULL
+ORDER BY updated_at DESC;
+
+selectActiveEntriesByBinder:
+SELECT * FROM collection_entries
+WHERE binder_id = ? AND deleted_at IS NULL
+ORDER BY updated_at DESC;
+
+selectCollectionEntryById:
+SELECT * FROM collection_entries WHERE id = ?;
+
+findMatchingCollectionEntry:
+SELECT * FROM collection_entries
+WHERE binder_id = ?
+  AND scryfall_id = ?
+  AND finish = ?
+  AND condition = ?
+  AND language = ?
+  AND is_altered = ?
+  AND is_signed = ?
+  AND is_misprint = ?
+  AND deleted_at IS NULL
+LIMIT 1;
+
+selectOwnedQuantitiesByOracleIds:
+SELECT oracle_id, COALESCE(SUM(quantity), 0) AS total_qty
+FROM collection_entries ce
+JOIN binders b ON b.id = ce.binder_id
+WHERE ce.deleted_at IS NULL
+  AND b.deleted_at IS NULL
+  AND b.type != 'wishlist'
+  AND ce.oracle_id IN ?
+GROUP BY ce.oracle_id;
+
+selectOwnedQuantityByOracleId:
+SELECT COALESCE(SUM(quantity), 0) AS total_qty
+FROM collection_entries ce
+JOIN binders b ON b.id = ce.binder_id
+WHERE ce.deleted_at IS NULL
+  AND b.deleted_at IS NULL
+  AND b.type != 'wishlist'
+  AND ce.oracle_id = ?;
+
+upsertCollectionEntry:
+INSERT INTO collection_entries(
+    id, binder_id, scryfall_id, oracle_id, quantity, finish, condition, language,
+    is_altered, is_signed, is_misprint, purchase_price, purchase_currency,
+    purchased_at, notes, created_at, updated_at, deleted_at, updated_by_device
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(id) DO UPDATE SET
+    binder_id = excluded.binder_id,
+    quantity = excluded.quantity,
+    finish = excluded.finish,
+    condition = excluded.condition,
+    language = excluded.language,
+    is_altered = excluded.is_altered,
+    is_signed = excluded.is_signed,
+    is_misprint = excluded.is_misprint,
+    purchase_price = excluded.purchase_price,
+    purchase_currency = excluded.purchase_currency,
+    purchased_at = excluded.purchased_at,
+    notes = excluded.notes,
+    updated_at = excluded.updated_at,
+    deleted_at = excluded.deleted_at,
+    updated_by_device = excluded.updated_by_device;
+
+-- Valuation Snapshots
+upsertValuationSnapshot:
+INSERT INTO valuation_snapshots(
+    id, scope_type, scope_id, snapshot_date, provider, currency,
+    total_value, card_count, priced_card_count, created_at, updated_at, deleted_at, updated_by_device
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
+ON CONFLICT(scope_type, scope_id, snapshot_date, provider) DO UPDATE SET
+    currency = excluded.currency,
+    total_value = excluded.total_value,
+    card_count = excluded.card_count,
+    priced_card_count = excluded.priced_card_count,
+    updated_at = excluded.updated_at,
+    deleted_at = NULL,
+    updated_by_device = excluded.updated_by_device;
+
+selectTotalValuationHistory:
+SELECT * FROM valuation_snapshots
+WHERE scope_type = 'total'
+  AND provider = ?
+  AND deleted_at IS NULL
+ORDER BY snapshot_date ASC;
+
+selectBinderValuationHistory:
+SELECT * FROM valuation_snapshots
+WHERE scope_type = 'binder'
+  AND scope_id = ?
+  AND provider = ?
+  AND deleted_at IS NULL
+ORDER BY snapshot_date ASC;
+
+-- Decks CRUD
+selectActiveDecks:
+SELECT * FROM decks
+WHERE deleted_at IS NULL
+ORDER BY updated_at DESC;
+
+selectDeckById:
+SELECT * FROM decks WHERE id = ?;
+
+upsertDeck:
+INSERT INTO decks(
+    id, name, format, description, cover_scryfall_id, color_identity_mask,
+    created_at, updated_at, deleted_at, updated_by_device
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(id) DO UPDATE SET
+    name = excluded.name,
+    format = excluded.format,
+    description = excluded.description,
+    cover_scryfall_id = excluded.cover_scryfall_id,
+    color_identity_mask = excluded.color_identity_mask,
+    updated_at = excluded.updated_at,
+    deleted_at = excluded.deleted_at,
+    updated_by_device = excluded.updated_by_device;
+
+-- Deck Cards CRUD
+selectActiveDeckCards:
+SELECT * FROM deck_cards
+WHERE deck_id = ? AND deleted_at IS NULL
+ORDER BY board ASC, created_at ASC;
+
+selectAllActiveDeckCards:
+SELECT * FROM deck_cards
+WHERE deleted_at IS NULL;
+
+selectDeckCardById:
+SELECT * FROM deck_cards WHERE id = ?;
+
+findMatchingDeckCard:
+SELECT * FROM deck_cards
+WHERE deck_id = ?
+  AND scryfall_id = ?
+  AND board = ?
+  AND finish = ?
+  AND deleted_at IS NULL
+LIMIT 1;
+
+upsertDeckCard:
+INSERT INTO deck_cards(
+    id, deck_id, scryfall_id, oracle_id, board, quantity, finish,
+    category_tag, is_proxy, created_at, updated_at, deleted_at, updated_by_device
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(id) DO UPDATE SET
+    board = excluded.board,
+    quantity = excluded.quantity,
+    finish = excluded.finish,
+    category_tag = excluded.category_tag,
+    is_proxy = excluded.is_proxy,
+    updated_at = excluded.updated_at,
+    deleted_at = excluded.deleted_at,
+    updated_by_device = excluded.updated_by_device;
+
+-- Reactive Legality Snapshots & Alerts
+selectLegalitySnapshotsForDeck:
+SELECT * FROM deck_legality_snapshots
+WHERE deck_id = ? AND format = ?;
+
+upsertLegalitySnapshot:
+INSERT INTO deck_legality_snapshots(deck_id, oracle_id, format, last_known_status, checked_at)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(deck_id, oracle_id, format) DO UPDATE SET
+    last_known_status = excluded.last_known_status,
+    checked_at = excluded.checked_at;
+
+deleteLegalitySnapshotsForDeck:
+DELETE FROM deck_legality_snapshots WHERE deck_id = ?;
+
+selectAllActiveLegalityAlerts:
+SELECT
+    a.id,
+    a.deck_id,
+    COALESCE(d.name, 'Mazzo') AS deck_name,
+    a.oracle_id,
+    a.card_name,
+    a.format,
+    a.previous_status,
+    a.new_status,
+    a.detected_at,
+    a.is_read
+FROM deck_legality_alerts a
+LEFT JOIN decks d ON d.id = a.deck_id
+WHERE a.dismissed_at IS NULL
+  AND (d.deleted_at IS NULL)
+ORDER BY a.is_read ASC, a.detected_at DESC;
+
+insertLegalityAlert:
+INSERT OR REPLACE INTO deck_legality_alerts(
+    id, deck_id, oracle_id, card_name, format, previous_status, new_status, detected_at, is_read, dismissed_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, NULL);
+
+markLegalityAlertRead:
+UPDATE deck_legality_alerts
+SET is_read = 1
+WHERE id = ?;
+
+markDeckLegalityAlertsRead:
+UPDATE deck_legality_alerts
+SET is_read = 1
+WHERE deck_id = ?;
+
+dismissLegalityAlert:
+UPDATE deck_legality_alerts
+SET dismissed_at = ?
+WHERE id = ?;

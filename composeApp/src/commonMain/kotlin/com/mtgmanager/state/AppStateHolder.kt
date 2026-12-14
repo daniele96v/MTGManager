@@ -1,21 +1,35 @@
 package com.mtgmanager.state
 
 import com.mtgmanager.core.database.repository.CatalogRepository
+import com.mtgmanager.core.database.repository.CollectionRepository
+import com.mtgmanager.core.database.repository.DeckRepository
 import com.mtgmanager.core.database.repository.UserSettingsRepository
+import com.mtgmanager.core.model.AddToCollectionRequest
 import com.mtgmanager.core.model.AppDestination
 import com.mtgmanager.core.model.AppThemeMode
+import com.mtgmanager.core.model.BinderType
+import com.mtgmanager.core.model.CardFinish
 import com.mtgmanager.core.model.CatalogCardDetail
 import com.mtgmanager.core.model.CatalogCardSummary
 import com.mtgmanager.core.model.CatalogSearchFilter
 import com.mtgmanager.core.model.CatalogStats
 import com.mtgmanager.core.model.CatalogSyncProgress
+import com.mtgmanager.core.model.CollectionEntryRecord
+import com.mtgmanager.core.model.CollectionEntryView
+import com.mtgmanager.core.model.CollectionOverview
 import com.mtgmanager.core.model.ColorMatchMode
 import com.mtgmanager.core.model.Currency
+import com.mtgmanager.core.model.DeckBoard
+import com.mtgmanager.core.model.DeckCardView
+import com.mtgmanager.core.model.DeckLegalityAlertModel
+import com.mtgmanager.core.model.DeckSummary
 import com.mtgmanager.core.model.ManaColor
+import com.mtgmanager.core.model.MtgFormat
 import com.mtgmanager.core.model.PriceMetric
 import com.mtgmanager.core.model.PriceStore
 import com.mtgmanager.core.model.SetRecord
 import com.mtgmanager.core.model.SyncConnectionState
+import com.mtgmanager.core.model.ValuationSnapshotRecord
 import com.mtgmanager.core.sync.BackgroundSyncScheduler
 import com.mtgmanager.core.sync.CatalogAndPriceSyncOrchestrator
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +57,7 @@ data class AppUiState(
     val isDesktopTableView: Boolean = false,
     val availableSets: List<SetRecord> = emptyList(),
     val selectedCardId: String? = null,
+    val selectedCardOwnedCount: Int = 0,
     val isQuickSearchOpen: Boolean = false,
     val autoUpdateWifiOnly: Boolean = true,
     val legalityAlertsEnabled: Boolean = true,
@@ -51,6 +66,18 @@ data class AppUiState(
     val catalogResults: List<CatalogCardSummary> = emptyList(),
     val selectedCatalogCardDetail: CatalogCardDetail? = null,
     val pendingOutboxCount: Long = 0L,
+    // Fase 4: Collection & Binders
+    val collectionOverview: CollectionOverview = CollectionOverview(),
+    val selectedBinderId: String? = null,
+    val selectedBinderEntries: List<CollectionEntryView> = emptyList(),
+    val valuationHistory: List<ValuationSnapshotRecord> = emptyList(),
+    // Fase 5: Deck Builder & Reactive Legality Alerts
+    val deckSummaries: List<DeckSummary> = emptyList(),
+    val selectedDeckId: String? = null,
+    val selectedDeckCards: List<DeckCardView> = emptyList(),
+    val legalityAlerts: List<DeckLegalityAlertModel> = emptyList(),
+    val deckCardSearchQuery: String = "",
+    val deckCardSearchResults: List<CatalogCardSummary> = emptyList(),
 ) {
     val searchQuery: String
         get() = catalogFilter.query
@@ -59,6 +86,8 @@ data class AppUiState(
 class AppStateHolder(
     private val userSettingsRepository: UserSettingsRepository? = null,
     private val catalogRepository: CatalogRepository? = null,
+    private val collectionRepository: CollectionRepository? = null,
+    private val deckRepository: DeckRepository? = null,
     private val syncOrchestrator: CatalogAndPriceSyncOrchestrator? = null,
     private val backgroundSyncScheduler: BackgroundSyncScheduler? = null,
 ) {
@@ -68,6 +97,12 @@ class AppStateHolder(
 
     private var searchJob: Job? = null
     private var detailJob: Job? = null
+    private var collectionOverviewJob: Job? = null
+    private var binderEntriesJob: Job? = null
+    private var valuationHistoryJob: Job? = null
+    private var decksOverviewJob: Job? = null
+    private var deckCardsJob: Job? = null
+    private var deckSearchJob: Job? = null
 
     init {
         if (userSettingsRepository != null) {
@@ -91,6 +126,7 @@ class AppStateHolder(
                     }
                     refreshCatalogResults(debounceMs = 0L)
                     _uiState.value.selectedCardId?.let(::loadCardDetail)
+                    restartPriceSensitiveObservers()
                 }
             }
 
@@ -107,6 +143,14 @@ class AppStateHolder(
             }
         }
 
+        if (deckRepository != null) {
+            scope.launch {
+                deckRepository.observeActiveLegalityAlerts().collectLatest { alerts ->
+                    _uiState.update { it.copy(legalityAlerts = alerts) }
+                }
+            }
+        }
+
         if (catalogRepository != null) {
             scope.launch {
                 catalogRepository.observeStats().collectLatest { stats ->
@@ -118,6 +162,7 @@ class AppStateHolder(
                     }
                     if (stats.cardCount > 0L && (previousCount == 0L || previousCount != stats.cardCount)) {
                         refreshCatalogResults(debounceMs = 150L)
+                        restartPriceSensitiveObservers()
                     }
                 }
             }
@@ -131,6 +176,7 @@ class AppStateHolder(
                         loadAvailableSets()
                         refreshCatalogResults(debounceMs = 0L)
                         _uiState.value.selectedCardId?.let(::loadCardDetail)
+                        restartPriceSensitiveObservers()
                     }
                 }
             }
@@ -152,15 +198,11 @@ class AppStateHolder(
             PriceStore.CARDMARKET -> Currency.EUR
             PriceStore.TCGPLAYER, PriceStore.CARD_KINGDOM -> Currency.USD
         }
-        _uiState.update {
-            it.copy(
-                priceStore = store,
-                displayCurrency = nextCurrency,
-            )
-        }
+        _uiState.update { it.copy(priceStore = store, displayCurrency = nextCurrency) }
         persistSettings { it.copy(priceProvider = store, displayCurrency = nextCurrency) }
         refreshCatalogResults(debounceMs = 0L)
         _uiState.value.selectedCardId?.let(::loadCardDetail)
+        restartPriceSensitiveObservers()
     }
 
     fun updateDisplayCurrency(currency: Currency) {
@@ -168,6 +210,7 @@ class AppStateHolder(
         persistSettings { it.copy(displayCurrency = currency) }
         refreshCatalogResults(debounceMs = 0L)
         _uiState.value.selectedCardId?.let(::loadCardDetail)
+        restartPriceSensitiveObservers()
     }
 
     fun updatePriceMetric(metric: PriceMetric) {
@@ -175,6 +218,7 @@ class AppStateHolder(
         persistSettings { it.copy(priceMetric = metric) }
         refreshCatalogResults(debounceMs = 0L)
         _uiState.value.selectedCardId?.let(::loadCardDetail)
+        restartPriceSensitiveObservers()
     }
 
     fun updateSearchQuery(query: String) {
@@ -219,7 +263,7 @@ class AppStateHolder(
         if (cardId != null) {
             loadCardDetail(cardId)
         } else {
-            _uiState.update { it.copy(selectedCatalogCardDetail = null) }
+            _uiState.update { it.copy(selectedCatalogCardDetail = null, selectedCardOwnedCount = 0) }
         }
     }
 
@@ -252,6 +296,196 @@ class AppStateHolder(
         }
     }
 
+    // =========================================================================
+    // Fase 4: Collection & Binders Actions
+    // =========================================================================
+
+    fun selectBinder(binderId: String?) {
+        _uiState.update { it.copy(selectedBinderId = binderId) }
+        observeSelectedBinderEntries(binderId)
+        observeValuationHistoryFor(binderId)
+    }
+
+    fun createOrUpdateBinder(
+        id: String? = null,
+        name: String,
+        type: BinderType,
+        description: String?,
+        colorHex: String,
+        includeInTotalValue: Boolean,
+    ) {
+        val repo = collectionRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            val saved = repo.createOrUpdateBinder(id, name, type, description, colorHex, includeInTotalValue)
+            if (id == null) {
+                selectBinder(saved.id)
+            }
+        }
+    }
+
+    fun deleteBinder(binderId: String) {
+        val repo = collectionRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            repo.deleteBinder(binderId)
+            if (_uiState.value.selectedBinderId == binderId) {
+                selectBinder(null)
+            }
+        }
+    }
+
+    fun addToCollection(request: AddToCollectionRequest) {
+        val repo = collectionRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            repo.addToCollection(request)
+            val s = _uiState.value
+            repo.recordDailyValuationSnapshots(s.priceStore, s.priceMetric, s.displayCurrency)
+            refreshSelectedCardOwnedCount()
+        }
+    }
+
+    fun adjustCollectionQuantity(entryId: String, delta: Int) {
+        val repo = collectionRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            repo.adjustEntryQuantity(entryId, delta)
+            val s = _uiState.value
+            repo.recordDailyValuationSnapshots(s.priceStore, s.priceMetric, s.displayCurrency)
+            refreshSelectedCardOwnedCount()
+        }
+    }
+
+    fun updateCollectionEntry(entry: CollectionEntryRecord) {
+        val repo = collectionRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            repo.updateEntry(entry)
+            val s = _uiState.value
+            repo.recordDailyValuationSnapshots(s.priceStore, s.priceMetric, s.displayCurrency)
+            refreshSelectedCardOwnedCount()
+        }
+    }
+
+    fun deleteCollectionEntry(entryId: String) {
+        val repo = collectionRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            repo.deleteEntry(entryId)
+            val s = _uiState.value
+            repo.recordDailyValuationSnapshots(s.priceStore, s.priceMetric, s.displayCurrency)
+            refreshSelectedCardOwnedCount()
+        }
+    }
+
+    fun recordValuationSnapshotNow() {
+        val repo = collectionRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            val s = _uiState.value
+            repo.recordDailyValuationSnapshots(s.priceStore, s.priceMetric, s.displayCurrency)
+        }
+    }
+
+    // =========================================================================
+    // Fase 5: Deck Builder & Reactive Legality Alerts Actions
+    // =========================================================================
+
+    fun selectDeck(deckId: String?) {
+        _uiState.update { it.copy(selectedDeckId = deckId) }
+        observeSelectedDeckCards(deckId)
+        if (deckId != null) {
+            scope.launch(Dispatchers.IO) {
+                deckRepository?.markDeckAlertsRead(deckId)
+            }
+        }
+    }
+
+    fun createOrUpdateDeck(
+        id: String? = null,
+        name: String,
+        format: MtgFormat,
+        description: String?,
+    ) {
+        val repo = deckRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            val saved = repo.createOrUpdateDeck(id, name, format, description)
+            selectDeck(saved.id)
+        }
+    }
+
+    fun deleteDeck(deckId: String) {
+        val repo = deckRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            repo.deleteDeck(deckId)
+            if (_uiState.value.selectedDeckId == deckId) {
+                selectDeck(null)
+            }
+        }
+    }
+
+    fun addCardToDeck(
+        deckId: String,
+        scryfallId: String,
+        oracleId: String,
+        board: DeckBoard,
+        quantity: Int = 1,
+        finish: CardFinish = CardFinish.NONFOIL,
+        categoryTag: String? = null,
+    ) {
+        val repo = deckRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            repo.addCardToDeck(deckId, scryfallId, oracleId, board, quantity, finish, categoryTag)
+        }
+    }
+
+    fun adjustDeckCardQuantity(deckCardId: String, delta: Int) {
+        val repo = deckRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            repo.adjustDeckCardQuantity(deckCardId, delta)
+        }
+    }
+
+    fun moveDeckCardBoard(deckCardId: String, board: DeckBoard) {
+        val repo = deckRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            repo.moveDeckCardBoard(deckCardId, board)
+        }
+    }
+
+    fun updateDeckCardSearchQuery(query: String) {
+        _uiState.update { it.copy(deckCardSearchQuery = query) }
+        val repo = catalogRepository ?: return
+        deckSearchJob?.cancel()
+        deckSearchJob = scope.launch(Dispatchers.IO) {
+            delay(120L)
+            val s = _uiState.value
+            val results = repo.searchCards(
+                filter = CatalogSearchFilter(query = query),
+                store = s.priceStore,
+                metric = s.priceMetric,
+                displayCurrency = s.displayCurrency,
+                limit = 40L,
+            )
+            _uiState.update { it.copy(deckCardSearchResults = results) }
+        }
+    }
+
+    fun checkDecksLegalityNow() {
+        val repo = deckRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            repo.reconcileAllDecksLegality()
+        }
+    }
+
+    fun markLegalityAlertRead(alertId: String) {
+        val repo = deckRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            repo.markAlertRead(alertId)
+        }
+    }
+
+    fun dismissLegalityAlert(alertId: String) {
+        val repo = deckRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            repo.dismissAlert(alertId)
+        }
+    }
+
     fun close() {
         backgroundSyncScheduler?.cancelPeriodicSync()
         scope.cancel()
@@ -261,6 +495,89 @@ class AppStateHolder(
         val repo = userSettingsRepository ?: return
         scope.launch(Dispatchers.IO) {
             repo.updateSettings(transform)
+        }
+    }
+
+    private fun restartPriceSensitiveObservers() {
+        val s = _uiState.value
+
+        collectionRepository?.let { repo ->
+            collectionOverviewJob?.cancel()
+            collectionOverviewJob = scope.launch {
+                repo.observeCollectionOverview(s.priceStore, s.priceMetric, s.displayCurrency).collectLatest { overview ->
+                    _uiState.update { state ->
+                        val nextSelectedBinder = state.selectedBinderId
+                            ?.takeIf { id -> overview.binders.any { it.binder.id == id } }
+                        state.copy(
+                            collectionOverview = overview,
+                            selectedBinderId = nextSelectedBinder,
+                        )
+                    }
+                }
+            }
+            observeSelectedBinderEntries(s.selectedBinderId)
+            observeValuationHistoryFor(s.selectedBinderId)
+        }
+
+        deckRepository?.let { repo ->
+            decksOverviewJob?.cancel()
+            decksOverviewJob = scope.launch {
+                repo.observeDeckSummaries(s.priceStore, s.priceMetric, s.displayCurrency).collectLatest { summaries ->
+                    _uiState.update { state ->
+                        val nextSelectedDeck = state.selectedDeckId
+                            ?.takeIf { id -> summaries.any { it.deck.id == id } }
+                        state.copy(
+                            deckSummaries = summaries,
+                            selectedDeckId = nextSelectedDeck,
+                        )
+                    }
+                }
+            }
+            observeSelectedDeckCards(s.selectedDeckId)
+        }
+    }
+
+    private fun observeSelectedBinderEntries(binderId: String?) {
+        binderEntriesJob?.cancel()
+        val repo = collectionRepository ?: return
+        if (binderId == null) {
+            _uiState.update { it.copy(selectedBinderEntries = emptyList()) }
+            return
+        }
+        val s = _uiState.value
+        binderEntriesJob = scope.launch {
+            repo.observeEntriesForBinder(binderId, s.priceStore, s.priceMetric, s.displayCurrency)
+                .collectLatest { entries ->
+                    _uiState.update { it.copy(selectedBinderEntries = entries) }
+                }
+        }
+    }
+
+    private fun observeValuationHistoryFor(binderId: String?) {
+        valuationHistoryJob?.cancel()
+        val repo = collectionRepository ?: return
+        val s = _uiState.value
+        valuationHistoryJob = scope.launch {
+            repo.observeValuationHistory(binderId, s.priceStore).collectLatest { history ->
+                _uiState.update { it.copy(valuationHistory = history) }
+            }
+        }
+    }
+
+    private fun observeSelectedDeckCards(deckId: String?) {
+        deckCardsJob?.cancel()
+        val repo = deckRepository ?: return
+        if (deckId == null) {
+            _uiState.update { it.copy(selectedDeckCards = emptyList()) }
+            return
+        }
+        val s = _uiState.value
+        val format = s.deckSummaries.firstOrNull { it.deck.id == deckId }?.deck?.format ?: MtgFormat.COMMANDER
+        deckCardsJob = scope.launch {
+            repo.observeDeckCards(deckId, format, s.priceStore, s.priceMetric, s.displayCurrency)
+                .collectLatest { cards ->
+                    _uiState.update { it.copy(selectedDeckCards = cards) }
+                }
         }
     }
 
@@ -310,7 +627,23 @@ class AppStateHolder(
                 metric = snapshot.priceMetric,
                 displayCurrency = snapshot.displayCurrency,
             )
-            _uiState.update { it.copy(selectedCatalogCardDetail = detail) }
+            val owned = if (detail != null && collectionRepository != null) {
+                collectionRepository.getOwnedQuantityForOracle(detail.oracleId)
+            } else {
+                0
+            }
+            _uiState.update {
+                it.copy(
+                    selectedCatalogCardDetail = detail,
+                    selectedCardOwnedCount = owned,
+                )
+            }
         }
+    }
+
+    private suspend fun refreshSelectedCardOwnedCount() {
+        val detail = _uiState.value.selectedCatalogCardDetail ?: return
+        val owned = collectionRepository?.getOwnedQuantityForOracle(detail.oracleId) ?: 0
+        _uiState.update { it.copy(selectedCardOwnedCount = owned) }
     }
 }
