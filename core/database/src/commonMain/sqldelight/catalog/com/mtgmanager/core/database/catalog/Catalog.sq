@@ -140,63 +140,64 @@ CREATE TABLE catalog_sync_meta (
 -- ============================================================================
 
 upsertSet:
-INSERT INTO sets(code, name, set_type, released_at, card_count, icon_svg_uri, parent_set_code, is_digital)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(code) DO UPDATE SET
-    name = excluded.name,
-    set_type = excluded.set_type,
-    released_at = excluded.released_at,
-    card_count = excluded.card_count,
-    icon_svg_uri = excluded.icon_svg_uri,
-    parent_set_code = excluded.parent_set_code,
-    is_digital = excluded.is_digital;
+INSERT OR REPLACE INTO sets(code, name, set_type, released_at, card_count, icon_svg_uri, parent_set_code, is_digital)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
-upsertCard:
-INSERT INTO cards(
-    scryfall_id, oracle_id, mtgjson_uuid, name, printed_name, lang, set_code, collector_number,
-    layout, mana_cost, cmc, type_line, oracle_text, colors_mask, color_identity_mask,
-    keywords_csv, rarity, finishes_mask, frame_effects_csv, border_color, artist, released_at,
-    power, toughness, loyalty, defense, edhrec_rank, is_token, is_reserved, is_promo,
-    image_uri_small, image_uri_normal, image_uri_large, image_uri_art_crop,
-    cardmarket_id, tcgplayer_id
-)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(scryfall_id) DO UPDATE SET
-    oracle_id = excluded.oracle_id,
-    mtgjson_uuid = COALESCE(excluded.mtgjson_uuid, cards.mtgjson_uuid),
-    name = excluded.name,
-    printed_name = excluded.printed_name,
-    lang = excluded.lang,
-    set_code = excluded.set_code,
-    collector_number = excluded.collector_number,
-    layout = excluded.layout,
-    mana_cost = excluded.mana_cost,
-    cmc = excluded.cmc,
-    type_line = excluded.type_line,
-    oracle_text = excluded.oracle_text,
-    colors_mask = excluded.colors_mask,
-    color_identity_mask = excluded.color_identity_mask,
-    keywords_csv = excluded.keywords_csv,
-    rarity = excluded.rarity,
-    finishes_mask = excluded.finishes_mask,
-    frame_effects_csv = excluded.frame_effects_csv,
-    border_color = excluded.border_color,
-    artist = excluded.artist,
-    released_at = excluded.released_at,
-    power = excluded.power,
-    toughness = excluded.toughness,
-    loyalty = excluded.loyalty,
-    defense = excluded.defense,
-    edhrec_rank = excluded.edhrec_rank,
-    is_token = excluded.is_token,
-    is_reserved = excluded.is_reserved,
-    is_promo = excluded.is_promo,
-    image_uri_small = excluded.image_uri_small,
-    image_uri_normal = excluded.image_uri_normal,
-    image_uri_large = excluded.image_uri_large,
-    image_uri_art_crop = excluded.image_uri_art_crop,
-    cardmarket_id = excluded.cardmarket_id,
-    tcgplayer_id = excluded.tcgplayer_id;
+upsertCard {
+    INSERT OR IGNORE INTO cards(
+        scryfall_id, oracle_id, mtgjson_uuid, name, printed_name, lang, set_code, collector_number,
+        layout, mana_cost, cmc, type_line, oracle_text, colors_mask, color_identity_mask,
+        keywords_csv, rarity, finishes_mask, frame_effects_csv, border_color, artist, released_at,
+        power, toughness, loyalty, defense, edhrec_rank, is_token, is_reserved, is_promo,
+        image_uri_small, image_uri_normal, image_uri_large, image_uri_art_crop,
+        cardmarket_id, tcgplayer_id
+    )
+    VALUES (
+        :scryfall_id, :oracle_id, :mtgjson_uuid, :name, :printed_name, :lang, :set_code, :collector_number,
+        :layout, :mana_cost, :cmc, :type_line, :oracle_text, :colors_mask, :color_identity_mask,
+        :keywords_csv, :rarity, :finishes_mask, :frame_effects_csv, :border_color, :artist, :released_at,
+        :power, :toughness, :loyalty, :defense, :edhrec_rank, :is_token, :is_reserved, :is_promo,
+        :image_uri_small, :image_uri_normal, :image_uri_large, :image_uri_art_crop,
+        :cardmarket_id, :tcgplayer_id
+    );
+    UPDATE cards
+    SET oracle_id = :oracle_id,
+        mtgjson_uuid = COALESCE(:mtgjson_uuid, mtgjson_uuid),
+        name = :name,
+        printed_name = :printed_name,
+        lang = :lang,
+        set_code = :set_code,
+        collector_number = :collector_number,
+        layout = :layout,
+        mana_cost = :mana_cost,
+        cmc = :cmc,
+        type_line = :type_line,
+        oracle_text = :oracle_text,
+        colors_mask = :colors_mask,
+        color_identity_mask = :color_identity_mask,
+        keywords_csv = :keywords_csv,
+        rarity = :rarity,
+        finishes_mask = :finishes_mask,
+        frame_effects_csv = :frame_effects_csv,
+        border_color = :border_color,
+        artist = :artist,
+        released_at = :released_at,
+        power = :power,
+        toughness = :toughness,
+        loyalty = :loyalty,
+        defense = :defense,
+        edhrec_rank = :edhrec_rank,
+        is_token = :is_token,
+        is_reserved = :is_reserved,
+        is_promo = :is_promo,
+        image_uri_small = :image_uri_small,
+        image_uri_normal = :image_uri_normal,
+        image_uri_large = :image_uri_large,
+        image_uri_art_crop = :image_uri_art_crop,
+        cardmarket_id = :cardmarket_id,
+        tcgplayer_id = :tcgplayer_id
+    WHERE scryfall_id = :scryfall_id;
+}
 
 updateCardMtgJsonUuid:
 UPDATE cards
@@ -252,45 +253,38 @@ SELECT
 FROM cards c;
 
 upsertLegality:
-INSERT INTO card_legalities(oracle_id, format, status, updated_at)
-VALUES (?, ?, ?, ?)
-ON CONFLICT(oracle_id, format) DO UPDATE SET
-    status = excluded.status,
-    updated_at = excluded.updated_at;
+INSERT OR REPLACE INTO card_legalities(oracle_id, format, status, updated_at)
+VALUES (?, ?, ?, ?);
 
-upsertPrice:
-INSERT INTO card_prices(
-    scryfall_id, provider, finish, currency, price_primary, price_low, price_avg, price_buylist, updated_at
-)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(scryfall_id, provider, finish) DO UPDATE SET
-    currency = excluded.currency,
-    price_primary = COALESCE(excluded.price_primary, card_prices.price_primary),
-    price_low = COALESCE(excluded.price_low, card_prices.price_low),
-    price_avg = COALESCE(excluded.price_avg, card_prices.price_avg),
-    price_buylist = COALESCE(excluded.price_buylist, card_prices.price_buylist),
-    updated_at = excluded.updated_at;
+upsertPrice {
+    INSERT OR IGNORE INTO card_prices(
+        scryfall_id, provider, finish, currency, price_primary, price_low, price_avg, price_buylist, updated_at
+    )
+    VALUES (
+        :scryfall_id, :provider, :finish, :currency, :price_primary, :price_low, :price_avg, :price_buylist, :updated_at
+    );
+    UPDATE card_prices
+    SET currency = :currency,
+        price_primary = COALESCE(:price_primary, price_primary),
+        price_low = COALESCE(:price_low, price_low),
+        price_avg = COALESCE(:price_avg, price_avg),
+        price_buylist = COALESCE(:price_buylist, price_buylist),
+        updated_at = :updated_at
+    WHERE scryfall_id = :scryfall_id
+      AND provider = :provider
+      AND finish = :finish;
+}
 
 upsertFxRate:
-INSERT INTO fx_rates(pair, rate, updated_at)
-VALUES (?, ?, ?)
-ON CONFLICT(pair) DO UPDATE SET
-    rate = excluded.rate,
-    updated_at = excluded.updated_at;
+INSERT OR REPLACE INTO fx_rates(pair, rate, updated_at)
+VALUES (?, ?, ?);
 
 selectFxRate:
 SELECT rate FROM fx_rates WHERE pair = ?;
 
 upsertSyncMeta:
-INSERT INTO catalog_sync_meta(source_key, etag, last_modified, remote_updated_at, local_synced_at, record_count, last_status)
-VALUES (?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(source_key) DO UPDATE SET
-    etag = excluded.etag,
-    last_modified = excluded.last_modified,
-    remote_updated_at = excluded.remote_updated_at,
-    local_synced_at = excluded.local_synced_at,
-    record_count = excluded.record_count,
-    last_status = excluded.last_status;
+INSERT OR REPLACE INTO catalog_sync_meta(source_key, etag, last_modified, remote_updated_at, local_synced_at, record_count, last_status)
+VALUES (?, ?, ?, ?, ?, ?, ?);
 
 selectSyncMeta:
 SELECT * FROM catalog_sync_meta WHERE source_key = ?;

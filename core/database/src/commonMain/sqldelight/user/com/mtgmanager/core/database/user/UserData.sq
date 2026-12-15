@@ -162,22 +162,12 @@ selectSettings:
 SELECT * FROM user_settings WHERE id = 'default';
 
 upsertSettings:
-INSERT INTO user_settings(
+INSERT OR REPLACE INTO user_settings(
     id, price_provider, price_metric, display_currency, theme_mode,
     preferred_language, auto_update_wifi_only, legality_alerts_enabled,
     updated_at, updated_by_device
 )
-VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(id) DO UPDATE SET
-    price_provider = excluded.price_provider,
-    price_metric = excluded.price_metric,
-    display_currency = excluded.display_currency,
-    theme_mode = excluded.theme_mode,
-    preferred_language = excluded.preferred_language,
-    auto_update_wifi_only = excluded.auto_update_wifi_only,
-    legality_alerts_enabled = excluded.legality_alerts_enabled,
-    updated_at = excluded.updated_at,
-    updated_by_device = excluded.updated_by_device;
+VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 selectActiveBinders:
 SELECT * FROM binders
@@ -195,16 +185,10 @@ INSERT OR IGNORE INTO binders(
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, NULL, ?);
 
 enqueueOutbox:
-INSERT INTO sync_outbox(
+INSERT OR REPLACE INTO sync_outbox(
     entity_type, entity_id, operation, payload_json, client_updated_at, retry_count, last_error, created_at
 )
-VALUES (?, ?, ?, ?, ?, 0, NULL, ?)
-ON CONFLICT(entity_type, entity_id) DO UPDATE SET
-    operation = excluded.operation,
-    payload_json = excluded.payload_json,
-    client_updated_at = excluded.client_updated_at,
-    retry_count = 0,
-    last_error = NULL;
+VALUES (?, ?, ?, ?, ?, 0, NULL, ?);
 
 countOutboxPending:
 SELECT COUNT(*) FROM sync_outbox;
@@ -234,24 +218,29 @@ SELECT * FROM binders
 WHERE type = 'deck_binder'
   AND deleted_at IS NULL;
 
-upsertBinder:
-INSERT INTO binders(
-    id, name, type, description, color_hex, icon_name, sort_order,
-    include_in_total_value, linked_deck_id, created_at, updated_at, deleted_at, updated_by_device
-)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(id) DO UPDATE SET
-    name = excluded.name,
-    type = excluded.type,
-    description = excluded.description,
-    color_hex = excluded.color_hex,
-    icon_name = excluded.icon_name,
-    sort_order = excluded.sort_order,
-    include_in_total_value = excluded.include_in_total_value,
-    linked_deck_id = excluded.linked_deck_id,
-    updated_at = excluded.updated_at,
-    deleted_at = excluded.deleted_at,
-    updated_by_device = excluded.updated_by_device;
+upsertBinder {
+    INSERT OR IGNORE INTO binders(
+        id, name, type, description, color_hex, icon_name, sort_order,
+        include_in_total_value, linked_deck_id, created_at, updated_at, deleted_at, updated_by_device
+    )
+    VALUES (
+        :id, :name, :type, :description, :color_hex, :icon_name, :sort_order,
+        :include_in_total_value, :linked_deck_id, :created_at, :updated_at, :deleted_at, :updated_by_device
+    );
+    UPDATE binders
+    SET name = :name,
+        type = :type,
+        description = :description,
+        color_hex = :color_hex,
+        icon_name = :icon_name,
+        sort_order = :sort_order,
+        include_in_total_value = :include_in_total_value,
+        linked_deck_id = :linked_deck_id,
+        updated_at = :updated_at,
+        deleted_at = :deleted_at,
+        updated_by_device = :updated_by_device
+    WHERE id = :id;
+}
 
 softDeleteBinder:
 UPDATE binders
@@ -309,49 +298,69 @@ WHERE ce.deleted_at IS NULL
   AND ce.is_proxy = 0
   AND ce.oracle_id = ?;
 
-upsertCollectionEntry:
-INSERT INTO collection_entries(
-    id, binder_id, scryfall_id, oracle_id, quantity, finish, condition, language,
-    is_altered, is_signed, is_misprint, is_proxy, source_binder_id, purchase_price, purchase_currency,
-    purchased_at, notes, created_at, updated_at, deleted_at, updated_by_device
-)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(id) DO UPDATE SET
-    binder_id = excluded.binder_id,
-    scryfall_id = excluded.scryfall_id,
-    oracle_id = excluded.oracle_id,
-    quantity = excluded.quantity,
-    finish = excluded.finish,
-    condition = excluded.condition,
-    language = excluded.language,
-    is_altered = excluded.is_altered,
-    is_signed = excluded.is_signed,
-    is_misprint = excluded.is_misprint,
-    is_proxy = excluded.is_proxy,
-    source_binder_id = excluded.source_binder_id,
-    purchase_price = excluded.purchase_price,
-    purchase_currency = excluded.purchase_currency,
-    purchased_at = excluded.purchased_at,
-    notes = excluded.notes,
-    updated_at = excluded.updated_at,
-    deleted_at = excluded.deleted_at,
-    updated_by_device = excluded.updated_by_device;
+upsertCollectionEntry {
+    INSERT OR IGNORE INTO collection_entries(
+        id, binder_id, scryfall_id, oracle_id, quantity, finish, condition, language,
+        is_altered, is_signed, is_misprint, is_proxy, source_binder_id, purchase_price, purchase_currency,
+        purchased_at, notes, created_at, updated_at, deleted_at, updated_by_device
+    )
+    VALUES (
+        :id, :binder_id, :scryfall_id, :oracle_id, :quantity, :finish, :condition, :language,
+        :is_altered, :is_signed, :is_misprint, :is_proxy, :source_binder_id, :purchase_price, :purchase_currency,
+        :purchased_at, :notes, :created_at, :updated_at, :deleted_at, :updated_by_device
+    );
+    UPDATE collection_entries
+    SET binder_id = :binder_id,
+        scryfall_id = :scryfall_id,
+        oracle_id = :oracle_id,
+        quantity = :quantity,
+        finish = :finish,
+        condition = :condition,
+        language = :language,
+        is_altered = :is_altered,
+        is_signed = :is_signed,
+        is_misprint = :is_misprint,
+        is_proxy = :is_proxy,
+        source_binder_id = :source_binder_id,
+        purchase_price = :purchase_price,
+        purchase_currency = :purchase_currency,
+        purchased_at = :purchased_at,
+        notes = :notes,
+        updated_at = :updated_at,
+        deleted_at = :deleted_at,
+        updated_by_device = :updated_by_device
+    WHERE id = :id;
+}
 
 -- Valuation Snapshots
-upsertValuationSnapshot:
-INSERT INTO valuation_snapshots(
-    id, scope_type, scope_id, snapshot_date, provider, currency,
-    total_value, card_count, priced_card_count, created_at, updated_at, deleted_at, updated_by_device
-)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
-ON CONFLICT(scope_type, scope_id, snapshot_date, provider) DO UPDATE SET
-    currency = excluded.currency,
-    total_value = excluded.total_value,
-    card_count = excluded.card_count,
-    priced_card_count = excluded.priced_card_count,
-    updated_at = excluded.updated_at,
-    deleted_at = NULL,
-    updated_by_device = excluded.updated_by_device;
+upsertValuationSnapshot {
+    UPDATE valuation_snapshots
+    SET currency = :currency,
+        total_value = :total_value,
+        card_count = :card_count,
+        priced_card_count = :priced_card_count,
+        updated_at = :updated_at,
+        deleted_at = NULL,
+        updated_by_device = :updated_by_device
+    WHERE scope_type = :scope_type
+      AND scope_id IS :scope_id
+      AND snapshot_date = :snapshot_date
+      AND provider = :provider;
+    INSERT OR IGNORE INTO valuation_snapshots(
+        id, scope_type, scope_id, snapshot_date, provider, currency,
+        total_value, card_count, priced_card_count, created_at, updated_at, deleted_at, updated_by_device
+    )
+    SELECT
+        :id, :scope_type, :scope_id, :snapshot_date, :provider, :currency,
+        :total_value, :card_count, :priced_card_count, :created_at, :updated_at, NULL, :updated_by_device
+    WHERE NOT EXISTS (
+        SELECT 1 FROM valuation_snapshots
+        WHERE scope_type = :scope_type
+          AND scope_id IS :scope_id
+          AND snapshot_date = :snapshot_date
+          AND provider = :provider
+    );
+}
 
 selectTotalValuationHistory:
 SELECT * FROM valuation_snapshots
@@ -377,21 +386,26 @@ ORDER BY updated_at DESC;
 selectDeckById:
 SELECT * FROM decks WHERE id = ?;
 
-upsertDeck:
-INSERT INTO decks(
-    id, name, format, description, cover_scryfall_id, color_identity_mask,
-    created_at, updated_at, deleted_at, updated_by_device
-)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(id) DO UPDATE SET
-    name = excluded.name,
-    format = excluded.format,
-    description = excluded.description,
-    cover_scryfall_id = excluded.cover_scryfall_id,
-    color_identity_mask = excluded.color_identity_mask,
-    updated_at = excluded.updated_at,
-    deleted_at = excluded.deleted_at,
-    updated_by_device = excluded.updated_by_device;
+upsertDeck {
+    INSERT OR IGNORE INTO decks(
+        id, name, format, description, cover_scryfall_id, color_identity_mask,
+        created_at, updated_at, deleted_at, updated_by_device
+    )
+    VALUES (
+        :id, :name, :format, :description, :cover_scryfall_id, :color_identity_mask,
+        :created_at, :updated_at, :deleted_at, :updated_by_device
+    );
+    UPDATE decks
+    SET name = :name,
+        format = :format,
+        description = :description,
+        cover_scryfall_id = :cover_scryfall_id,
+        color_identity_mask = :color_identity_mask,
+        updated_at = :updated_at,
+        deleted_at = :deleted_at,
+        updated_by_device = :updated_by_device
+    WHERE id = :id;
+}
 
 -- Deck Cards CRUD
 selectActiveDeckCards:
@@ -415,24 +429,29 @@ WHERE deck_id = ?
   AND deleted_at IS NULL
 LIMIT 1;
 
-upsertDeckCard:
-INSERT INTO deck_cards(
-    id, deck_id, scryfall_id, oracle_id, board, quantity, proxy_quantity, finish,
-    category_tag, is_proxy, created_at, updated_at, deleted_at, updated_by_device
-)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(id) DO UPDATE SET
-    scryfall_id = excluded.scryfall_id,
-    oracle_id = excluded.oracle_id,
-    board = excluded.board,
-    quantity = excluded.quantity,
-    proxy_quantity = excluded.proxy_quantity,
-    finish = excluded.finish,
-    category_tag = excluded.category_tag,
-    is_proxy = excluded.is_proxy,
-    updated_at = excluded.updated_at,
-    deleted_at = excluded.deleted_at,
-    updated_by_device = excluded.updated_by_device;
+upsertDeckCard {
+    INSERT OR IGNORE INTO deck_cards(
+        id, deck_id, scryfall_id, oracle_id, board, quantity, proxy_quantity, finish,
+        category_tag, is_proxy, created_at, updated_at, deleted_at, updated_by_device
+    )
+    VALUES (
+        :id, :deck_id, :scryfall_id, :oracle_id, :board, :quantity, :proxy_quantity, :finish,
+        :category_tag, :is_proxy, :created_at, :updated_at, :deleted_at, :updated_by_device
+    );
+    UPDATE deck_cards
+    SET scryfall_id = :scryfall_id,
+        oracle_id = :oracle_id,
+        board = :board,
+        quantity = :quantity,
+        proxy_quantity = :proxy_quantity,
+        finish = :finish,
+        category_tag = :category_tag,
+        is_proxy = :is_proxy,
+        updated_at = :updated_at,
+        deleted_at = :deleted_at,
+        updated_by_device = :updated_by_device
+    WHERE id = :id;
+}
 
 -- Reactive Legality Snapshots & Alerts
 selectLegalitySnapshotsForDeck:
@@ -440,11 +459,8 @@ SELECT * FROM deck_legality_snapshots
 WHERE deck_id = ? AND format = ?;
 
 upsertLegalitySnapshot:
-INSERT INTO deck_legality_snapshots(deck_id, oracle_id, format, last_known_status, checked_at)
-VALUES (?, ?, ?, ?, ?)
-ON CONFLICT(deck_id, oracle_id, format) DO UPDATE SET
-    last_known_status = excluded.last_known_status,
-    checked_at = excluded.checked_at;
+INSERT OR REPLACE INTO deck_legality_snapshots(deck_id, oracle_id, format, last_known_status, checked_at)
+VALUES (?, ?, ?, ?, ?);
 
 deleteLegalitySnapshotsForDeck:
 DELETE FROM deck_legality_snapshots WHERE deck_id = ?;
@@ -510,24 +526,29 @@ SELECT * FROM valuation_snapshots;
 selectValuationSnapshotById:
 SELECT * FROM valuation_snapshots WHERE id = ?;
 
-upsertValuationSnapshotRaw:
-INSERT INTO valuation_snapshots(
-    id, scope_type, scope_id, snapshot_date, provider, currency,
-    total_value, card_count, priced_card_count, created_at, updated_at, deleted_at, updated_by_device
-)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(id) DO UPDATE SET
-    scope_type = excluded.scope_type,
-    scope_id = excluded.scope_id,
-    snapshot_date = excluded.snapshot_date,
-    provider = excluded.provider,
-    currency = excluded.currency,
-    total_value = excluded.total_value,
-    card_count = excluded.card_count,
-    priced_card_count = excluded.priced_card_count,
-    updated_at = excluded.updated_at,
-    deleted_at = excluded.deleted_at,
-    updated_by_device = excluded.updated_by_device;
+upsertValuationSnapshotRaw {
+    INSERT OR IGNORE INTO valuation_snapshots(
+        id, scope_type, scope_id, snapshot_date, provider, currency,
+        total_value, card_count, priced_card_count, created_at, updated_at, deleted_at, updated_by_device
+    )
+    VALUES (
+        :id, :scope_type, :scope_id, :snapshot_date, :provider, :currency,
+        :total_value, :card_count, :priced_card_count, :created_at, :updated_at, :deleted_at, :updated_by_device
+    );
+    UPDATE valuation_snapshots
+    SET scope_type = :scope_type,
+        scope_id = :scope_id,
+        snapshot_date = :snapshot_date,
+        provider = :provider,
+        currency = :currency,
+        total_value = :total_value,
+        card_count = :card_count,
+        priced_card_count = :priced_card_count,
+        updated_at = :updated_at,
+        deleted_at = :deleted_at,
+        updated_by_device = :updated_by_device
+    WHERE id = :id;
+}
 
 deleteOutboxBySeqId:
 DELETE FROM sync_outbox WHERE seq_id = ?;
@@ -547,12 +568,8 @@ selectAllSyncStates:
 SELECT * FROM sync_state;
 
 upsertSyncState:
-INSERT INTO sync_state(entity_type, last_server_sync_at, last_push_at, synced_user_id)
-VALUES (?, ?, ?, ?)
-ON CONFLICT(entity_type) DO UPDATE SET
-    last_server_sync_at = excluded.last_server_sync_at,
-    last_push_at = excluded.last_push_at,
-    synced_user_id = excluded.synced_user_id;
+INSERT OR REPLACE INTO sync_state(entity_type, last_server_sync_at, last_push_at, synced_user_id)
+VALUES (?, ?, ?, ?);
 
 clearAllSyncStates:
 DELETE FROM sync_state;
