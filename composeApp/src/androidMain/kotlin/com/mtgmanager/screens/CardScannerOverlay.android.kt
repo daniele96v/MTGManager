@@ -131,6 +131,7 @@ import com.mtgmanager.core.ui.theme.MtgTheme
 import com.mtgmanager.state.CardScannerState
 import com.mtgmanager.state.ScannedSessionItem
 import com.mtgmanager.state.ScannerTargetMode
+import kotlinx.coroutines.delay
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -213,6 +214,19 @@ actual fun CardScannerOverlay(
     }
     var defaultFinish by remember { mutableStateOf(CardFinish.NONFOIL) }
     var defaultBoard by remember { mutableStateOf(DeckBoard.MAIN) }
+
+    var visibleScannerToast by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(scannerState.lastAddedLabel, scannerState.totalStagedCards) {
+        val label = scannerState.lastAddedLabel
+        visibleScannerToast = label
+        if (label != null) {
+            delay(2500L)
+            if (visibleScannerToast == label) {
+                visibleScannerToast = null
+            }
+        }
+    }
 
     LaunchedEffect(scannerState.totalStagedCards) {
         if (scannerState.totalStagedCards > 0) {
@@ -367,8 +381,8 @@ actual fun CardScannerOverlay(
                         .windowInsetsPadding(WindowInsets.navigationBars)
                         .padding(horizontal = 12.dp, vertical = 12.dp),
                 ) {
-                    // Instant staged confirmation pill
-                    scannerState.lastAddedLabel?.let { added ->
+                    // Instant staged confirmation pill (auto-hides after 2.5s)
+                    visibleScannerToast?.let { added ->
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = MtgTheme.extendedColors.legalBg.copy(alpha = 0.96f),

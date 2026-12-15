@@ -26,12 +26,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -280,7 +282,16 @@ fun MtgManagerApp(
                 }
             }
 
-            // Status toast banner
+            // Status toast banner (auto-dismisses after a few seconds; X still closes immediately)
+            LaunchedEffect(uiState.importStatusBanner) {
+                val msg = uiState.importStatusBanner ?: return@LaunchedEffect
+                val durationMs = if (msg.startsWith("Errore", ignoreCase = true)) 5500L else 3200L
+                delay(durationMs)
+                if (uiState.importStatusBanner == msg) {
+                    stateHolder.clearImportStatusBanner()
+                }
+            }
+
             uiState.importStatusBanner?.let { banner ->
                 Surface(
                     shape = RoundedCornerShape(12.dp),

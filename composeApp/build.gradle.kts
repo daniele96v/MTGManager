@@ -83,8 +83,8 @@ android {
         applicationId = "com.mtgmanager"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 8
-        versionName = "0.7.3-auto-queue"
+        versionCode = 9
+        versionName = "0.7.4-auto-toast"
     }
 
     signingConfigs {
