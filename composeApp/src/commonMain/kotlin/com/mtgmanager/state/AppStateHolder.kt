@@ -25,6 +25,7 @@ import com.mtgmanager.core.model.CollectionEntryRecord
 import com.mtgmanager.core.model.CollectionEntryView
 import com.mtgmanager.core.model.CollectionOverview
 import com.mtgmanager.core.model.ColorMatchMode
+import com.mtgmanager.core.model.CommanderDeckAnalysis
 import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.DeckBoard
 import com.mtgmanager.core.model.DeckCardView
@@ -38,6 +39,7 @@ import com.mtgmanager.core.model.LocalBackupCodec
 import com.mtgmanager.core.model.LocalMigrationChoice
 import com.mtgmanager.core.model.ManaColor
 import com.mtgmanager.core.model.MtgFormat
+import com.mtgmanager.core.model.OfflineCommanderBracketEstimator
 import com.mtgmanager.core.model.PersistedScanSessionCodec
 import com.mtgmanager.core.model.PersistedScanSessionItemDto
 import com.mtgmanager.core.model.PriceMetric
@@ -45,6 +47,8 @@ import com.mtgmanager.core.model.PriceStore
 import com.mtgmanager.core.model.SetRecord
 import com.mtgmanager.core.model.SyncConnectionState
 import com.mtgmanager.core.model.ValuationSnapshotRecord
+import com.mtgmanager.core.model.currentEpochMillis
+import com.mtgmanager.core.network.CommanderSpellbookClient
 import com.mtgmanager.core.network.ScryfallLocalizedLookupClient
 import com.mtgmanager.core.sync.BackgroundSyncScheduler
 import com.mtgmanager.core.sync.CatalogAndPriceSyncOrchestrator
@@ -162,6 +166,9 @@ data class AppUiState(
     val pendingCollectionDeckDiff: CollectionDeckDiff? = null,
     val pendingDisassembleDeckId: String? = null,
     val isCollectionDeckBusy: Boolean = false,
+    // Commander Bracket & Spellbook Combo Analysis (per deckId)
+    val deckBracketAnalyses: Map<String, CommanderDeckAnalysis> = emptyMap(),
+    val deckAnalysisLoadingIds: Set<String> = emptySet(),
 ) {
     val searchQuery: String
         get() = catalogFilter.query
@@ -177,6 +184,7 @@ class AppStateHolder(
     private val cloudSyncEngine: CloudSyncEngine? = null,
     private val localBackupRepository: LocalBackupRepository? = null,
     private val scryfallLocalizedLookupClient: ScryfallLocalizedLookupClient? = null,
+    private val commanderSpellbookClient: CommanderSpellbookClient? = null,
 ) {
     private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
         throwable.printStackTrace()
@@ -199,6 +207,8 @@ class AppStateHolder(
     private var decksOverviewJob: Job? = null
     private var deckCardsJob: Job? = null
     private var deckSearchJob: Job? = null
+    private var deckAnalysisJob: Job? = null
+    private val deckOnlineAnalysisFingerprints = mutableMapOf<String, String>()
     private var scannerMatchJob: Job? = null
     private var lastScannerQueryKey: String? = null
     private var lastAutoQueuedScryfallId: String? = null
@@ -1126,7 +1136,94 @@ class AppStateHolder(
             repo.observeDeckCards(deckId, format, s.priceStore, s.priceMetric, s.displayCurrency)
                 .collectLatest { cards ->
                     _uiState.update { it.copy(selectedDeckCards = cards) }
+                    analyzeDeckBracketAndCombos(deckId = deckId, cards = cards, forceOnline = false)
                 }
+        }
+    }
+
+    fun refreshSelectedDeckBracketAndCombos() {
+        val state = _uiState.value
+        val deckId = state.selectedDeckId
+            ?: state.deckSummaries.firstOrNull()?.deck?.id
+            ?: return
+        val cards = state.selectedDeckCards
+        if (cards.isEmpty()) return
+        analyzeDeckBracketAndCombos(deckId = deckId, cards = cards, forceOnline = true)
+    }
+
+    private fun analyzeDeckBracketAndCombos(
+        deckId: String,
+        cards: List<DeckCardView>,
+        forceOnline: Boolean,
+    ) {
+        val playable = cards.filter { it.entry.board.countsTowardLegality && it.entry.totalQuantity > 0 }
+        if (playable.isEmpty()) {
+            deckAnalysisJob?.cancel()
+            deckOnlineAnalysisFingerprints.remove(deckId)
+            _uiState.update { state ->
+                state.copy(
+                    deckBracketAnalyses = state.deckBracketAnalyses - deckId,
+                    deckAnalysisLoadingIds = state.deckAnalysisLoadingIds - deckId,
+                )
+            }
+            return
+        }
+
+        val fingerprint = playable
+            .map { "${it.entry.board.dbKey}:${it.cardName.lowercase()}:${it.entry.totalQuantity}" }
+            .sorted()
+            .joinToString("|")
+
+        val existing = _uiState.value.deckBracketAnalyses[deckId]
+        val hasFreshOnline = !forceOnline &&
+            existing?.isFromOnlineSpellbook == true &&
+            deckOnlineAnalysisFingerprints[deckId] == fingerprint
+
+        if (hasFreshOnline) return
+
+        // 1. Instant offline minimum Bracket + iconic 2-card combos fallback (zero network latency)
+        val offlineEstimate = OfflineCommanderBracketEstimator.estimate(
+            cards = playable,
+            analyzedAtMillis = currentEpochMillis(),
+        )
+        _uiState.update { state ->
+            state.copy(deckBracketAnalyses = state.deckBracketAnalyses + (deckId to offlineEstimate))
+        }
+
+        // 2. Background online enrichment via Commander Spellbook (/estimate-bracket + /find-my-combos)
+        val client = commanderSpellbookClient ?: return
+        deckAnalysisJob?.cancel()
+        deckAnalysisJob = scope.launch(Dispatchers.IO) {
+            if (!forceOnline) delay(350L)
+            _uiState.update { state ->
+                state.copy(deckAnalysisLoadingIds = state.deckAnalysisLoadingIds + deckId)
+            }
+            val result = client.analyzeDeck(
+                cards = playable,
+                analyzedAtMillis = currentEpochMillis(),
+            )
+            result.fold(
+                onSuccess = { online ->
+                    deckOnlineAnalysisFingerprints[deckId] = fingerprint
+                    _uiState.update { state ->
+                        state.copy(
+                            deckBracketAnalyses = state.deckBracketAnalyses + (deckId to online),
+                            deckAnalysisLoadingIds = state.deckAnalysisLoadingIds - deckId,
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    val withError = offlineEstimate.copy(
+                        onlineError = err.message ?: "Connessione a Commander Spellbook non disponibile",
+                    )
+                    _uiState.update { state ->
+                        state.copy(
+                            deckBracketAnalyses = state.deckBracketAnalyses + (deckId to withError),
+                            deckAnalysisLoadingIds = state.deckAnalysisLoadingIds - deckId,
+                        )
+                    }
+                },
+            )
         }
     }
 

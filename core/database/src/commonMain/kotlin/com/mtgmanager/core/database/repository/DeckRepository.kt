@@ -6,6 +6,7 @@ import com.mtgmanager.core.database.user.UserDatabase
 import com.mtgmanager.core.model.CardCondition
 import com.mtgmanager.core.model.CardFinish
 import com.mtgmanager.core.model.CollectionEntryRecord
+import com.mtgmanager.core.model.CommanderBracket
 import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.DeckBoard
 import com.mtgmanager.core.model.DeckCardRecord
@@ -18,6 +19,7 @@ import com.mtgmanager.core.model.DeckRuleValidator
 import com.mtgmanager.core.model.DeckSummary
 import com.mtgmanager.core.model.LegalityStatus
 import com.mtgmanager.core.model.MtgFormat
+import com.mtgmanager.core.model.OfflineCommanderBracketEstimator
 import com.mtgmanager.core.model.PriceMetric
 import com.mtgmanager.core.model.PriceStore
 import com.mtgmanager.core.model.ValidationSeverity
@@ -119,6 +121,12 @@ class DeckRepository(
                 0
             }
 
+            val estimatedBracket: CommanderBracket? = if (deck.format.usesCommander && views.isNotEmpty()) {
+                OfflineCommanderBracketEstimator.estimate(views).calculatedBracket
+            } else {
+                null
+            }
+
             DeckSummary(
                 deck = deck,
                 mainCardCount = views.filter { it.entry.board == DeckBoard.MAIN }.sumOf { it.entry.totalQuantity },
@@ -133,6 +141,7 @@ class DeckRepository(
                 linkedBinderId = linkedBinderId,
                 collectionMismatchCount = mismatchCount,
                 proxyCount = views.filter { it.entry.board != DeckBoard.MAYBEBOARD }.sumOf { it.entry.effectiveProxyQuantity },
+                estimatedBracket = estimatedBracket,
             )
         }
     }

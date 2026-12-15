@@ -58,6 +58,7 @@ import com.mtgmanager.core.model.CardCondition
 import com.mtgmanager.core.model.CardFinish
 import com.mtgmanager.core.model.CatalogCardDetail
 import com.mtgmanager.core.model.CollectionEntryRecord
+import com.mtgmanager.core.model.CommanderBracketKnowledge
 import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.DeckBoard
 import com.mtgmanager.core.model.DeckCardRecord
@@ -175,6 +176,9 @@ fun CardInspectorOverlayDialog(
                                 )
                             }
                             ColorIdentityRow(colorIdentityMask = card.colorIdentityMask, pipSize = 18.dp)
+                            if (CommanderBracketKnowledge.isGameChanger(card.name)) {
+                                GameChangerBadge()
+                            }
                         }
                         IconButton(onClick = onDismiss) {
                             Icon(Icons.Outlined.Close, contentDescription = "Chiudi")

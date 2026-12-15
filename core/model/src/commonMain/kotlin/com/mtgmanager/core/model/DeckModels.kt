@@ -117,6 +117,7 @@ data class DeckSummary(
     val linkedBinderId: String? = null,
     val collectionMismatchCount: Int = 0,
     val proxyCount: Int = 0,
+    val estimatedBracket: CommanderBracket? = null,
 ) {
     val isBuiltInCollection: Boolean
         get() = linkedBinderId != null

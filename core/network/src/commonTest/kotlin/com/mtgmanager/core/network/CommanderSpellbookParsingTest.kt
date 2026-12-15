@@ -1,0 +1,134 @@
+package com.mtgmanager.core.network
+
+import com.mtgmanager.core.model.CommanderBracket
+import com.mtgmanager.core.model.Currency
+import com.mtgmanager.core.model.DeckBoard
+import com.mtgmanager.core.model.DeckCardRecord
+import com.mtgmanager.core.model.DeckCardView
+import com.mtgmanager.core.model.LegalityStatus
+import io.ktor.client.HttpClient
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class CommanderSpellbookParsingTest {
+    private fun deckCard(name: String, board: DeckBoard = DeckBoard.MAIN) = DeckCardView(
+        entry = DeckCardRecord("id-$name", "deck-1", "scry-$name", "ora-$name", board, 1),
+        cardName = name,
+        manaCost = "{U}",
+        cmc = 1.0,
+        typeLine = "Instant",
+        colorsMask = 0,
+        colorIdentityMask = 0,
+        setCode = "CMM",
+        collectorNumber = "1",
+        imageUriSmall = null,
+        imageUriNormal = null,
+        unitPrice = 1.0,
+        priceCurrency = Currency.EUR,
+        legalityStatus = LegalityStatus.LEGAL,
+        ownedQuantity = 1,
+    )
+
+    @Test
+    fun `parses and merges Commander Spellbook estimate-bracket and find-my-combos`() {
+        val estimateJson = """
+            {
+              "bracketTag": "R",
+              "cards": [
+                {"card": {"name": "Thassa's Oracle"}, "quantity": 1, "banned": false, "gameChanger": true, "massLandDenial": false, "extraTurn": false},
+                {"card": {"name": "Demonic Consultation"}, "quantity": 1, "banned": false, "gameChanger": true, "massLandDenial": false, "extraTurn": false}
+              ],
+              "combos": [
+                {
+                  "combo": {
+                    "id": "450-1234",
+                    "uses": [
+                      {"card": {"name": "Thassa's Oracle", "imageUriFrontSmall": "https://img/thoracle.jpg"}, "quantity": 1},
+                      {"card": {"name": "Demonic Consultation", "imageUriFrontSmall": "https://img/consult.jpg"}, "quantity": 1}
+                    ],
+                    "produces": [{"feature": {"name": "Win the game"}, "quantity": 1}],
+                    "manaNeeded": "{U}{U}{B}",
+                    "manaValueNeeded": 3,
+                    "description": "Cast Oracle, respond with Consultation.",
+                    "bracketTag": "R",
+                    "popularity": 150000,
+                    "salt": 3.47
+                  },
+                  "relevant": true,
+                  "definitelyTwoCard": true,
+                  "arguablyTwoCard": true,
+                  "speed": 3,
+                  "massLandDenial": false,
+                  "extraTurn": false,
+                  "lock": false
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val combosJson = """
+            {
+              "count": 1,
+              "results": {
+                "identity": "UB",
+                "included": [
+                  {
+                    "id": "450-1234",
+                    "uses": [
+                      {"card": {"name": "Thassa's Oracle"}, "quantity": 1},
+                      {"card": {"name": "Demonic Consultation"}, "quantity": 1}
+                    ],
+                    "produces": [{"feature": {"name": "Win the game"}, "quantity": 1}],
+                    "manaNeeded": "{U}{U}{B}",
+                    "manaValueNeeded": 3,
+                    "description": "Cast Oracle, respond with Consultation.",
+                    "bracketTag": "R",
+                    "popularity": 150000,
+                    "salt": 3.47
+                  }
+                ],
+                "almostIncluded": [
+                  {
+                    "id": "999-almost",
+                    "uses": [
+                      {"card": {"name": "Thassa's Oracle"}, "quantity": 1},
+                      {"card": {"name": "Tainted Pact"}, "quantity": 1}
+                    ],
+                    "produces": [{"feature": {"name": "Win the game"}, "quantity": 1}],
+                    "manaNeeded": "{1}{U}{U}{B}",
+                    "manaValueNeeded": 4,
+                    "description": "Cast Oracle and Tainted Pact.",
+                    "bracketTag": "R",
+                    "popularity": 95000,
+                    "salt": 3.1
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+
+        val client = CommanderSpellbookClient(HttpClient())
+        val analysis = client.parseAndMergeForTest(
+            cards = listOf(
+                deckCard("Y'shtola, Night's Blessed", DeckBoard.COMMANDER),
+                deckCard("Thassa's Oracle"),
+                deckCard("Demonic Consultation"),
+            ),
+            estimateJson = estimateJson,
+            combosJson = combosJson,
+            analyzedAtMillis = 12345L,
+        )
+
+        assertEquals(CommanderBracket.OPTIMIZED, analysis.calculatedBracket)
+        assertEquals("R", analysis.spellbookBracketTag)
+        assertTrue(analysis.isFromOnlineSpellbook)
+        assertEquals(listOf("Demonic Consultation", "Thassa's Oracle"), analysis.gameChangers)
+        assertEquals(1, analysis.includedCombos.size)
+        assertEquals(1, analysis.twoCardCombos.size)
+        assertEquals(3, analysis.includedCombos.first().speed)
+        assertEquals(3.47, analysis.averageComboSalt)
+        assertEquals(1, analysis.almostIncludedCombos.size)
+        assertEquals(listOf("Tainted Pact"), analysis.almostIncludedCombos.first().missingCardNames)
+    }
+}

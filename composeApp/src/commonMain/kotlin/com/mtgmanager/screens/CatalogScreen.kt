@@ -85,6 +85,7 @@ import com.mtgmanager.core.model.CatalogSearchFilter
 import com.mtgmanager.core.model.CatalogSortOption
 import com.mtgmanager.core.model.CatalogStats
 import com.mtgmanager.core.model.CatalogSyncProgress
+import com.mtgmanager.core.model.CommanderBracketKnowledge
 import com.mtgmanager.core.model.ColorMatchMode
 import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.DeckBoard
@@ -856,6 +857,9 @@ private fun RealCatalogCardDetailPane(
                         ) {
                             SelectionContainer(modifier = Modifier.weight(1f, fill = false)) {
                                 Text(text = displayedName, style = MaterialTheme.typography.titleLarge)
+                            }
+                            if (CommanderBracketKnowledge.isGameChanger(card.name)) {
+                                GameChangerBadge()
                             }
                             IconButton(
                                 onClick = { onCopyCardName(displayedName) },

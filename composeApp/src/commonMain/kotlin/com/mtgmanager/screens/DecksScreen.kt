@@ -73,6 +73,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,6 +84,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mtgmanager.core.model.CatalogCardSummary
+import com.mtgmanager.core.model.CommanderBracket
+import com.mtgmanager.core.model.CommanderBracketKnowledge
+import com.mtgmanager.core.model.CommanderDeckAnalysis
 import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.DeckBoard
 import com.mtgmanager.core.model.DeckCardView
@@ -114,6 +118,7 @@ import kotlin.math.roundToInt
 
 private enum class DeckDetailTab(val labelIt: String) {
     LIST("Carte"),
+    COMBOS("Combo"),
     STATS("Statistiche"),
     HAND("Mano Iniziale"),
 }
@@ -134,6 +139,9 @@ fun DecksScreen(
     displayCurrency: Currency,
     deckCardSearchQuery: String,
     deckCardSearchResults: List<CatalogCardSummary>,
+    deckBracketAnalyses: Map<String, CommanderDeckAnalysis> = emptyMap(),
+    deckAnalysisLoadingIds: Set<String> = emptySet(),
+    onRefreshDeckBracketAndCombos: () -> Unit = {},
     onSelectDeck: (String?) -> Unit,
     onSaveDeck: (id: String?, name: String, format: MtgFormat, description: String?) -> Unit,
     onDeleteDeck: (String) -> Unit,
@@ -162,7 +170,15 @@ fun DecksScreen(
     var showDeckEditor by remember { mutableStateOf(false) }
     var editingDeck by remember { mutableStateOf<DeckRecord?>(null) }
     var showAddCardPicker by remember { mutableStateOf(false) }
+    var showBracketBreakdownDialog by remember { mutableStateOf(false) }
     var activeTab by remember(effectiveDeck?.deck?.id) { mutableStateOf(DeckDetailTab.LIST) }
+
+    // Ensure Desktop Master-Detail auto-loads cards, Bracket & Combos for the initially displayed deck
+    LaunchedEffect(widthClass.supportsMasterDetail, selectedDeckId, effectiveDeck?.deck?.id) {
+        if (widthClass.supportsMasterDetail && selectedDeckId == null && effectiveDeck != null) {
+            onSelectDeck(effectiveDeck.deck.id)
+        }
+    }
 
     // EDHREC-style visual grid toggle, card size, grouping, and inline deck filter
     var isGridView by remember { mutableStateOf(true) }
@@ -257,8 +273,11 @@ fun DecksScreen(
                 } else {
                     items(deckSummaries, key = { it.deck.id }) { summary ->
                         val isSelected = summary.deck.id == effectiveDeck?.deck?.id && widthClass.supportsMasterDetail
+                        val resolvedBracket = deckBracketAnalyses[summary.deck.id]?.calculatedBracket
+                            ?: summary.estimatedBracket
                         DeckSummaryCard(
                             summary = summary,
+                            bracket = if (summary.deck.format.usesCommander) resolvedBracket else null,
                             selected = isSelected,
                             onClick = { onSelectDeck(summary.deck.id) },
                         )
@@ -268,6 +287,13 @@ fun DecksScreen(
         },
         detailPane = {
             if (effectiveDeck != null) {
+                val deckAnalysis = deckBracketAnalyses[effectiveDeck.deck.id]
+                val isAnalysisLoading = effectiveDeck.deck.id in deckAnalysisLoadingIds
+                val displayedBracket = if (effectiveDeck.deck.format.usesCommander) {
+                    deckAnalysis?.calculatedBracket ?: effectiveDeck.estimatedBracket
+                } else {
+                    null
+                }
                 val validationIssues = remember(effectiveDeck.deck.format, selectedDeckCards) {
                     DeckRuleValidator.validate(effectiveDeck.deck.format, selectedDeckCards)
                 }
@@ -444,6 +470,36 @@ fun DecksScreen(
                                 .horizontalScroll(rememberScrollState())
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                         ) {
+                            if (displayedBracket != null) {
+                                CommanderBracketBadge(
+                                    bracket = displayedBracket,
+                                    compact = false,
+                                    isLoading = isAnalysisLoading,
+                                    onClick = {
+                                        if (deckAnalysis != null) {
+                                            showBracketBreakdownDialog = true
+                                        } else {
+                                            activeTab = DeckDetailTab.COMBOS
+                                        }
+                                    },
+                                )
+                            }
+                            val comboCount = deckAnalysis?.includedCombos?.size ?: 0
+                            if (comboCount > 0) {
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.clickable { activeTab = DeckDetailTab.COMBOS },
+                                ) {
+                                    Text(
+                                        text = "$comboCount Combo",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
                             if (!effectiveDeck.isBuiltInCollection) {
                                 Icon(
                                     imageVector = Icons.Outlined.CollectionsBookmark,
@@ -498,10 +554,16 @@ fun DecksScreen(
 
                     PrimaryTabRow(selectedTabIndex = activeTab.ordinal) {
                         DeckDetailTab.entries.forEach { tab ->
+                            val tabLabel = if (tab == DeckDetailTab.COMBOS) {
+                                val count = deckAnalysis?.includedCombos?.size ?: 0
+                                if (count > 0) "Combo ($count)" else "Combo"
+                            } else {
+                                tab.labelIt
+                            }
                             Tab(
                                 selected = activeTab == tab,
                                 onClick = { activeTab = tab },
-                                text = { Text(tab.labelIt) },
+                                text = { Text(tabLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             )
                         }
                     }
@@ -528,6 +590,17 @@ fun DecksScreen(
                                 onDeckCardSearchChange("")
                                 showAddCardPicker = true
                             },
+                        )
+
+                        DeckDetailTab.COMBOS -> DeckCombosTab(
+                            format = effectiveDeck.deck.format,
+                            analysis = deckAnalysis,
+                            isLoading = isAnalysisLoading,
+                            onRefreshOnline = onRefreshDeckBracketAndCombos,
+                            onOpenBracketDetails = {
+                                if (deckAnalysis != null) showBracketBreakdownDialog = true
+                            },
+                            onCopyCardName = onCopyCardName,
                         )
 
                         DeckDetailTab.STATS -> DeckStatsTab(
@@ -579,6 +652,20 @@ fun DecksScreen(
             },
             onDismiss = { showAddCardPicker = false },
         )
+    }
+
+    if (showBracketBreakdownDialog && effectiveDeck != null) {
+        val analysis = deckBracketAnalyses[effectiveDeck.deck.id]
+        if (analysis != null) {
+            CommanderBracketBreakdownDialog(
+                deckName = effectiveDeck.deck.name,
+                analysis = analysis,
+                isLoading = effectiveDeck.deck.id in deckAnalysisLoadingIds,
+                onRefreshOnline = onRefreshDeckBracketAndCombos,
+                onCopyCardName = onCopyCardName,
+                onDismiss = { showBracketBreakdownDialog = false },
+            )
+        }
     }
 }
 
@@ -956,6 +1043,7 @@ private fun LegalityAlertsBox(
 @Composable
 private fun DeckSummaryCard(
     summary: DeckSummary,
+    bracket: CommanderBracket?,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
@@ -1001,6 +1089,9 @@ private fun DeckSummaryCard(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ColorIdentityRow(colorIdentityMask = summary.deck.colorIdentityMask, pipSize = 14.dp)
+                    if (bracket != null) {
+                        CommanderBracketBadge(bracket = bracket, compact = true)
+                    }
                     Text(
                         text = "${summary.mainCardCount + summary.commanderCount} carte",
                         style = MaterialTheme.typography.labelMedium,
@@ -1069,6 +1160,9 @@ private fun DeckCardRow(
                     }
                     if (item.entry.hasProxies) {
                         ProxyBadge(proxyCount = item.entry.effectiveProxyQuantity)
+                    }
+                    if (usesCommander && CommanderBracketKnowledge.isGameChanger(item.cardName)) {
+                        GameChangerBadge()
                     }
                     IconButton(onClick = onCopyCardName, modifier = Modifier.size(22.dp)) {
                         Icon(
