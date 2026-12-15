@@ -3,6 +3,7 @@ package com.mtgmanager.state
 import com.mtgmanager.core.database.repository.CatalogRepository
 import com.mtgmanager.core.database.repository.CollectionRepository
 import com.mtgmanager.core.database.repository.DeckRepository
+import com.mtgmanager.core.database.repository.LocalBackupRepository
 import com.mtgmanager.core.database.repository.UserSettingsRepository
 import com.mtgmanager.core.model.AddToCollectionRequest
 import com.mtgmanager.core.model.AppDestination
@@ -28,6 +29,8 @@ import com.mtgmanager.core.model.DeckCardView
 import com.mtgmanager.core.model.DeckLegalityAlertModel
 import com.mtgmanager.core.model.DeckSummary
 import com.mtgmanager.core.model.ImportResolutionReport
+import com.mtgmanager.core.model.LocalBackupArchive
+import com.mtgmanager.core.model.LocalBackupCodec
 import com.mtgmanager.core.model.LocalMigrationChoice
 import com.mtgmanager.core.model.ManaColor
 import com.mtgmanager.core.model.MtgFormat
@@ -138,6 +141,8 @@ data class AppUiState(
     val cardScanner: CardScannerState = CardScannerState(),
     // Fase 6: Cloud Auth & Sync (Supabase)
     val cloudSyncStatus: CloudSyncStatus = CloudSyncStatus(),
+    // Fase 7: Local JSON Backup Restore confirmation
+    val pendingLocalBackupRestore: Pair<String, LocalBackupArchive>? = null,
 ) {
     val searchQuery: String
         get() = catalogFilter.query
@@ -151,6 +156,7 @@ class AppStateHolder(
     private val syncOrchestrator: CatalogAndPriceSyncOrchestrator? = null,
     private val backgroundSyncScheduler: BackgroundSyncScheduler? = null,
     private val cloudSyncEngine: CloudSyncEngine? = null,
+    private val localBackupRepository: LocalBackupRepository? = null,
 ) {
     private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
         throwable.printStackTrace()
@@ -1496,6 +1502,44 @@ class AppStateHolder(
             val live = engine.status.value
             if (live.isSignedIn && !live.pendingMigrationPrompt && !live.isSyncing) {
                 engine.syncNow(forceFullUpload = false)
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Fase 7: Local JSON Backup Export & Restore
+    // -------------------------------------------------------------------------
+
+    suspend fun buildLocalBackupJsonExport(): Pair<String, String>? {
+        val repo = localBackupRepository ?: return null
+        return repo.exportBackup()
+    }
+
+    fun prepareLocalBackupRestore(fileName: String, rawJson: String) {
+        val parsed = runCatching { LocalBackupCodec.decode(rawJson) }
+        parsed.onSuccess { archive ->
+            _uiState.update { it.copy(pendingLocalBackupRestore = fileName to archive) }
+        }.onFailure { err ->
+            showBannerMessage("Errore backup: ${err.message ?: "file JSON non valido"}")
+        }
+    }
+
+    fun dismissPendingLocalBackupRestore() {
+        _uiState.update { it.copy(pendingLocalBackupRestore = null) }
+    }
+
+    fun confirmLocalBackupRestore(mergeWithExisting: Boolean) {
+        val pending = _uiState.value.pendingLocalBackupRestore ?: return
+        val repo = localBackupRepository ?: return
+        _uiState.update { it.copy(pendingLocalBackupRestore = null, isImportProcessing = true) }
+        scope.launch(Dispatchers.IO) {
+            val result = repo.restoreBackup(pending.second, mergeWithExisting = mergeWithExisting)
+            restartPriceSensitiveObservers()
+            _uiState.update {
+                it.copy(
+                    isImportProcessing = false,
+                    importStatusBanner = result.summaryIt(),
+                )
             }
         }
     }

@@ -29,6 +29,15 @@ suspend fun pickImportTextFile(): PickedTextFile? {
     return PickedTextFile(fileName = file.name, content = content)
 }
 
+suspend fun pickBackupJsonFile(): PickedTextFile? {
+    val file = FileKit.openFilePicker(
+        type = FileKitType.File(extensions = listOf("json")),
+        title = "Seleziona file di backup MTGManager (.json)",
+    ) ?: return null
+    val content = runCatching { file.readString() }.getOrNull() ?: return null
+    return PickedTextFile(fileName = file.name, content = content)
+}
+
 /**
  * Opens the modern native OS save dialog and writes UTF-8 text content.
  */

@@ -18,10 +18,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Visibility
@@ -82,6 +84,8 @@ fun SettingsSkeletonScreen(
     onSignUpCloud: (email: String, password: String) -> Unit = { _, _ -> },
     onSignOutCloud: () -> Unit = {},
     onSyncCloudNow: (forceFullUpload: Boolean) -> Unit = {},
+    onExportLocalBackup: () -> Unit = {},
+    onRestoreLocalBackup: () -> Unit = {},
 ) {
     val stats = uiState.catalogStats
     val syncProgress = uiState.catalogSyncProgress
@@ -481,6 +485,30 @@ fun SettingsSkeletonScreen(
                 checked = uiState.legalityAlertsEnabled,
                 onCheckedChange = onLegalityAlertsChanged,
             )
+        }
+
+        // Local Manual Backup (Fase 7)
+        SettingsCard(title = "Backup Locale Manuale (JSON)") {
+            Text(
+                text = "Esporta o ripristina una copia completa offline di tutti i tuoi raccoglitori, collezione, mazzi, storico valore e impostazioni (indipendente dal cloud).",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(onClick = onExportLocalBackup) {
+                    Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text("Esporta Backup (.json)")
+                }
+                OutlinedButton(onClick = onRestoreLocalBackup) {
+                    Icon(Icons.Outlined.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text("Ripristina da Backup")
+                }
+            }
         }
 
         // Platform info

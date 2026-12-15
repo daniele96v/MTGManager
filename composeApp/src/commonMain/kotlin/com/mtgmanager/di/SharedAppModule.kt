@@ -6,6 +6,7 @@ import com.mtgmanager.core.database.repository.CatalogRepository
 import com.mtgmanager.core.database.repository.CloudSyncLocalStore
 import com.mtgmanager.core.database.repository.CollectionRepository
 import com.mtgmanager.core.database.repository.DeckRepository
+import com.mtgmanager.core.database.repository.LocalBackupRepository
 import com.mtgmanager.core.database.repository.UserSettingsRepository
 import com.mtgmanager.core.network.FxRatesApiClient
 import com.mtgmanager.core.network.supabase.SupabaseRestClient
@@ -48,6 +49,7 @@ val sharedAppModule: Module = module {
     single { FxRatesApiClient(get()) }
     single { SupabaseRestClient(get()) }
     single { CloudSyncLocalStore(userDb = get()) }
+    single { LocalBackupRepository(userDb = get(), cloudSyncLocalStore = get()) }
     single { SupabasePriceDeltaSource() }
 
     single {
@@ -96,6 +98,7 @@ val sharedAppModule: Module = module {
             syncOrchestrator = get(),
             backgroundSyncScheduler = get(),
             cloudSyncEngine = get(),
+            localBackupRepository = get(),
         )
     }
 }

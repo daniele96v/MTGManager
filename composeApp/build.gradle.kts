@@ -83,8 +83,8 @@ android {
         applicationId = "com.mtgmanager"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 9
-        versionName = "0.7.4-auto-toast"
+        versionCode = 10
+        versionName = "1.0.0"
     }
 
     signingConfigs {
@@ -122,9 +122,15 @@ compose.desktop {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "MTGManager"
             packageVersion = "1.0.0"
+            vendor = "MTGManager"
             description = "Cross-platform Magic: The Gathering Collection & Deck Manager"
+            includeAllModules = true
             windows {
                 iconFile.set(project.file("src/desktopMain/resources/app_icon.ico"))
+                menuGroup = "MTGManager"
+                shortcut = true
+                perUserInstall = true
+                upgradeUuid = "9a3d521b-7c4e-4b28-a118-3b94e6f2c710"
             }
             linux {
                 iconFile.set(project.file("src/desktopMain/resources/app_icon.png"))

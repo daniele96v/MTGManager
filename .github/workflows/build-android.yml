@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Android APK & Windows Installer
 
 on:
   push:
@@ -25,10 +25,10 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build Android Debug APK
+      - name: Run shared unit tests & build Android APK
         run: |
           chmod +x gradlew
-          ./gradlew :composeApp:assembleDebug --no-daemon --stacktrace
+          ./gradlew :core:model:desktopTest :core:database:desktopTest :core:network:desktopTest :composeApp:desktopTest :composeApp:assembleDebug --no-daemon --stacktrace
 
       - name: Copy APK with clean filename
         run: |
@@ -41,19 +41,57 @@ jobs:
           name: MTGManager-android-debug-apk
           path: dist/MTGManager-debug.apk
 
-      - name: Publish latest Android Release for direct mobile download
+      - name: Publish latest Release for Android & Desktop
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="latest-android"
           COMMIT_SHORT="${GITHUB_SHA::7}"
-          NOTES="Build Android Debug automatica dal commit \`${COMMIT_SHORT}\`.\n\nScarica \`MTGManager-debug.apk\` direttamente dal browser del tuo smartphone Android e tocca il file per installarlo."
+          NOTES="Build automatica MTGManager (commit \`${COMMIT_SHORT}\`).\n\n- **Android**: scarica \`MTGManager-debug.apk\` dal browser del telefono e tocca per installare/aggiornare.\n- **Windows PC**: scarica \`MTGManager-Windows-x64.msi\` per installare con icona nel Menu Start e sul Desktop."
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release edit "$TAG" --title "MTGManager Android (Latest Debug)" --notes "$NOTES" --target "$GITHUB_SHA"
+            gh release edit "$TAG" --title "MTGManager (Latest Android & Windows)" --notes "$NOTES" --target "$GITHUB_SHA"
             gh release upload "$TAG" dist/MTGManager-debug.apk --clobber
           else
             gh release create "$TAG" dist/MTGManager-debug.apk \
-              --title "MTGManager Android (Latest Debug)" \
+              --title "MTGManager (Latest Android & Windows)" \
               --notes "$NOTES" \
               --prerelease
           fi
+
+  build-windows:
+    needs: build-android
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build Windows MSI Installer
+        shell: pwsh
+        run: |
+          .\gradlew.bat :composeApp:packageMsi --no-daemon --stacktrace
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $msi = Get-ChildItem -Path "composeApp\build\compose\binaries\main\msi" -Filter "*.msi" | Select-Object -First 1
+          Copy-Item $msi.FullName "dist\MTGManager-Windows-x64.msi"
+
+      - name: Upload Windows MSI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MTGManager-windows-msi
+          path: dist/MTGManager-Windows-x64.msi
+
+      - name: Attach Windows MSI to Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload latest-android dist\MTGManager-Windows-x64.msi --clobber

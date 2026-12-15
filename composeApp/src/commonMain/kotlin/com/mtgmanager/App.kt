@@ -38,8 +38,6 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import coil3.compose.setSingletonImageLoaderFactory
 import com.mtgmanager.core.model.AppDestination
@@ -49,6 +47,8 @@ import com.mtgmanager.core.ui.components.ColorIdentityRow
 import com.mtgmanager.core.ui.theme.MtgManagerTheme
 import com.mtgmanager.images.buildMtgImageLoader
 import com.mtgmanager.platform.getPlatformInfo
+import com.mtgmanager.platform.pickBackupJsonFile
+import com.mtgmanager.platform.rememberClipboardCopier
 import com.mtgmanager.platform.saveExportTextFile
 import com.mtgmanager.preview.Fase1PreviewCards
 import com.mtgmanager.screens.CardInspectorOverlayDialog
@@ -73,9 +73,9 @@ fun MtgManagerApp(
     val uiState by stateHolder.uiState.collectAsState()
     val platformInfo = remember { getPlatformInfo() }
     val uiScope = rememberCoroutineScope()
-    val clipboardManager = LocalClipboardManager.current
+    val copyToClipboard = rememberClipboardCopier()
     val copyCardName: (String) -> Unit = { name ->
-        clipboardManager.setText(AnnotatedString(name))
+        copyToClipboard(name)
         stateHolder.showBannerMessage("Copiato: $name")
     }
 
@@ -218,6 +218,25 @@ fun MtgManagerApp(
                         onSignUpCloud = stateHolder::signUpCloud,
                         onSignOutCloud = stateHolder::signOutCloud,
                         onSyncCloudNow = stateHolder::syncCloudNow,
+                        onExportLocalBackup = {
+                            uiScope.launch {
+                                val export = stateHolder.buildLocalBackupJsonExport()
+                                if (export != null) {
+                                    val saved = saveExportTextFile(export.first, export.second)
+                                    if (saved != null) {
+                                        stateHolder.showBannerMessage("Backup salvato: $saved")
+                                    }
+                                }
+                            }
+                        },
+                        onRestoreLocalBackup = {
+                            uiScope.launch {
+                                val picked = pickBackupJsonFile()
+                                if (picked != null) {
+                                    stateHolder.prepareLocalBackupRestore(picked.fileName, picked.content)
+                                }
+                            }
+                        },
                     )
                 }
             }
@@ -466,6 +485,43 @@ fun MtgManagerApp(
                         },
                     ) {
                         Text("Usa solo Cloud")
+                    }
+                },
+            )
+        }
+
+        uiState.pendingLocalBackupRestore?.let { (fileName, archive) ->
+            AlertDialog(
+                onDismissRequest = stateHolder::dismissPendingLocalBackupRestore,
+                title = { Text("Ripristina Backup Locale") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("File: $fileName", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            text = "Contenuto: ${archive.summaryIt()}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "Scegli se unire i dati del backup con quelli attuali (consigliato) oppure sostituire completamente i dati locali.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { stateHolder.confirmLocalBackupRestore(mergeWithExisting = true) }) {
+                        Text("Unisci")
+                    }
+                },
+                dismissButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(onClick = stateHolder::dismissPendingLocalBackupRestore) {
+                            Text("Annulla")
+                        }
+                        TextButton(onClick = { stateHolder.confirmLocalBackupRestore(mergeWithExisting = false) }) {
+                            Text("Sostituisci tutto", color = MaterialTheme.colorScheme.error)
+                        }
                     }
                 },
             )
