@@ -1,6 +1,7 @@
 package com.mtgmanager.core.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -25,7 +27,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -56,6 +67,8 @@ fun CardVisualGridTile(
     selected: Boolean = false,
     quantity: Int? = null,
     proxyCount: Int = 0,
+    isCommander: Boolean = false,
+    onToggleCommander: (() -> Unit)? = null,
     legalityWarning: LegalityStatus? = null,
     onCardClick: () -> Unit,
     onCopyName: () -> Unit,
@@ -66,6 +79,7 @@ fun CardVisualGridTile(
     val ext = MtgTheme.extendedColors
     val border = when {
         selected -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        isCommander -> BorderStroke(1.5.dp, Color(0xFFF59E0B))
         legalityWarning == LegalityStatus.BANNED || legalityWarning == LegalityStatus.NOT_LEGAL ->
             BorderStroke(1.5.dp, ext.bannedFg.copy(alpha = 0.7f))
         else -> null
@@ -132,22 +146,36 @@ fun CardVisualGridTile(
                     }
                 }
 
-                // Legality alert pill (top-right)
-                if (legalityWarning == LegalityStatus.BANNED || legalityWarning == LegalityStatus.NOT_LEGAL) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = ext.bannedBg.copy(alpha = 0.92f),
+                // Top-right floating overlays: Commander crown button & optional legality alert pill
+                val hasLegalityWarning = legalityWarning == LegalityStatus.BANNED || legalityWarning == LegalityStatus.NOT_LEGAL
+                if (onToggleCommander != null || hasLegalityWarning) {
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(10.dp),
+                            .padding(8.dp),
                     ) {
-                        Text(
-                            text = legalityWarning.labelIt,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ext.bannedFg,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
+                        if (onToggleCommander != null) {
+                            CommanderCrownButton(
+                                isCommander = isCommander,
+                                onClick = onToggleCommander,
+                            )
+                        }
+                        if (legalityWarning == LegalityStatus.BANNED || legalityWarning == LegalityStatus.NOT_LEGAL) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = ext.bannedBg.copy(alpha = 0.92f),
+                            ) {
+                                Text(
+                                    text = legalityWarning.labelIt,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ext.bannedFg,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -238,6 +266,81 @@ fun CardVisualGridTile(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Crisp vector royal crown toggle button for selecting/deselecting a Legendary card as Commander.
+ */
+@Composable
+fun CommanderCrownButton(
+    isCommander: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val activeGold = Color(0xFFFCD34D)
+    val activeBg = Color(0xFF3E2912).copy(alpha = 0.94f)
+    val activeBorder = Color(0xFFF59E0B)
+    val inactiveBg = Color.Black.copy(alpha = 0.72f)
+    val inactiveStroke = Color.White.copy(alpha = 0.85f)
+    val desc = if (isCommander) "Rimuovi come Comandante" else "Imposta come Comandante"
+
+    Surface(
+        shape = CircleShape,
+        color = if (isCommander) activeBg else inactiveBg,
+        border = BorderStroke(
+            width = if (isCommander) 1.5.dp else 1.dp,
+            color = if (isCommander) activeBorder else Color.White.copy(alpha = 0.35f),
+        ),
+        modifier = modifier
+            .size(30.dp)
+            .clip(CircleShape)
+            .semantics { contentDescription = desc }
+            .clickable(role = Role.Button, onClick = onClick),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Canvas(modifier = Modifier.size(16.dp)) {
+                val w = size.width
+                val h = size.height
+                val crownPath = Path().apply {
+                    moveTo(w * 0.10f, h * 0.78f)
+                    lineTo(w * 0.16f, h * 0.30f)
+                    lineTo(w * 0.36f, h * 0.54f)
+                    lineTo(w * 0.50f, h * 0.22f)
+                    lineTo(w * 0.64f, h * 0.54f)
+                    lineTo(w * 0.84f, h * 0.30f)
+                    lineTo(w * 0.90f, h * 0.78f)
+                    close()
+                }
+                if (isCommander) {
+                    drawPath(path = crownPath, color = activeGold, style = Fill)
+                    drawLine(
+                        color = activeGold,
+                        start = Offset(w * 0.12f, h * 0.88f),
+                        end = Offset(w * 0.88f, h * 0.88f),
+                        strokeWidth = 1.6.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                } else {
+                    drawPath(
+                        path = crownPath,
+                        color = inactiveStroke,
+                        style = Stroke(
+                            width = 1.5.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round,
+                        ),
+                    )
+                    drawLine(
+                        color = inactiveStroke,
+                        start = Offset(w * 0.14f, h * 0.88f),
+                        end = Offset(w * 0.86f, h * 0.88f),
+                        strokeWidth = 1.4.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
                 }
             }
         }

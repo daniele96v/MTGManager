@@ -950,6 +950,18 @@ private fun DeckCardListTab(
                     }
 
                     items(list, key = { it.entry.id }) { item ->
+                        val isCommander = item.entry.board == DeckBoard.COMMANDER
+                        val canBeCommander = deck.format.usesCommander && (
+                            isCommander ||
+                                (item.typeLine.contains("Legendary", ignoreCase = true) && (
+                                    item.typeLine.contains("Creature", ignoreCase = true) ||
+                                        item.typeLine.contains("Planeswalker", ignoreCase = true) ||
+                                        item.typeLine.contains("Vehicle", ignoreCase = true) ||
+                                        item.typeLine.contains("Spacecraft", ignoreCase = true) ||
+                                        item.typeLine.contains("Background", ignoreCase = true)
+                                    )) ||
+                                item.oracleText?.contains("can be your commander", ignoreCase = true) == true
+                            )
                         CardVisualGridTile(
                             cardName = item.cardName,
                             imageUrl = item.imageUriNormal ?: item.imageUriSmall,
@@ -961,6 +973,17 @@ private fun DeckCardListTab(
                             priceCurrency = item.priceCurrency,
                             quantity = item.entry.totalQuantity,
                             proxyCount = item.entry.effectiveProxyQuantity,
+                            isCommander = isCommander,
+                            onToggleCommander = if (canBeCommander) {
+                                {
+                                    onMoveBoard(
+                                        item.entry.id,
+                                        if (isCommander) DeckBoard.MAIN else DeckBoard.COMMANDER,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                             legalityWarning = item.legalityStatus.takeIf {
                                 it == LegalityStatus.BANNED || it == LegalityStatus.NOT_LEGAL
                             },
