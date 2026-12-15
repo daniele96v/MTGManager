@@ -32,14 +32,14 @@ fun ValueHistoryChart(
     val lineColor = MaterialTheme.colorScheme.primary
     val gridColor = MaterialTheme.colorScheme.outlineVariant
 
-    // Keep the latest point synchronized live with currentValue so edits reflect immediately (0ms lag)
-    val effectiveSnapshots = when {
+    // Append a live point if currentValue changed ahead of DB emission (0ms lag, preserving previous point!)
+    val rawEffectiveSnapshots = when {
         snapshots.isEmpty() && currentValue != null && currentValue > 0.0 -> listOf(
             ValuationSnapshotRecord(
-                id = "live-today",
+                id = "live-now",
                 scopeType = "total",
                 scopeId = null,
-                snapshotDate = "Oggi",
+                snapshotDate = "Ora",
                 provider = com.mtgmanager.core.model.PriceStore.DEFAULT,
                 currency = currency,
                 totalValue = currentValue,
@@ -48,12 +48,20 @@ fun ValueHistoryChart(
             ),
         )
 
-        snapshots.isNotEmpty() && currentValue != null -> {
-            val last = snapshots.last()
-            snapshots.dropLast(1) + last.copy(totalValue = currentValue)
+        snapshots.isNotEmpty() && currentValue != null && kotlin.math.abs(snapshots.last().totalValue - currentValue) >= 0.005 -> {
+            snapshots + snapshots.last().copy(
+                id = "live-now",
+                snapshotDate = "Ora",
+                totalValue = currentValue,
+            )
         }
 
         else -> snapshots
+    }
+    val effectiveSnapshots = if (rawEffectiveSnapshots.size > 60) {
+        rawEffectiveSnapshots.takeLast(60)
+    } else {
+        rawEffectiveSnapshots
     }
 
     if (effectiveSnapshots.isEmpty()) {
@@ -68,7 +76,9 @@ fun ValueHistoryChart(
 
     val minVal = effectiveSnapshots.minOf { it.totalValue }
     val maxVal = effectiveSnapshots.maxOf { it.totalValue }
+    val firstVal = effectiveSnapshots.first().totalValue
     val latestVal = effectiveSnapshots.last().totalValue
+    val deltaVal = latestVal - firstVal
     val range = (maxVal - minVal).takeIf { it > 0.01 } ?: (maxVal.coerceAtLeast(1.0) * 0.2)
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -81,8 +91,14 @@ fun ValueHistoryChart(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            val deltaText = if (effectiveSnapshots.size >= 2 && kotlin.math.abs(deltaVal) >= 0.005) {
+                val sign = if (deltaVal > 0) "+" else "-"
+                " ($sign${MoneyFormatter.format(kotlin.math.abs(deltaVal), currency)})"
+            } else {
+                ""
+            }
             Text(
-                text = "Attuale: ${MoneyFormatter.format(latestVal, currency)}",
+                text = "Attuale: ${MoneyFormatter.format(latestVal, currency)}$deltaText",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -203,17 +219,22 @@ fun ValueHistoryChart(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                text = effectiveSnapshots.first().snapshotDate,
+                text = formatSnapshotAxisLabel(effectiveSnapshots.first().snapshotDate),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (effectiveSnapshots.size > 1) {
                 Text(
-                    text = effectiveSnapshots.last().snapshotDate,
+                    text = formatSnapshotAxisLabel(effectiveSnapshots.last().snapshotDate),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
     }
+}
+
+private fun formatSnapshotAxisLabel(raw: String): String {
+    // Format "2026-12-15 14:15:32" -> "2026-12-15 14:15" while preserving "2026-12-15" or "Ora"
+    return if (raw.length >= 16 && raw[10] == ' ') raw.substring(0, 16) else raw
 }
