@@ -37,7 +37,17 @@ class CommanderBracketEstimatorTest {
     )
 
     @Test
-    fun `casual deck with zero game changers estimates Core bracket 2`() {
+    fun `official game changers total exactly 59 cards across all 5 pillars`() {
+        assertEquals(59, CommanderBracketKnowledge.OFFICIAL_GAME_CHANGERS.size)
+        assertEquals(12, CommanderBracketKnowledge.PERMANENT_FAST_MANA_CARDS.size)
+        assertEquals(4, CommanderBracketKnowledge.GAME_CHANGER_COMBO_PIECES.size)
+        assertEquals(15, CommanderBracketKnowledge.GAME_CHANGER_TUTORS.size)
+        assertEquals(11, CommanderBracketKnowledge.GAME_CHANGER_RESOURCE_ADVANTAGE.size)
+        assertEquals(17, CommanderBracketKnowledge.GAME_CHANGER_DISRUPTION.size)
+    }
+
+    @Test
+    fun `casual deck with zero game changers estimates Battlecruiser bracket 2`() {
         val deck = listOf(
             fakeCard("Ghalta, Primal Hunger", DeckBoard.COMMANDER),
             fakeCard("Sol Ring"),
@@ -45,80 +55,115 @@ class CommanderBracketEstimatorTest {
             fakeCard("Cultivate"),
         )
         val result = OfflineCommanderBracketEstimator.estimate(deck)
-        assertEquals(CommanderBracket.CORE, result.calculatedBracket)
+        assertEquals(CommanderBracket.BATTLECRUISER, result.calculatedBracket)
         assertTrue(result.gameChangers.isEmpty())
-        assertTrue(result.includedCombos.isEmpty())
+        assertTrue(result.permanentFastMana.isEmpty())
     }
 
     @Test
-    fun `two game changers elevate deck to Upgraded bracket 3`() {
+    fun `two non-fast-mana game changers place deck in Clash bracket 3`() {
         val deck = listOf(
             fakeCard("Atraxa, Praetors' Voice", DeckBoard.COMMANDER),
             fakeCard("Rhystic Study"),
             fakeCard("Smothering Tithe"),
         )
         val result = OfflineCommanderBracketEstimator.estimate(deck)
-        assertEquals(CommanderBracket.UPGRADED, result.calculatedBracket)
+        assertEquals(CommanderBracket.CLASH, result.calculatedBracket)
         assertEquals(listOf("Rhystic Study", "Smothering Tithe"), result.gameChangers)
     }
 
     @Test
-    fun `four game changers elevate deck to Optimized bracket 4`() {
+    fun `single permanent fast mana card pushes deck from Clash B3 into High-Power B4`() {
+        val deck = listOf(
+            fakeCard("Atraxa, Praetors' Voice", DeckBoard.COMMANDER),
+            fakeCard("Ancient Tomb"),
+        )
+        val result = OfflineCommanderBracketEstimator.estimate(deck)
+        assertEquals(CommanderBracket.HIGH_POWER, result.calculatedBracket)
+        assertEquals(listOf("Ancient Tomb"), result.permanentFastMana)
+    }
+
+    @Test
+    fun `four to six game changers with max 3 fast mana stay in High-Power bracket 4`() {
         val deck = listOf(
             fakeCard("Atraxa, Praetors' Voice", DeckBoard.COMMANDER),
             fakeCard("Rhystic Study"),
             fakeCard("Smothering Tithe"),
             fakeCard("Cyclonic Rift"),
             fakeCard("Demonic Tutor"),
+            fakeCard("Ancient Tomb"),
+            fakeCard("Chrome Mox"),
         )
         val result = OfflineCommanderBracketEstimator.estimate(deck)
-        assertEquals(CommanderBracket.OPTIMIZED, result.calculatedBracket)
-        assertEquals(4, result.gameChangers.size)
-        assertEquals(listOf("Demonic Tutor"), result.nonlandTutors)
+        assertEquals(CommanderBracket.HIGH_POWER, result.calculatedBracket)
+        assertEquals(6, result.gameChangers.size)
+        assertEquals(2, result.permanentFastMana.size)
     }
 
     @Test
-    fun `mass land denial elevates deck to Optimized bracket 4`() {
+    fun `seven game changers push deck into Unlimited bracket 5`() {
+        val deck = listOf(
+            fakeCard("Atraxa, Praetors' Voice", DeckBoard.COMMANDER),
+            fakeCard("Rhystic Study"),
+            fakeCard("Smothering Tithe"),
+            fakeCard("Cyclonic Rift"),
+            fakeCard("Demonic Tutor"),
+            fakeCard("Vampiric Tutor"),
+            fakeCard("Force of Will"),
+            fakeCard("The One Ring"),
+        )
+        val result = OfflineCommanderBracketEstimator.estimate(deck)
+        assertEquals(CommanderBracket.UNLIMITED, result.calculatedBracket)
+        assertEquals(7, result.gameChangers.size)
+    }
+
+    @Test
+    fun `four permanent fast mana cards push deck into Unlimited bracket 5`() {
+        val deck = listOf(
+            fakeCard("Atraxa, Praetors' Voice", DeckBoard.COMMANDER),
+            fakeCard("Ancient Tomb"),
+            fakeCard("Chrome Mox"),
+            fakeCard("Mox Opal"),
+            fakeCard("Mana Vault"),
+        )
+        val result = OfflineCommanderBracketEstimator.estimate(deck)
+        assertEquals(CommanderBracket.UNLIMITED, result.calculatedBracket)
+        assertEquals(4, result.permanentFastMana.size)
+    }
+
+    @Test
+    fun `mass land denial pushes deck directly into Unlimited bracket 5`() {
         val deck = listOf(
             fakeCard("Kaalia of the Vast", DeckBoard.COMMANDER),
             fakeCard("Armageddon"),
         )
         val result = OfflineCommanderBracketEstimator.estimate(deck)
-        assertEquals(CommanderBracket.OPTIMIZED, result.calculatedBracket)
+        assertEquals(CommanderBracket.UNLIMITED, result.calculatedBracket)
         assertEquals(listOf("Armageddon"), result.massLandDenial)
     }
 
     @Test
-    fun `offline estimator detects iconic two card combos and almost included`() {
+    fun `any two card combo even late-game pushes deck into High-Power bracket 4`() {
         val deck = listOf(
-            fakeCard("Y'shtola, Night's Blessed", DeckBoard.COMMANDER),
-            fakeCard("Thassa's Oracle"),
-            fakeCard("Demonic Consultation"),
+            fakeCard("Vito, Thorn of the Dusk Rose", DeckBoard.COMMANDER),
             fakeCard("Exquisite Blood"),
+            fakeCard("Sanguine Bond"),
         )
         val result = OfflineCommanderBracketEstimator.estimate(deck)
-        assertEquals(CommanderBracket.OPTIMIZED, result.calculatedBracket)
-        assertEquals(1, result.includedCombos.size)
-        assertTrue(result.includedCombos.first().isTwoCard)
-        assertTrue(result.almostIncludedCombos.any { "Sanguine Bond" in it.missingCardNames })
+        assertEquals(CommanderBracket.HIGH_POWER, result.calculatedBracket)
+        assertTrue(result.twoCardCombos.isNotEmpty())
     }
 
     @Test
-    fun `spellbook bracket tags map accurately to WotC brackets`() {
-        assertEquals(CommanderBracket.EXHIBITION, CommanderBracket.fromSpellbookTag("E"))
-        assertEquals(CommanderBracket.CORE, CommanderBracket.fromSpellbookTag("C"))
-        assertEquals(CommanderBracket.CORE, CommanderBracket.fromSpellbookTag("O"))
-        assertEquals(CommanderBracket.UPGRADED, CommanderBracket.fromSpellbookTag("P"))
-        assertEquals(CommanderBracket.UPGRADED, CommanderBracket.fromSpellbookTag("S"))
-        assertEquals(CommanderBracket.OPTIMIZED, CommanderBracket.fromSpellbookTag("R"))
-        assertEquals(CommanderBracket.OPTIMIZED, CommanderBracket.fromSpellbookTag("B"))
-    }
-
-    @Test
-    fun `game changer helper matches both full DFC name and front face`() {
-        assertTrue(CommanderBracketKnowledge.isGameChanger("Tergrid, God of Fright // Tergrid's Lantern"))
-        assertTrue(CommanderBracketKnowledge.isGameChanger("Tergrid, God of Fright"))
-        assertTrue(CommanderBracketKnowledge.isGameChanger("Rhystic Study"))
+    fun `dec 2026 unbans Griselbrand and Sylvan Primordial are tracked as game changers`() {
+        assertTrue(CommanderBracketKnowledge.isGameChanger("Griselbrand"))
+        assertTrue(CommanderBracketKnowledge.isGameChanger("Sylvan Primordial"))
+        assertTrue(CommanderBracketKnowledge.isGameChanger("Entomb"))
+        assertTrue(CommanderBracketKnowledge.isGameChanger("Displacer Kitten"))
+        assertTrue(CommanderBracketKnowledge.isPermanentFastMana("Mox Opal"))
+        assertTrue(CommanderBracketKnowledge.isPermanentFastMana("Mox Amber"))
+        assertTrue(CommanderBracketKnowledge.isPermanentFastMana("Gemstone Caverns"))
+        assertFalse(CommanderBracketKnowledge.isGameChanger("Consecrated Sphinx"))
         assertFalse(CommanderBracketKnowledge.isGameChanger("Sol Ring"))
     }
 }

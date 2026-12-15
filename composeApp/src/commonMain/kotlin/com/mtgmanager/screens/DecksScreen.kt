@@ -1182,7 +1182,7 @@ private fun DeckCardRow(
                         ProxyBadge(proxyCount = item.entry.effectiveProxyQuantity)
                     }
                     if (usesCommander && CommanderBracketKnowledge.isGameChanger(item.cardName)) {
-                        GameChangerBadge()
+                        GameChangerBadge(cardName = item.cardName)
                     }
                     IconButton(onClick = onCopyCardName, modifier = Modifier.size(22.dp)) {
                         Icon(

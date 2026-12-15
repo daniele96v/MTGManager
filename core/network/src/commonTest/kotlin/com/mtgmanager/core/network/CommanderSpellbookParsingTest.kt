@@ -120,7 +120,7 @@ class CommanderSpellbookParsingTest {
             analyzedAtMillis = 12345L,
         )
 
-        assertEquals(CommanderBracket.OPTIMIZED, analysis.calculatedBracket)
+        assertEquals(CommanderBracket.HIGH_POWER, analysis.calculatedBracket)
         assertEquals("R", analysis.spellbookBracketTag)
         assertTrue(analysis.isFromOnlineSpellbook)
         assertEquals(listOf("Demonic Consultation", "Thassa's Oracle"), analysis.gameChangers)

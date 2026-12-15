@@ -859,7 +859,7 @@ private fun RealCatalogCardDetailPane(
                                 Text(text = displayedName, style = MaterialTheme.typography.titleLarge)
                             }
                             if (CommanderBracketKnowledge.isGameChanger(card.name)) {
-                                GameChangerBadge()
+                                GameChangerBadge(cardName = card.name)
                             }
                             IconButton(
                                 onClick = { onCopyCardName(displayedName) },

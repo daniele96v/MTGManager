@@ -60,6 +60,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.mtgmanager.core.model.BracketCardCategory
 import com.mtgmanager.core.model.CommanderBracket
+import com.mtgmanager.core.model.CommanderBracketKnowledge
 import com.mtgmanager.core.model.CommanderDeckAnalysis
 import com.mtgmanager.core.model.DeckComboModel
 import com.mtgmanager.core.model.MtgFormat
@@ -79,25 +80,25 @@ private fun bracketPalette(bracket: CommanderBracket): BracketPalette = when (br
         border = Color(0xFF285E4B),
     )
 
-    CommanderBracket.CORE -> BracketPalette(
+    CommanderBracket.BATTLECRUISER -> BracketPalette(
         container = Color(0xFF132F3D),
         content = Color(0xFF67E8F9),
         border = Color(0xFF25556B),
     )
 
-    CommanderBracket.UPGRADED -> BracketPalette(
+    CommanderBracket.CLASH -> BracketPalette(
         container = Color(0xFF1B2B4B),
         content = Color(0xFF93C5FD),
         border = Color(0xFF324F87),
     )
 
-    CommanderBracket.OPTIMIZED -> BracketPalette(
+    CommanderBracket.HIGH_POWER -> BracketPalette(
         container = Color(0xFF3E2912),
         content = Color(0xFFFCD34D),
         border = Color(0xFF6E4B1F),
     )
 
-    CommanderBracket.CEDH -> BracketPalette(
+    CommanderBracket.UNLIMITED -> BracketPalette(
         container = Color(0xFF421825),
         content = Color(0xFFFDA4AF),
         border = Color(0xFF7A2D45),
@@ -156,13 +157,21 @@ fun CommanderBracketBadge(
 
 @Composable
 fun GameChangerBadge(
+    cardName: String? = null,
     modifier: Modifier = Modifier,
 ) {
+    val pillar = cardName?.let(CommanderBracketKnowledge::gameChangerPillar)
+    val isFastMana = cardName?.let(CommanderBracketKnowledge::isPermanentFastMana) == true
+    val badgeText = when {
+        isFastMana -> "Game Changer · Fast Mana"
+        pillar != null -> "Game Changer · ${pillar.shortTagIt}"
+        else -> "Game Changer"
+    }
     Surface(
         shape = RoundedCornerShape(999.dp),
-        color = Color(0xFF3E2912),
-        contentColor = Color(0xFFFCD34D),
-        border = BorderStroke(1.dp, Color(0xFF6E4B1F)),
+        color = if (isFastMana) Color(0xFF421825) else Color(0xFF3E2912),
+        contentColor = if (isFastMana) Color(0xFFFDA4AF) else Color(0xFFFCD34D),
+        border = BorderStroke(1.dp, if (isFastMana) Color(0xFF7A2D45) else Color(0xFF6E4B1F)),
         modifier = modifier,
     ) {
         Row(
@@ -176,7 +185,7 @@ fun GameChangerBadge(
                 modifier = Modifier.size(13.dp),
             )
             Text(
-                text = "Game Changer",
+                text = badgeText,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
             )
@@ -291,9 +300,9 @@ fun CommanderBracketBreakdownDialog(
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 val sourceLabel = if (analysis.isFromOnlineSpellbook) {
-                                    "Fonte: Commander Spellbook + WotC"
+                                    "Regole WotC 14 Dic 2026 + Commander Spellbook"
                                 } else {
-                                    "Fonte: Stima Offline (WotC)"
+                                    "Regole WotC 14 Dic 2026 (Stima Offline)"
                                 }
                                 Text(
                                     text = sourceLabel,
@@ -337,7 +346,7 @@ fun CommanderBracketBreakdownDialog(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = "Il bracket calcolato è solo un minimo (linee guida WotC): l'intento, la sinergia e l'ottimizzazione del mazzo possono collocarlo in un bracket superiore (es. Bracket 4 o Bracket 5 cEDH).",
+                                text = "Il bracket calcolato è solo un minimo (aggiornamento ufficiale WotC 14 Dic 2026): l'intento, la sinergia e la velocità del mazzo possono collocarlo in un bracket superiore (es. Bracket 4 High-Power o Bracket 5 Unlimited).",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -362,7 +371,7 @@ fun CommanderBracketBreakdownDialog(
                         }
                     }
 
-                    // 5 ManaBox categories + Banned
+                    // Official Dec 14, 2026 categories + ManaBox breakdown + Banned
                     if (analysis.bannedCards.isNotEmpty()) {
                         BracketCategorySection(
                             category = BracketCardCategory.BANNED,
@@ -373,8 +382,17 @@ fun CommanderBracketBreakdownDialog(
                     }
                     BracketCategorySection(
                         category = BracketCardCategory.GAME_CHANGER,
-                        items = analysis.gameChangers,
+                        items = analysis.gameChangers.map { name ->
+                            val pillar = CommanderBracketKnowledge.gameChangerPillar(name)?.shortTagIt
+                            if (pillar != null) "$name · $pillar" else name
+                        },
                         accentColor = Color(0xFFFCD34D),
+                        onCopyItem = { label -> onCopyCardName(label.substringBefore(" · ")) },
+                    )
+                    BracketCategorySection(
+                        category = BracketCardCategory.PERMANENT_FAST_MANA,
+                        items = analysis.permanentFastMana,
+                        accentColor = Color(0xFFFDA4AF),
                         onCopyItem = onCopyCardName,
                     )
                     BracketCategorySection(
@@ -621,6 +639,12 @@ fun DeckCombosTab(
                                     label = "Game Changers",
                                     value = analysis.gameChangers.size.toString(),
                                 )
+                                if (analysis.permanentFastMana.isNotEmpty()) {
+                                    ComboMetricChip(
+                                        label = "Fast Mana",
+                                        value = analysis.permanentFastMana.size.toString(),
+                                    )
+                                }
                             }
                             analysis.formattedAverageSalt?.let { salt ->
                                 ComboMetricChip(

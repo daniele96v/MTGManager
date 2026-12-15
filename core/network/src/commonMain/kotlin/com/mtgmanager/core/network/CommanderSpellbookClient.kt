@@ -250,23 +250,26 @@ class CommanderSpellbookClient(
 
         val twoCardCombos = includedCombos.filter { it.isTwoCard }
 
-        val gameChangers = if (estimate != null) {
-            estimate.cards.filter { it.gameChanger }.map { it.card.name }.distinct().sorted()
-        } else {
-            cards.filter { CommanderBracketKnowledge.isGameChanger(it.cardName) }.map { it.cardName }.distinct().sorted()
-        }
+        val gameChangers = (
+            estimate?.cards.orEmpty().filter { it.gameChanger }.map { it.card.name } +
+                cards.filter { CommanderBracketKnowledge.isGameChanger(it.cardName) }.map { it.cardName }
+            ).distinctBy { CommanderBracketKnowledge.normalizeCardName(it) }.sorted()
 
-        val massLandDenial = if (estimate != null) {
-            estimate.cards.filter { it.massLandDenial }.map { it.card.name }.distinct().sorted()
-        } else {
-            cards.filter { CommanderBracketKnowledge.isMassLandDenial(it.cardName) }.map { it.cardName }.distinct().sorted()
-        }
+        val permanentFastMana = cards
+            .filter { CommanderBracketKnowledge.isPermanentFastMana(it.cardName) }
+            .map { it.cardName }
+            .distinctBy { CommanderBracketKnowledge.normalizeCardName(it) }
+            .sorted()
 
-        val extraTurns = if (estimate != null) {
-            estimate.cards.filter { it.extraTurn }.map { it.card.name }.distinct().sorted()
-        } else {
-            cards.filter { CommanderBracketKnowledge.isExtraTurn(it.cardName) }.map { it.cardName }.distinct().sorted()
-        }
+        val massLandDenial = (
+            estimate?.cards.orEmpty().filter { it.massLandDenial }.map { it.card.name } +
+                cards.filter { CommanderBracketKnowledge.isMassLandDenial(it.cardName) }.map { it.cardName }
+            ).distinctBy { CommanderBracketKnowledge.normalizeCardName(it) }.sorted()
+
+        val extraTurns = (
+            estimate?.cards.orEmpty().filter { it.extraTurn }.map { it.card.name } +
+                cards.filter { CommanderBracketKnowledge.isExtraTurn(it.cardName) }.map { it.cardName }
+            ).distinctBy { CommanderBracketKnowledge.normalizeCardName(it) }.sorted()
 
         val bannedCards = estimate?.cards.orEmpty()
             .filter { it.banned }
@@ -280,8 +283,16 @@ class CommanderSpellbookClient(
             .distinct()
             .sorted()
 
-        val calculatedBracket = CommanderBracket.fromSpellbookTag(estimate?.bracketTag)
-            ?: OfflineCommanderBracketEstimator.estimate(cards, analyzedAtMillis).calculatedBracket
+        // Apply official Dec 14, 2026 WotC Bracket rules on top of live Spellbook cards & combos
+        val calculatedBracket = OfflineCommanderBracketEstimator.evaluateBracketDec2026(
+            gameChangers = gameChangers,
+            permanentFastMana = permanentFastMana,
+            massLandDenial = massLandDenial,
+            extraTurns = extraTurns,
+            twoCardCombos = twoCardCombos,
+            nonlandTutors = nonlandTutors,
+            spellbookBracketTag = estimate?.bracketTag,
+        )
 
         val saltValues = includedCombos.mapNotNull { it.salt }
         val avgSalt = if (saltValues.isNotEmpty()) saltValues.average() else null
@@ -289,6 +300,7 @@ class CommanderSpellbookClient(
         val reasons = OfflineCommanderBracketEstimator.buildReasonsIt(
             bracket = calculatedBracket,
             gameChangers = gameChangers,
+            permanentFastMana = permanentFastMana,
             massLandDenial = massLandDenial,
             extraTurns = extraTurns,
             twoCardCombos = twoCardCombos,
@@ -301,6 +313,7 @@ class CommanderSpellbookClient(
             spellbookBracketTag = estimate?.bracketTag,
             isFromOnlineSpellbook = true,
             gameChangers = gameChangers,
+            permanentFastMana = permanentFastMana,
             massLandDenial = massLandDenial,
             extraTurns = extraTurns,
             nonlandTutors = nonlandTutors,

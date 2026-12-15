@@ -4,8 +4,12 @@ import kotlinx.serialization.Serializable
 import kotlin.math.roundToInt
 
 /**
- * Official WotC Commander Bracket levels (Oct 21, 2025 Beta Update) as surfaced by ManaBox 4.4.0
- * and Commander Spellbook (`/estimate-bracket`).
+ * Official WotC Commander Bracket levels updated to the December 14, 2026 Commander Format Panel overhaul:
+ * - B1 Exhibition (0 GC, 0 Fast Mana, 0 2-card combos, 0 MLD, ~9+ turns)
+ * - B2 Battlecruiser (0 GC, 0 Fast Mana, 0 2-card combos, 0 MLD, ~8 turns)
+ * - B3 Clash (max 3 GC, 0 Permanent Fast Mana, 0 2-card combos, 0 MLD, max 1 non-chained extra turn, ~6-7 turns)
+ * - B4 High-Power (max 6 GC, max 3 Permanent Fast Mana, 2-card combos & chained extra turns allowed, 0 MLD, ~5 turns)
+ * - B5 Unlimited (7+ GC, 4+ Permanent Fast Mana, any MLD, or cEDH / unrestricted)
  */
 @Serializable
 enum class CommanderBracket(
@@ -20,93 +24,111 @@ enum class CommanderBracket(
         level = 1,
         shortBadge = "B1",
         nameEn = "Exhibition",
-        labelIt = "Bracket 1 · Esibizione",
+        labelIt = "Bracket 1 · Exhibition",
         turnExpectationIt = "9+ turni",
-        summaryIt = "Mazzi ultra-casual e tematici: 0 Game Changers, nessuna Mass Land Denial, nessun turno extra a catena e nessuna combo da 2 carte.",
+        summaryIt = "Mazzi tematici ed espressivi: 0 Game Changers, 0 Permanent Fast Mana, 0 combo da 2 carte, 0 Mass Land Denial e nessun turno extra a catena.",
     ),
-    CORE(
+    BATTLECRUISER(
         level = 2,
         shortBadge = "B2",
-        nameEn = "Core",
-        labelIt = "Bracket 2 · Core / Base",
+        nameEn = "Battlecruiser",
+        labelIt = "Bracket 2 · Battlecruiser",
         turnExpectationIt = "8+ turni",
-        summaryIt = "Esperienza Commander bilanciata (livello Precon moderno): 0 Game Changers, 0 Mass Land Denial, 0 combo infinite da 2 carte.",
+        summaryIt = "Commander classico e lineare: 0 Game Changers, 0 Permanent Fast Mana, 0 combo da 2 carte, 0 Mass Land Denial e nessun turno extra a catena.",
     ),
-    UPGRADED(
+    CLASH(
         level = 3,
         shortBadge = "B3",
-        nameEn = "Upgraded",
-        labelIt = "Bracket 3 · Potenziato",
-        turnExpectationIt = "6+ turni",
-        summaryIt = "Mazzi sinergici potenziati: fino a 3 Game Changers, nessuna Mass Land Denial, eventuali combo da 2 carte solo in late-game.",
+        nameEn = "Clash",
+        labelIt = "Bracket 3 · Clash",
+        turnExpectationIt = "6–7 turni",
+        summaryIt = "Mazzi sinergici potenziati: fino a 3 Game Changers, 0 Permanent Fast Mana, 0 combo da 2 carte, 0 Mass Land Denial e niente turni extra a catena.",
     ),
-    OPTIMIZED(
+    HIGH_POWER(
         level = 4,
         shortBadge = "B4",
-        nameEn = "Optimized",
-        labelIt = "Bracket 4 · Ottimizzato",
-        turnExpectationIt = "4+ turni",
-        summaryIt = "Alta potenza senza restrizioni: 4+ Game Changers, Mass Land Denial, turni extra a catena o combo da 2 carte veloci.",
+        nameEn = "High-Power",
+        labelIt = "Bracket 4 · High-Power",
+        turnExpectationIt = "5 turni",
+        summaryIt = "Alta potenza pre-cEDH: fino a 6 Game Changers (max 3 Permanent Fast Mana), ammesse combo da 2 carte e turni extra a catena, ma ancora 0 Mass Land Denial.",
     ),
-    CEDH(
+    UNLIMITED(
         level = 5,
         shortBadge = "B5",
-        nameEn = "cEDH",
-        labelIt = "Bracket 5 · cEDH",
-        turnExpectationIt = "1–4 turni",
-        summaryIt = "Commander competitivo costruito specificamente per il metagame cEDH (intento massimo).",
+        nameEn = "Unlimited",
+        labelIt = "Bracket 5 · Unlimited",
+        turnExpectationIt = "1–4 turni / cEDH",
+        summaryIt = "Nessuna restrizione oltre alla banlist ufficiale: 7+ Game Changers, 4+ Permanent Fast Mana, Mass Land Denial e metagame competitivo cEDH.",
     );
 
     companion object {
         /**
-         * Maps Commander Spellbook `BracketTagEnum` single-letter codes:
+         * Maps Commander Spellbook `BracketTagEnum` single-letter codes onto the Dec 14, 2026 tiers:
          * `E` (Exhibition) -> B1
-         * `C` (Core) / `O` (Oddball) -> B2
-         * `P` (Powerful) / `S` (Spicy) -> B3
-         * `R` (Ruthless) / `B` (Banned) -> B4
+         * `C` (Core) / `O` (Oddball) -> B2 Battlecruiser
+         * `P` (Powerful) / `S` (Spicy) -> B3 Clash
+         * `R` (Ruthless) -> B4 High-Power (elevated to B5 by Dec 2026 rules if MLD / 7+ GC / 4+ Fast Mana)
+         * `B` (Banned) -> B5 Unlimited
          */
         fun fromSpellbookTag(tag: String?): CommanderBracket? = when (tag?.trim()?.uppercase()) {
             "E" -> EXHIBITION
-            "C", "O" -> CORE
-            "P", "S" -> UPGRADED
-            "R", "B" -> OPTIMIZED
+            "C", "O" -> BATTLECRUISER
+            "P", "S" -> CLASH
+            "R" -> HIGH_POWER
+            "B" -> UNLIMITED
             else -> null
         }
 
         fun spellbookTagLabelIt(tag: String?): String? = when (tag?.trim()?.uppercase()) {
             "E" -> "Exhibition (B1)"
-            "C" -> "Core (B2)"
+            "C" -> "Core / Battlecruiser (B2)"
             "O" -> "Oddball (B2)"
-            "P" -> "Powerful (B3)"
-            "S" -> "Spicy (B3)"
-            "R" -> "Ruthless (B4)"
+            "P" -> "Powerful / Clash (B3)"
+            "S" -> "Spicy / Clash (B3)"
+            "R" -> "Ruthless (B4+)"
             "B" -> "Contiene carte bandite"
             else -> null
         }
     }
 }
 
+/**
+ * The 5 official Game Changers pillars introduced in the Dec 14, 2026 WotC update (59 cards total).
+ */
+@Serializable
+enum class GameChangerPillar(val labelIt: String, val shortTagIt: String) {
+    PERMANENT_FAST_MANA("Permanent Fast Mana", "Fast Mana"),
+    TUTORS("Tutori", "Tutore"),
+    DISRUPTION("Disruption", "Disruption"),
+    RESOURCE_ADVANTAGE("Vantaggio Risorse", "Risorse"),
+    COMBO_PIECES("Pezzi Combo", "Combo"),
+}
+
 @Serializable
 enum class BracketCardCategory(val labelIt: String, val subtitleIt: String) {
     GAME_CHANGER(
         labelIt = "Game Changers",
-        subtitleIt = "Lista ufficiale WotC di carte ad altissimo impatto in Commander",
+        subtitleIt = "Lista ufficiale WotC (59 carte · max 0 in B1–B2, max 3 in B3 Clash, max 6 in B4 High-Power)",
+    ),
+    PERMANENT_FAST_MANA(
+        labelIt = "Permanent Fast Mana",
+        subtitleIt = "12 acceleratori permanenti WotC (vietati in B1–B3 Clash, max 3 in B4 High-Power, 4+ → B5 Unlimited)",
     ),
     MASS_LAND_DENIAL(
         labelIt = "Mass Land Denial",
-        subtitleIt = "Distruzione di massa o blocco prolungato delle terre",
+        subtitleIt = "Vietata in B1–B4: qualsiasi effetto di MLD spinge automaticamente il mazzo in B5 Unlimited",
     ),
     EXTRA_TURNS(
         labelIt = "Turni Extra",
-        subtitleIt = "Carte che concedono turni aggiuntivi (critiche se concatenabili)",
+        subtitleIt = "Max 1 non concatenabile in B1–B3; turni extra a catena ammessi da B4 High-Power",
     ),
     TWO_CARD_COMBO(
         labelIt = "Combo da 2 Carte",
-        subtitleIt = "Interazioni da 2 carte che generano loop infiniti o vittoria immediata",
+        subtitleIt = "Vietate in B1–B3 Clash (rimossa la vecchia regola del turno 6): ammesse da B4 High-Power",
     ),
     NONLAND_TUTOR(
         labelIt = "Tutori Non-Terra",
-        subtitleIt = "Carte che cercano pezzi chiave nel grimorio aumentando la consistenza",
+        subtitleIt = "Carte che cercano pezzi chiave nel grimorio (utili nel confronto pre-partita Rule 0)",
     ),
     BANNED(
         labelIt = "Carte Bandite",
@@ -146,6 +168,7 @@ data class CommanderDeckAnalysis(
     val spellbookBracketTag: String? = null,
     val isFromOnlineSpellbook: Boolean = false,
     val gameChangers: List<String> = emptyList(),
+    val permanentFastMana: List<String> = emptyList(),
     val massLandDenial: List<String> = emptyList(),
     val extraTurns: List<String> = emptyList(),
     val nonlandTutors: List<String> = emptyList(),
@@ -175,70 +198,104 @@ data class CommanderDeckAnalysis(
  * Commander Spellbook online enrichment completes.
  */
 object CommanderBracketKnowledge {
-    /** Official WotC Commander Game Changers list (synced with Scryfall `is:gamechanger`). */
-    val OFFICIAL_GAME_CHANGERS: Set<String> = setOf(
-        "Ad Nauseam",
+    /** The 12 official WotC Permanent Fast Mana Game Changers (Dec 14, 2026: 0 in B1–B3, max 3 in B4, 4+ -> B5). */
+    val PERMANENT_FAST_MANA_CARDS: Set<String> = setOf(
         "Ancient Tomb",
-        "Aura Shards",
-        "Bolas's Citadel",
-        "Braids, Cabal Minion",
         "Chrome Mox",
-        "Crop Rotation",
-        "Cyclonic Rift",
-        "Demonic Consultation",
-        "Demonic Tutor",
-        "Displacer Kitten",
-        "Drannith Magistrate",
-        "Enlightened Tutor",
-        "Entomb",
-        "Farewell",
-        "Field of the Dead",
-        "Fierce Guardianship",
-        "Force of Will",
         "Gaea's Cradle",
-        "Gamble",
         "Gemstone Caverns",
-        "Gifts Ungiven",
-        "Glacial Chasm",
-        "Grand Arbiter Augustin IV",
         "Grim Monolith",
-        "Griselbrand",
-        "Humility",
-        "Imperial Seal",
-        "Intuition",
-        "Jeska's Will",
         "Lion's Eye Diamond",
-        "Mana Drain",
         "Mana Vault",
         "Mishra's Workshop",
         "Mox Amber",
         "Mox Diamond",
         "Mox Opal",
-        "Mystical Tutor",
-        "Narset, Parter of Veils",
-        "Natural Order",
-        "Necropotence",
-        "Notion Thief",
-        "Opposition Agent",
-        "Orcish Bowmasters",
-        "Rhystic Study",
-        "Seedborn Muse",
         "Serra's Sanctum",
-        "Smothering Tithe",
-        "Survival of the Fittest",
-        "Sylvan Primordial",
-        "Tainted Pact",
-        "Teferi's Protection",
-        "Tergrid, God of Fright // Tergrid's Lantern",
+    )
+
+    val GAME_CHANGER_COMBO_PIECES: Set<String> = setOf(
+        "Ad Nauseam",
+        "Displacer Kitten",
         "Thassa's Oracle",
-        "The One Ring",
-        "The Tabernacle at Pendrell Vale",
         "Underworld Breach",
+    )
+
+    val GAME_CHANGER_TUTORS: Set<String> = setOf(
+        "Crop Rotation",
+        "Demonic Consultation",
+        "Demonic Tutor",
+        "Enlightened Tutor",
+        "Entomb",
+        "Gamble",
+        "Gifts Ungiven",
+        "Imperial Seal",
+        "Intuition",
+        "Mystical Tutor",
+        "Natural Order",
+        "Survival of the Fittest",
+        "Tainted Pact",
         "Vampiric Tutor",
         "Worldly Tutor",
     )
 
+    val GAME_CHANGER_RESOURCE_ADVANTAGE: Set<String> = setOf(
+        "Bolas's Citadel",
+        "Field of the Dead",
+        "Griselbrand",
+        "Jeska's Will",
+        "Necropotence",
+        "Notion Thief",
+        "Rhystic Study",
+        "Seedborn Muse",
+        "Smothering Tithe",
+        "Sylvan Primordial",
+        "The One Ring",
+    )
+
+    val GAME_CHANGER_DISRUPTION: Set<String> = setOf(
+        "Aura Shards",
+        "Braids, Cabal Minion",
+        "Cyclonic Rift",
+        "Drannith Magistrate",
+        "Farewell",
+        "Fierce Guardianship",
+        "Force of Will",
+        "Glacial Chasm",
+        "Grand Arbiter Augustin IV",
+        "Humility",
+        "Mana Drain",
+        "Narset, Parter of Veils",
+        "Opposition Agent",
+        "Orcish Bowmasters",
+        "Teferi's Protection",
+        "Tergrid, God of Fright // Tergrid's Lantern",
+        "The Tabernacle at Pendrell Vale",
+    )
+
+    /** Official WotC Commander Game Changers list (59 cards, Dec 14, 2026, synced with Scryfall `is:gamechanger`). */
+    val OFFICIAL_GAME_CHANGERS: Set<String> =
+        PERMANENT_FAST_MANA_CARDS +
+            GAME_CHANGER_COMBO_PIECES +
+            GAME_CHANGER_TUTORS +
+            GAME_CHANGER_RESOURCE_ADVANTAGE +
+            GAME_CHANGER_DISRUPTION
+
     private val GAME_CHANGERS_NORMALIZED: Set<String> = buildNormalizedNameSet(OFFICIAL_GAME_CHANGERS)
+    private val FAST_MANA_NORMALIZED: Set<String> = buildNormalizedNameSet(PERMANENT_FAST_MANA_CARDS)
+    private val PILLAR_BY_NORMALIZED: Map<String, GameChangerPillar> = buildMap {
+        fun register(names: Set<String>, pillar: GameChangerPillar) {
+            names.forEach { raw ->
+                put(raw.trim().lowercase(), pillar)
+                put(normalizeCardName(raw), pillar)
+            }
+        }
+        register(PERMANENT_FAST_MANA_CARDS, GameChangerPillar.PERMANENT_FAST_MANA)
+        register(GAME_CHANGER_COMBO_PIECES, GameChangerPillar.COMBO_PIECES)
+        register(GAME_CHANGER_TUTORS, GameChangerPillar.TUTORS)
+        register(GAME_CHANGER_RESOURCE_ADVANTAGE, GameChangerPillar.RESOURCE_ADVANTAGE)
+        register(GAME_CHANGER_DISRUPTION, GameChangerPillar.DISRUPTION)
+    }
 
     val MASS_LAND_DENIAL_CARDS: Set<String> = setOf(
         "Acid Rain",
@@ -620,6 +677,18 @@ object CommanderBracketKnowledge {
         return full in GAME_CHANGERS_NORMALIZED || front in GAME_CHANGERS_NORMALIZED
     }
 
+    fun isPermanentFastMana(cardName: String): Boolean {
+        val full = cardName.trim().lowercase()
+        val front = normalizeCardName(cardName)
+        return full in FAST_MANA_NORMALIZED || front in FAST_MANA_NORMALIZED
+    }
+
+    fun gameChangerPillar(cardName: String): GameChangerPillar? {
+        val full = cardName.trim().lowercase()
+        val front = normalizeCardName(cardName)
+        return PILLAR_BY_NORMALIZED[full] ?: PILLAR_BY_NORMALIZED[front]
+    }
+
     fun isMassLandDenial(cardName: String): Boolean {
         val full = cardName.trim().lowercase()
         val front = normalizeCardName(cardName)
@@ -672,6 +741,11 @@ object OfflineCommanderBracketEstimator {
 
         val gameChangers = distinctByNorm.values
             .filter { CommanderBracketKnowledge.isGameChanger(it.cardName) }
+            .map { it.cardName }
+            .sorted()
+
+        val permanentFastMana = distinctByNorm.values
+            .filter { CommanderBracketKnowledge.isPermanentFastMana(it.cardName) }
             .map { it.cardName }
             .sorted()
 
@@ -738,33 +812,24 @@ object OfflineCommanderBracketEstimator {
             }
         }
 
-        val hasEarlyTwoCardCombo = includedCombos.any { it.isTwoCard && (it.speed ?: 9) <= 6 }
-        val hasLateTwoCardCombo = includedCombos.any { it.isTwoCard }
-        val hasChainedExtraTurns = extraTurns.size >= 2 || extraTurns.any {
-            val n = CommanderBracketKnowledge.normalizeCardName(it)
-            n == "time sieve" || n == "nexus of fate" || n == "sage of hours"
-        }
-
-        val bracket = when {
-            gameChangers.size >= 4 || massLandDenial.isNotEmpty() || hasEarlyTwoCardCombo || hasChainedExtraTurns ->
-                CommanderBracket.OPTIMIZED
-
-            gameChangers.isNotEmpty() || hasLateTwoCardCombo ->
-                CommanderBracket.UPGRADED
-
-            nonlandTutors.isEmpty() && extraTurns.isEmpty() ->
-                CommanderBracket.CORE
-
-            else ->
-                CommanderBracket.CORE
-        }
+        val twoCardCombos = includedCombos.filter { it.isTwoCard }
+        val bracket = evaluateBracketDec2026(
+            gameChangers = gameChangers,
+            permanentFastMana = permanentFastMana,
+            massLandDenial = massLandDenial,
+            extraTurns = extraTurns,
+            twoCardCombos = twoCardCombos,
+            nonlandTutors = nonlandTutors,
+            spellbookBracketTag = null,
+        )
 
         val reasons = buildReasonsIt(
             bracket = bracket,
             gameChangers = gameChangers,
+            permanentFastMana = permanentFastMana,
             massLandDenial = massLandDenial,
             extraTurns = extraTurns,
-            twoCardCombos = includedCombos.filter { it.isTwoCard },
+            twoCardCombos = twoCardCombos,
             nonlandTutors = nonlandTutors,
             bannedCards = bannedCards,
         )
@@ -773,11 +838,12 @@ object OfflineCommanderBracketEstimator {
             calculatedBracket = bracket,
             isFromOnlineSpellbook = false,
             gameChangers = gameChangers,
+            permanentFastMana = permanentFastMana,
             massLandDenial = massLandDenial,
             extraTurns = extraTurns,
             nonlandTutors = nonlandTutors,
             bannedCards = bannedCards,
-            twoCardCombos = includedCombos.filter { it.isTwoCard },
+            twoCardCombos = twoCardCombos,
             includedCombos = includedCombos,
             almostIncludedCombos = almostIncluded,
             averageComboSalt = null,
@@ -787,9 +853,53 @@ object OfflineCommanderBracketEstimator {
         )
     }
 
+    /**
+     * Authoritative December 14, 2026 WotC Commander Brackets rule engine (shared by both
+     * offline estimator and online Commander Spellbook merger):
+     * - B5 Unlimited: any Mass Land Denial OR 7+ Game Changers OR 4+ Permanent Fast Mana
+     * - B4 High-Power: 4–6 Game Changers OR 1–3 Permanent Fast Mana OR any 2-card combo OR chained extra turns
+     * - B3 Clash: 1–3 Game Changers (0 Fast Mana, 0 2-card combos, 0 MLD, max 1 non-chained extra turn)
+     * - B1 Exhibition: Spellbook explicitly tags "E" with zero flagged cards/combos/tutors
+     * - B2 Battlecruiser: default minimum when 0 Game Changers, 0 2-card combos, 0 MLD
+     */
+    fun evaluateBracketDec2026(
+        gameChangers: List<String>,
+        permanentFastMana: List<String>,
+        massLandDenial: List<String>,
+        extraTurns: List<String>,
+        twoCardCombos: List<DeckComboModel>,
+        nonlandTutors: List<String>,
+        spellbookBracketTag: String?,
+    ): CommanderBracket {
+        val hasChainedExtraTurns = extraTurns.size >= 2 || extraTurns.any {
+            val n = CommanderBracketKnowledge.normalizeCardName(it)
+            n == "time sieve" || n == "nexus of fate" || n == "sage of hours" || n == "magistrate's scepter"
+        }
+
+        return when {
+            massLandDenial.isNotEmpty() || gameChangers.size > 6 || permanentFastMana.size > 3 ->
+                CommanderBracket.UNLIMITED
+
+            gameChangers.size >= 4 || permanentFastMana.isNotEmpty() || twoCardCombos.isNotEmpty() || hasChainedExtraTurns ->
+                CommanderBracket.HIGH_POWER
+
+            gameChangers.isNotEmpty() ->
+                CommanderBracket.CLASH
+
+            spellbookBracketTag.equals("E", ignoreCase = true) &&
+                extraTurns.isEmpty() &&
+                nonlandTutors.isEmpty() ->
+                CommanderBracket.EXHIBITION
+
+            else ->
+                CommanderBracket.BATTLECRUISER
+        }
+    }
+
     fun buildReasonsIt(
         bracket: CommanderBracket,
         gameChangers: List<String>,
+        permanentFastMana: List<String>,
         massLandDenial: List<String>,
         extraTurns: List<String>,
         twoCardCombos: List<DeckComboModel>,
@@ -799,31 +909,36 @@ object OfflineCommanderBracketEstimator {
         if (bannedCards.isNotEmpty()) {
             add("Contiene ${bannedCards.size} carta/e bandita/e in Commander.")
         }
-        when {
-            gameChangers.size >= 4 -> add("${gameChangers.size} Game Changers (4+ spingono automaticamente il mazzo almeno in Bracket 4).")
-            gameChangers.isNotEmpty() -> add("${gameChangers.size} Game Changer${if (gameChangers.size == 1) "" else "s"} (1–3 collocano il mazzo almeno in Bracket 3).")
-        }
         if (massLandDenial.isNotEmpty()) {
-            add("${massLandDenial.size} effetto/i di Mass Land Denial (ammessi solo da Bracket 4 in su).")
+            add("${massLandDenial.size} effetto/i di Mass Land Denial: vietati in B1–B4, collocano il mazzo in Bracket 5 · Unlimited.")
+        }
+        when {
+            gameChangers.size > 6 -> add("${gameChangers.size} Game Changers (limite B4 High-Power: max 6) → Bracket 5 · Unlimited.")
+            gameChangers.size >= 4 -> add("${gameChangers.size} Game Changers (4–6 consentiti in B4 High-Power, limite B3: max 3).")
+            gameChangers.isNotEmpty() -> add("${gameChangers.size} Game Changer${if (gameChangers.size == 1) "" else "s"} (1–3 consentiti in Bracket 3 · Clash).")
+        }
+        when {
+            permanentFastMana.size > 3 -> add("${permanentFastMana.size} carte Permanent Fast Mana (limite B4: max 3) → Bracket 5 · Unlimited.")
+            permanentFastMana.isNotEmpty() -> add("${permanentFastMana.size} carta/e Permanent Fast Mana: vietate in B3 Clash, collocano il mazzo almeno in Bracket 4 · High-Power.")
         }
         if (twoCardCombos.isNotEmpty()) {
-            val earlyCount = twoCardCombos.count { (it.speed ?: 9) <= 6 || it.bracketTag.equals("R", ignoreCase = true) }
-            if (earlyCount > 0) {
-                add("$earlyCount combo da 2 carte veloce/early-game rilevata (colloca il mazzo almeno in Bracket 4).")
-            } else {
-                add("${twoCardCombos.size} combo da 2 carte late-game rilevata (colloca il mazzo almeno in Bracket 3).")
-            }
+            add("${twoCardCombos.size} combo da 2 carte rilevata: vietate in B1–B3 Clash (regole 14 Dic 2026), collocano il mazzo almeno in Bracket 4 · High-Power.")
         }
         if (extraTurns.size >= 2) {
-            add("${extraTurns.size} carte per Turni Extra (possibilità di concatenare turni extra).")
+            add("${extraTurns.size} carte per Turni Extra (turni extra a catena ammessi da Bracket 4 · High-Power).")
         } else if (extraTurns.size == 1) {
-            add("1 carta per Turno Extra (${extraTurns.first()}).")
+            val n = CommanderBracketKnowledge.normalizeCardName(extraTurns.first())
+            if (n == "time sieve" || n == "nexus of fate" || n == "sage of hours" || n == "magistrate's scepter") {
+                add("Motore di turni extra ripetibili (${extraTurns.first()}) → almeno Bracket 4 · High-Power.")
+            } else {
+                add("1 carta per Turno Extra (${extraTurns.first()}, consentita fino a B3 se non concatenabile).")
+            }
         }
         if (nonlandTutors.isNotEmpty()) {
-            add("${nonlandTutors.size} tutore/i non-terra rilevati (aumentano la consistenza del mazzo).")
+            add("${nonlandTutors.size} tutore/i non-terra rilevati (da segnalare nel confronto pre-partita).")
         }
         if (isEmpty()) {
-            add("Nessun Game Changer, nessuna Mass Land Denial e nessuna combo da 2 carte rilevata (${bracket.labelIt}).")
+            add("Nessun Game Changer, nessuna Permanent Fast Mana, nessuna MLD e nessuna combo da 2 carte (${bracket.labelIt}).")
         }
     }
 }

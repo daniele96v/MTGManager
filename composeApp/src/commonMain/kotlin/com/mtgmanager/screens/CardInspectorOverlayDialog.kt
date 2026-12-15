@@ -177,7 +177,7 @@ fun CardInspectorOverlayDialog(
                             }
                             ColorIdentityRow(colorIdentityMask = card.colorIdentityMask, pipSize = 18.dp)
                             if (CommanderBracketKnowledge.isGameChanger(card.name)) {
-                                GameChangerBadge()
+                                GameChangerBadge(cardName = card.name)
                             }
                         }
                         IconButton(onClick = onDismiss) {
