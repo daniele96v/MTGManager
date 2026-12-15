@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+env:
+  PUBLIC_RELEASES_REPO: daniele96v/MTGManager-releases
+  RELEASE_TAG: latest-android
+
 jobs:
   build-android:
     runs-on: ubuntu-latest
@@ -43,19 +47,38 @@ jobs:
 
       - name: Publish latest Release for Android & Desktop
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          DEFAULT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="latest-android"
           COMMIT_SHORT="${GITHUB_SHA::7}"
-          NOTES="Build automatica MTGManager (commit \`${COMMIT_SHORT}\`).\n\n- **Android**: scarica \`MTGManager-debug.apk\` dal browser del telefono e tocca per installare/aggiornare.\n- **Windows PC**: scarica \`MTGManager-Windows-x64.msi\` per installare con icona nel Menu Start e sul Desktop."
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release edit "$TAG" --title "MTGManager (Latest Android & Windows)" --notes "$NOTES" --target "$GITHUB_SHA"
-            gh release upload "$TAG" dist/MTGManager-debug.apk --clobber
+          NOTES=$(printf 'Build automatica MTGManager (commit `%s`).\n\n- **Android**: scarica `MTGManager-debug.apk` dal browser del telefono e tocca per installare/aggiornare.\n- **Windows PC**: scarica `MTGManager-Windows-x64.msi` per installare con icona nel Menu Start e sul Desktop.' "$COMMIT_SHORT")
+
+          if [ -n "$RELEASES_TOKEN" ]; then
+            export GH_TOKEN="$RELEASES_TOKEN"
+            TARGET_REPO="$PUBLIC_RELEASES_REPO"
+            echo "Publishing Android APK to public releases repo: $TARGET_REPO"
+            if gh release view "$RELEASE_TAG" --repo "$TARGET_REPO" >/dev/null 2>&1; then
+              gh release edit "$RELEASE_TAG" --repo "$TARGET_REPO" --title "MTGManager (Latest Android & Windows)" --notes "$NOTES"
+              gh release upload "$RELEASE_TAG" dist/MTGManager-debug.apk --repo "$TARGET_REPO" --clobber
+            else
+              gh release create "$RELEASE_TAG" dist/MTGManager-debug.apk \
+                --repo "$TARGET_REPO" \
+                --title "MTGManager (Latest Android & Windows)" \
+                --notes "$NOTES" \
+                --prerelease
+            fi
           else
-            gh release create "$TAG" dist/MTGManager-debug.apk \
-              --title "MTGManager (Latest Android & Windows)" \
-              --notes "$NOTES" \
-              --prerelease
+            export GH_TOKEN="$DEFAULT_TOKEN"
+            echo "RELEASES_TOKEN not configured yet; publishing to private repo release instead."
+            if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+              gh release edit "$RELEASE_TAG" --title "MTGManager (Latest Android & Windows)" --notes "$NOTES" --target "$GITHUB_SHA"
+              gh release upload "$RELEASE_TAG" dist/MTGManager-debug.apk --clobber
+            else
+              gh release create "$RELEASE_TAG" dist/MTGManager-debug.apk \
+                --title "MTGManager (Latest Android & Windows)" \
+                --notes "$NOTES" \
+                --prerelease
+            fi
           fi
 
   build-windows:
@@ -92,6 +115,13 @@ jobs:
       - name: Attach Windows MSI to Release
         shell: pwsh
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          DEFAULT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload latest-android dist\MTGManager-Windows-x64.msi --clobber
+          if ($env:RELEASES_TOKEN) {
+            $env:GH_TOKEN = $env:RELEASES_TOKEN
+            gh release upload $env:RELEASE_TAG dist\MTGManager-Windows-x64.msi --repo $env:PUBLIC_RELEASES_REPO --clobber
+          } else {
+            $env:GH_TOKEN = $env:DEFAULT_TOKEN
+            gh release upload $env:RELEASE_TAG dist\MTGManager-Windows-x64.msi --clobber
+          }
