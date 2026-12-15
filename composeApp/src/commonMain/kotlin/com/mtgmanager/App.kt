@@ -62,6 +62,7 @@ import com.mtgmanager.screens.CollectionScreen
 import com.mtgmanager.screens.DecksScreen
 import com.mtgmanager.screens.DisassembleCollectionDeckDialog
 import com.mtgmanager.screens.ImportConfirmationDialog
+import com.mtgmanager.platform.PlatformBackHandler
 import com.mtgmanager.screens.ManualImportInputDialog
 import com.mtgmanager.screens.SettingsSkeletonScreen
 import com.mtgmanager.state.AppStateHolder
@@ -85,6 +86,11 @@ fun MtgManagerApp(
     }
 
     MtgManagerTheme(themeMode = uiState.themeMode) {
+        // Root Android Back fallback: when on a secondary tab with no inner detail open, return to Catalogo before exiting.
+        PlatformBackHandler(enabled = uiState.currentDestination != AppDestination.CATALOG) {
+            stateHolder.selectDestination(AppDestination.CATALOG)
+        }
+
         Box(modifier = Modifier.fillMaxSize()) {
             AdaptiveAppScaffold(
                 currentDestination = uiState.currentDestination,

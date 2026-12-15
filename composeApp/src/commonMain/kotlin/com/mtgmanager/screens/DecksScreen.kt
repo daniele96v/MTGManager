@@ -124,6 +124,7 @@ import com.mtgmanager.core.ui.components.LegalityBadge
 import com.mtgmanager.core.ui.components.ManaCurveChart
 import com.mtgmanager.core.ui.components.ProxyBadge
 import com.mtgmanager.core.ui.theme.MtgTheme
+import com.mtgmanager.platform.PlatformBackHandler
 import kotlin.math.roundToInt
 
 private enum class DeckDetailTab(val labelIt: String) {
@@ -178,6 +179,11 @@ fun DecksScreen(
     val currency = if (activeStore == PriceStore.CARDHOARDER) Currency.TIX else displayCurrency
     val effectiveDeck = deckSummaries.firstOrNull { it.deck.id == selectedDeckId }
         ?: if (widthClass.supportsMasterDetail) deckSummaries.firstOrNull() else null
+
+    // Android system Back gesture / button: return from Deck Detail to Mazzi list on mobile
+    PlatformBackHandler(enabled = !widthClass.supportsMasterDetail && selectedDeckId != null) {
+        onSelectDeck(null)
+    }
 
     var showDeckEditor by remember { mutableStateOf(false) }
     var editingDeck by remember { mutableStateOf<DeckRecord?>(null) }

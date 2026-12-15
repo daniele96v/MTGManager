@@ -108,6 +108,7 @@ import com.mtgmanager.core.ui.components.GridSizeSelector
 import com.mtgmanager.core.ui.components.LegalityBadge
 import com.mtgmanager.core.ui.components.ManaPip
 import com.mtgmanager.core.ui.components.PriceBadge
+import com.mtgmanager.platform.PlatformBackHandler
 import com.mtgmanager.preview.Fase1PreviewCards
 import com.mtgmanager.preview.PreviewCard
 
@@ -147,6 +148,11 @@ fun CatalogScreen(
     var showFiltersDialog by remember { mutableStateOf(false) }
     var isVisualGrid by remember { mutableStateOf(false) }
     var gridSize by remember { mutableStateOf(CardGridSize.SMALL) }
+
+    // Android system Back gesture / button: return from Card Detail to Catalog list on mobile
+    PlatformBackHandler(enabled = !widthClass.supportsMasterDetail && selectedCardId != null) {
+        onCardSelected(null)
+    }
 
     if (hasRealCatalog) {
         val effectiveSelectedId = selectedCardId ?: if (widthClass.supportsMasterDetail) {

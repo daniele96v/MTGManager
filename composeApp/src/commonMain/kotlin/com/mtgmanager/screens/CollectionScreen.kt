@@ -101,6 +101,7 @@ import com.mtgmanager.core.ui.components.CollectionDeckStatusBadge
 import com.mtgmanager.core.ui.components.GridSizeSelector
 import com.mtgmanager.core.ui.components.ProxyBadge
 import com.mtgmanager.core.ui.components.ValueHistoryChart
+import com.mtgmanager.platform.PlatformBackHandler
 
 @Composable
 fun CollectionScreen(
@@ -133,6 +134,11 @@ fun CollectionScreen(
     val currency = if (activeStore == PriceStore.CARDHOARDER) Currency.TIX else displayCurrency
     val effectiveBinder = overview.binders.firstOrNull { it.binder.id == selectedBinderId }
         ?: if (widthClass.supportsMasterDetail) overview.binders.firstOrNull() else null
+
+    // Android system Back gesture / button: return from Binder Detail to Collezione list on mobile
+    PlatformBackHandler(enabled = !widthClass.supportsMasterDetail && selectedBinderId != null) {
+        onSelectBinder(null)
+    }
 
     var editingBinder by remember { mutableStateOf<BinderRecord?>(null) }
     var showCreateBinderDialog by remember { mutableStateOf(false) }
