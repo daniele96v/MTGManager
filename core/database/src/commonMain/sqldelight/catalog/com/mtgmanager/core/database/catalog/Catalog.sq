@@ -57,6 +57,7 @@ CREATE INDEX idx_cards_mtgjson_uuid ON cards(mtgjson_uuid);
 CREATE INDEX idx_cards_set_collector ON cards(set_code, collector_number);
 CREATE INDEX idx_cards_filters ON cards(color_identity_mask, cmc, rarity);
 CREATE INDEX idx_cards_released ON cards(released_at DESC);
+CREATE INDEX idx_cards_name_nocase ON cards(name COLLATE NOCASE);
 
 CREATE TABLE card_faces (
     scryfall_id TEXT NOT NULL REFERENCES cards(scryfall_id) ON DELETE CASCADE,
@@ -596,6 +597,14 @@ selectRepresentativeCardsByOracleIds:
 SELECT scryfall_id, oracle_id, name, layout, is_promo, released_at
 FROM cards
 WHERE oracle_id IN :oracleIds
+  AND is_token = 0
+  AND layout != 'art_series'
+ORDER BY CASE WHEN layout = 'normal' THEN 0 ELSE 1 END, is_promo ASC, released_at DESC;
+
+selectRepresentativeCardsByNames:
+SELECT scryfall_id, oracle_id, name, layout, is_promo, released_at
+FROM cards
+WHERE name COLLATE NOCASE IN :names
   AND is_token = 0
   AND layout != 'art_series'
 ORDER BY CASE WHEN layout = 'normal' THEN 0 ELSE 1 END, is_promo ASC, released_at DESC;

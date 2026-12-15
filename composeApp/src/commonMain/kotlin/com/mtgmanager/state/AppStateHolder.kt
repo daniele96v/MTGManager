@@ -232,6 +232,7 @@ class AppStateHolder(
     private var deckAnalysisJob: Job? = null
     private val deckOnlineAnalysisFingerprints = mutableMapOf<String, String>()
     private var edhrecProfileJob: Job? = null
+    private var edhrecInFlightKey: Pair<String, String>? = null
     private val edhrecCommanderSlugCache = mutableMapOf<String, EdhrecCommanderProfile>()
     private var scannerMatchJob: Job? = null
     private var lastScannerQueryKey: String? = null
@@ -1416,27 +1417,39 @@ class AppStateHolder(
             return
         }
 
+        val requestKey = deckId to slug
+        if (!force && edhrecInFlightKey == requestKey && edhrecProfileJob?.isActive == true) {
+            return
+        }
+
         edhrecProfileJob?.cancel()
+        edhrecInFlightKey = requestKey
         edhrecProfileJob = scope.launch(Dispatchers.IO) {
             _uiState.update { it.copy(edhrecLoadingIds = it.edhrecLoadingIds + deckId) }
-            client.fetchCommanderProfile(commanderName).fold(
-                onSuccess = { profile ->
-                    edhrecCommanderSlugCache[slug] = profile
-                    val resolved = resolveRecommendationsForProfile(profile)
-                    _uiState.update { state ->
-                        state.copy(
-                            edhrecCommanderProfiles = state.edhrecCommanderProfiles + (deckId to profile),
-                            edhrecRecommendationsByDeck = state.edhrecRecommendationsByDeck + (deckId to resolved),
-                            edhrecLoadingIds = state.edhrecLoadingIds - deckId,
-                        )
-                    }
-                },
-                onFailure = {
-                    _uiState.update { state ->
-                        state.copy(edhrecLoadingIds = state.edhrecLoadingIds - deckId)
-                    }
-                },
-            )
+            try {
+                client.fetchCommanderProfile(commanderName).fold(
+                    onSuccess = { profile ->
+                        edhrecCommanderSlugCache[slug] = profile
+                        val resolved = resolveRecommendationsForProfile(profile)
+                        _uiState.update { state ->
+                            state.copy(
+                                edhrecCommanderProfiles = state.edhrecCommanderProfiles + (deckId to profile),
+                                edhrecRecommendationsByDeck = state.edhrecRecommendationsByDeck + (deckId to resolved),
+                                edhrecLoadingIds = state.edhrecLoadingIds - deckId,
+                            )
+                        }
+                    },
+                    onFailure = {
+                        _uiState.update { state ->
+                            state.copy(edhrecLoadingIds = state.edhrecLoadingIds - deckId)
+                        }
+                    },
+                )
+            } finally {
+                if (edhrecInFlightKey == requestKey) {
+                    edhrecInFlightKey = null
+                }
+            }
         }
     }
 

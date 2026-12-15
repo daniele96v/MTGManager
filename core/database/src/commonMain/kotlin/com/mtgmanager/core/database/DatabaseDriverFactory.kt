@@ -14,9 +14,19 @@ class DatabaseBundle(
     val userDatabase: UserDatabase,
 ) {
     companion object {
-        fun create(factory: DatabaseDriverFactory): DatabaseBundle = DatabaseBundle(
-            catalogDatabase = CatalogDatabase(factory.createCatalogDriver()),
-            userDatabase = UserDatabase(factory.createUserDriver()),
-        )
+        fun create(factory: DatabaseDriverFactory): DatabaseBundle {
+            val catalogDriver = factory.createCatalogDriver()
+            runCatching {
+                catalogDriver.execute(
+                    identifier = null,
+                    sql = "CREATE INDEX IF NOT EXISTS idx_cards_name_nocase ON cards(name COLLATE NOCASE);",
+                    parameters = 0,
+                )
+            }
+            return DatabaseBundle(
+                catalogDatabase = CatalogDatabase(catalogDriver),
+                userDatabase = UserDatabase(factory.createUserDriver()),
+            )
+        }
     }
 }

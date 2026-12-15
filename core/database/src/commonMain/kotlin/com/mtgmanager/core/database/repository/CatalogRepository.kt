@@ -958,8 +958,9 @@ class CatalogRepository(
     }
 
     /**
-     * Batch-resolves EDHREC recommended cards (`oracleId` + fallback `name`) against `catalog.db`
-     * to attach local Scryfall printings, HD artwork, and active-store prices.
+     * Batch-resolves EDHREC recommended cards against `catalog.db` in a single indexed
+     * `name COLLATE NOCASE IN (...)` batch query (plus fast FTS4 fallback only for DFC front-face names),
+     * avoiding per-card table scans across 120k+ rows.
      */
     suspend fun resolveCardsByOracleOrName(
         cards: List<Pair<String?, String>>,
@@ -968,26 +969,36 @@ class CatalogRepository(
         displayCurrency: Currency,
     ): Map<String, CatalogCardLookup> = withContext(ioDispatcher) {
         if (cards.isEmpty()) return@withContext emptyMap()
-        val oracleIds = cards.mapNotNull { it.first?.takeIf { id -> id.isNotBlank() } }.distinct()
-        val scryfallByOracle = HashMap<String, String>(oracleIds.size)
-        oracleIds.chunked(350).forEach { chunk ->
-            queries.selectRepresentativeCardsByOracleIds(chunk).executeAsList().forEach { row ->
-                scryfallByOracle.putIfAbsent(row.oracle_id, row.scryfall_id)
+
+        val distinctNames = cards.map { it.second.trim() }.filter { it.isNotEmpty() }.distinct()
+        val scryfallByNormName = HashMap<String, String>(distinctNames.size)
+
+        // 1. Single indexed batch query by exact card name (case-insensitive via idx_cards_name_nocase)
+        distinctNames.chunked(350).forEach { chunk ->
+            queries.selectRepresentativeCardsByNames(chunk).executeAsList().forEach { row ->
+                val norm = row.name.trim().lowercase()
+                scryfallByNormName.putIfAbsent(norm, row.scryfall_id)
+                val front = row.name.substringBefore(" // ").trim().lowercase()
+                if (front != norm) {
+                    scryfallByNormName.putIfAbsent(front, row.scryfall_id)
+                }
             }
         }
 
-        val scryfallByNormName = HashMap<String, String>(cards.size)
-        cards.forEach { (oracleId, rawName) ->
-            val norm = rawName.trim().lowercase()
-            if (norm.isEmpty() || norm in scryfallByNormName) return@forEach
-            val fromOracle = oracleId?.let { scryfallByOracle[it] }
-            if (fromOracle != null) {
-                scryfallByNormName[norm] = fromOracle
-            } else {
-                val front = rawName.substringBefore(" // ").trim().lowercase()
-                val hit = queries.selectCardForImportByName(front, "$front // %").executeAsOneOrNull()
-                if (hit != null) {
-                    scryfallByNormName[norm] = hit.scryfall_id
+        // 2. Fast FTS4 fallback only for the few unresolved DFC/split cards (usually < 5 cards)
+        val unresolved = distinctNames.filter { it.lowercase() !in scryfallByNormName }
+        unresolved.forEach { rawName ->
+            val norm = rawName.lowercase()
+            val front = rawName.substringBefore(" // ").trim().lowercase()
+            val ftsQuery = buildFtsMatchQuery(front)
+            if (ftsQuery != null) {
+                val hits = queries.selectCardsForScannerByFts(ftsQuery).executeAsList()
+                val match = hits.firstOrNull {
+                    val hName = it.name.trim().lowercase()
+                    hName == norm || hName == front || hName.startsWith("$front // ")
+                }
+                if (match != null) {
+                    scryfallByNormName[norm] = match.scryfall_id
                 }
             }
         }
