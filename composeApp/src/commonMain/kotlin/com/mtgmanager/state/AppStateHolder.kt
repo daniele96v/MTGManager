@@ -80,6 +80,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+private const val SAME_CARD_RESCAN_COOLDOWN_MS = 2_000L
+
 enum class CardInspectorOrigin { DECK_CARD, COLLECTION_ENTRY }
 
 enum class ScannerTargetMode { COLLECTION, DECK }
@@ -245,8 +247,13 @@ class AppStateHolder(
     private val scanSessionPersistMutex = Mutex()
     private var latestPersistedScanVersion = -1
     private var lastScannerQueryKey: String? = null
+    private var lastAutoQueuedOracleId: String? = null
     private var lastAutoQueuedScryfallId: String? = null
     private var lastAutoQueuedItemId: String? = null
+    private var lastAutoQueuedWasNewItem: Boolean = false
+    private var lastAutoQueuedPrintingSpecificity: Int = 0
+    private var lastRecentOracleId: String? = null
+    private var lastRecentOracleDetectedAtMs: Long = 0L
     private var autoCloudSyncJob: Job? = null
 
     init {
@@ -1665,6 +1672,19 @@ class AppStateHolder(
 
     private var scannerItemCounter = 0L
 
+    private fun resetScannerTracking(clearCooldown: Boolean = true) {
+        lastScannerQueryKey = null
+        lastAutoQueuedOracleId = null
+        lastAutoQueuedScryfallId = null
+        lastAutoQueuedItemId = null
+        lastAutoQueuedWasNewItem = false
+        lastAutoQueuedPrintingSpecificity = 0
+        if (clearCooldown) {
+            lastRecentOracleId = null
+            lastRecentOracleDetectedAtMs = 0L
+        }
+    }
+
     fun openCardScanner(defaultTarget: ScannerTargetMode? = null) {
         val state = _uiState.value
         val target = defaultTarget ?: if (
@@ -1674,9 +1694,7 @@ class AppStateHolder(
         } else {
             ScannerTargetMode.COLLECTION
         }
-        lastScannerQueryKey = null
-        lastAutoQueuedScryfallId = null
-        lastAutoQueuedItemId = null
+        resetScannerTracking(clearCooldown = true)
         val updatedState = _uiState.updateAndGet {
             it.copy(
                 // Preserve any previously saved staging session in memory!
@@ -1712,9 +1730,7 @@ class AppStateHolder(
     /** Closes scanner while keeping any staged cards in memory (and on disk) for later review. */
     fun keepScannerSessionInMemoryAndClose() {
         scannerMatchJob?.cancel()
-        lastScannerQueryKey = null
-        lastAutoQueuedScryfallId = null
-        lastAutoQueuedItemId = null
+        resetScannerTracking(clearCooldown = true)
         val currentScanner = _uiState.value.cardScanner
         val keptCount = currentScanner.totalStagedCards
         persistScannerItemsAsync(currentScanner.stagedItems, currentScanner.sessionVersion)
@@ -1744,9 +1760,7 @@ class AppStateHolder(
         scannerRestoreJob?.cancel()
         scannerRestoreJob = null
         hasRestoredScanSessionFromDisk = true
-        lastScannerQueryKey = null
-        lastAutoQueuedScryfallId = null
-        lastAutoQueuedItemId = null
+        resetScannerTracking(clearCooldown = true)
         val next = _uiState.updateAndGet {
             it.copy(
                 cardScanner = CardScannerState(
@@ -1969,9 +1983,7 @@ class AppStateHolder(
 
     fun clearScannedCard() {
         scannerMatchJob?.cancel()
-        lastScannerQueryKey = null
-        lastAutoQueuedScryfallId = null
-        lastAutoQueuedItemId = null
+        resetScannerTracking(clearCooldown = true)
         _uiState.update {
             it.copy(
                 cardScanner = it.cardScanner.copy(
@@ -1987,9 +1999,14 @@ class AppStateHolder(
     fun onScannerFrameEmpty() {
         val current = _uiState.value.cardScanner
         if (!current.isOpen || current.isPaused || current.isReviewOpen) return
-        if (lastAutoQueuedScryfallId == null && !current.isCardLockedInFrame && current.lastDetectedText == null) return
-        lastAutoQueuedScryfallId = null
-        lastScannerQueryKey = null
+        if (
+            lastAutoQueuedOracleId == null &&
+            lastAutoQueuedScryfallId == null &&
+            !current.isCardLockedInFrame &&
+            current.lastDetectedText == null
+        ) return
+        // Keep short cooldown on lastRecentOracleId so a momentary glare/shadow drop never double-scans the same card.
+        resetScannerTracking(clearCooldown = false)
         _uiState.update {
             it.copy(
                 cardScanner = it.cardScanner.copy(
@@ -2068,47 +2085,88 @@ class AppStateHolder(
                 0
             }
 
-            var didQueueChange = false
-            val afterUpdate = _uiState.updateAndGet { state ->
-                val sc = state.cardScanner
-                if (!sc.isOpen || sc.isPaused || sc.isReviewOpen || sc.isCommitting) return@updateAndGet state
-                if (matched != null) {
-                    val shouldAutoQueue = matched.scryfallId != lastAutoQueuedScryfallId
-                    val activeFinish = sc.defaultFinish
-                    val activeBoard = sc.defaultBoard
-                    if (shouldAutoQueue) {
-                        scannerRestoreJob?.cancel()
-                        scannerRestoreJob = null
-                        hasRestoredScanSessionFromDisk = true
+            val printingSpecificity = if (matched != null) {
+                computePrintingSpecificity(candidate = candidate, matched = matched, lockedSets = lockedSets)
+            } else {
+                0
+            }
+            val afterUpdate = applyMatchedScannedCard(
+                matched = matched,
+                ownedCount = ownedCount,
+                printingSpecificity = printingSpecificity,
+            )
+            if (afterUpdate != null) {
+                scanSessionStore?.let { store ->
+                    persistScannerItemsBlocking(store, afterUpdate.stagedItems, afterUpdate.sessionVersion)
+                }
+            }
+        }
+    }
+
+    private fun computePrintingSpecificity(
+        candidate: CardScanCandidate,
+        matched: CatalogCardDetail,
+        lockedSets: Set<String>,
+    ): Int {
+        val matchedSetLower = matched.setCode.trim().lowercase()
+        val matchedColClean = matched.collectorNumber.trim().trimStart('0').lowercase()
+        val setMatches = candidate.allSetCodeCandidates.any { it.trim().lowercase() == matchedSetLower } ||
+            candidate.setCodeHint?.trim()?.lowercase() == matchedSetLower
+        val collectorMatches = matchedColClean.isNotEmpty() && (
+            candidate.allCollectorNumberCandidates.any {
+                it.trim().trimStart('0').lowercase() == matchedColClean
+            } || candidate.collectorNumberHint?.trim()?.trimStart('0')?.lowercase() == matchedColClean
+            )
+        val inLockedSet = lockedSets.any { it.trim().lowercase() == matchedSetLower }
+        return when {
+            (setMatches || inLockedSet) && collectorMatches -> 2
+            setMatches || inLockedSet -> 1
+            else -> 0
+        }
+    }
+
+    /**
+     * Applies a matched OCR card to the staging queue while preventing duplicate multi-printing scans:
+     * - Deduplicates by `oracleId` while the same physical card remains in frame (or reappears within 2s after blur).
+     * - If a subsequent sharper frame reads a more specific printing (e.g. exact set + collector #) for the same card,
+     *   upgrades the just-added queue entry in-place instead of inserting a duplicate card.
+     *
+     * Returns the updated [CardScannerState] when `stagedItems` changed (so caller can persist), or null otherwise.
+     */
+    internal fun applyMatchedScannedCard(
+        matched: CatalogCardDetail?,
+        ownedCount: Int = 0,
+        printingSpecificity: Int = 0,
+        nowMs: Long = currentEpochMillis(),
+    ): CardScannerState? {
+        var didQueueChange = false
+        val afterUpdate = _uiState.updateAndGet { state ->
+            val sc = state.cardScanner
+            if (!sc.isOpen || sc.isPaused || sc.isReviewOpen || sc.isCommitting) return@updateAndGet state
+            if (matched != null) {
+                val isSameCardInFrame = matched.oracleId == lastAutoQueuedOracleId
+                val isSameCardInCooldown = !isSameCardInFrame &&
+                    matched.oracleId == lastRecentOracleId &&
+                    (nowMs - lastRecentOracleDetectedAtMs) < SAME_CARD_RESCAN_COOLDOWN_MS
+
+                lastRecentOracleId = matched.oracleId
+                lastRecentOracleDetectedAtMs = nowMs
+
+                if (isSameCardInFrame || isSameCardInCooldown) {
+                    lastAutoQueuedOracleId = matched.oracleId
+                    val canUpgradePrintingInPlace = lastAutoQueuedWasNewItem &&
+                        lastAutoQueuedItemId != null &&
+                        matched.scryfallId != lastAutoQueuedScryfallId &&
+                        printingSpecificity > lastAutoQueuedPrintingSpecificity &&
+                        sc.stagedItems.any { it.id == lastAutoQueuedItemId }
+
+                    if (canUpgradePrintingInPlace) {
+                        val targetId = lastAutoQueuedItemId
+                        val upgradedItems = sc.stagedItems.map { item ->
+                            if (item.id == targetId) item.copy(card = matched) else item
+                        }
                         lastAutoQueuedScryfallId = matched.scryfallId
-                        val currentList = sc.stagedItems
-                        val existingIdx = currentList.indexOfFirst {
-                            it.card.scryfallId == matched.scryfallId &&
-                                it.finish == activeFinish &&
-                                it.board == activeBoard
-                        }
-                        val (updatedItems, itemId) = if (existingIdx >= 0) {
-                            val existing = currentList[existingIdx]
-                            currentList.mapIndexed { idx, item ->
-                                if (idx == existingIdx) item.copy(quantity = item.quantity + 1, isSelected = true) else item
-                            } to existing.id
-                        } else {
-                            scannerItemCounter++
-                            val newId = "scan-$scannerItemCounter-${matched.scryfallId}"
-                            (
-                                listOf(
-                                    ScannedSessionItem(
-                                        id = newId,
-                                        card = matched,
-                                        quantity = 1,
-                                        finish = activeFinish,
-                                        board = activeBoard,
-                                        isSelected = true,
-                                    ),
-                                ) + currentList
-                                ) to newId
-                        }
-                        lastAutoQueuedItemId = itemId
+                        lastAutoQueuedPrintingSpecificity = printingSpecificity
                         didQueueChange = true
                         state.copy(
                             cardScanner = sc.copy(
@@ -2116,15 +2174,15 @@ class AppStateHolder(
                                 matchedCardOwnedCount = ownedCount,
                                 isCardLockedInFrame = true,
                                 isMatching = false,
-                                stagedItems = updatedItems,
+                                stagedItems = upgradedItems,
                                 sessionVersion = sc.sessionVersion + 1,
-                                lastAddedLabel = "✓ Aggiunta in coda: ${matched.name} (${matched.setCode})",
+                                lastAddedLabel = "✓ Edizione rilevata: ${matched.name} (${matched.setCode})",
                             ),
                         )
                     } else {
                         state.copy(
                             cardScanner = sc.copy(
-                                matchedCard = matched,
+                                matchedCard = sc.matchedCard ?: matched,
                                 matchedCardOwnedCount = ownedCount,
                                 isCardLockedInFrame = true,
                                 isMatching = false,
@@ -2132,20 +2190,72 @@ class AppStateHolder(
                         )
                     }
                 } else {
+                    scannerRestoreJob?.cancel()
+                    scannerRestoreJob = null
+                    hasRestoredScanSessionFromDisk = true
+                    val activeFinish = sc.defaultFinish
+                    val activeBoard = sc.defaultBoard
+                    val currentList = sc.stagedItems
+                    val existingIdx = currentList.indexOfFirst {
+                        it.card.scryfallId == matched.scryfallId &&
+                            it.finish == activeFinish &&
+                            it.board == activeBoard
+                    }
+                    val (updatedItems, itemId, wasNewItem) = if (existingIdx >= 0) {
+                        val existing = currentList[existingIdx]
+                        Triple(
+                            currentList.mapIndexed { idx, item ->
+                                if (idx == existingIdx) item.copy(quantity = item.quantity + 1, isSelected = true) else item
+                            },
+                            existing.id,
+                            false,
+                        )
+                    } else {
+                        scannerItemCounter++
+                        val newId = "scan-$scannerItemCounter-${matched.scryfallId}"
+                        Triple(
+                            listOf(
+                                ScannedSessionItem(
+                                    id = newId,
+                                    card = matched,
+                                    quantity = 1,
+                                    finish = activeFinish,
+                                    board = activeBoard,
+                                    isSelected = true,
+                                ),
+                            ) + currentList,
+                            newId,
+                            true,
+                        )
+                    }
+                    lastAutoQueuedOracleId = matched.oracleId
+                    lastAutoQueuedScryfallId = matched.scryfallId
+                    lastAutoQueuedItemId = itemId
+                    lastAutoQueuedWasNewItem = wasNewItem
+                    lastAutoQueuedPrintingSpecificity = printingSpecificity
+                    didQueueChange = true
                     state.copy(
                         cardScanner = sc.copy(
-                            isCardLockedInFrame = false,
+                            matchedCard = matched,
+                            matchedCardOwnedCount = ownedCount,
+                            isCardLockedInFrame = true,
                             isMatching = false,
+                            stagedItems = updatedItems,
+                            sessionVersion = sc.sessionVersion + 1,
+                            lastAddedLabel = "✓ Aggiunta in coda: ${matched.name} (${matched.setCode})",
                         ),
                     )
                 }
-            }.cardScanner
-            if (didQueueChange) {
-                scanSessionStore?.let { store ->
-                    persistScannerItemsBlocking(store, afterUpdate.stagedItems, afterUpdate.sessionVersion)
-                }
+            } else {
+                state.copy(
+                    cardScanner = sc.copy(
+                        isCardLockedInFrame = false,
+                        isMatching = false,
+                    ),
+                )
             }
-        }
+        }.cardScanner
+        return if (didQueueChange) afterUpdate else null
     }
 
     fun selectScannedCardPrinting(scryfallId: String) {
@@ -2160,7 +2270,9 @@ class AppStateHolder(
                 displayCurrency = s.displayCurrency,
             )
             if (detail != null) {
+                lastAutoQueuedOracleId = detail.oracleId
                 lastAutoQueuedScryfallId = detail.scryfallId
+                lastAutoQueuedPrintingSpecificity = 3
                 val activeItemId = lastAutoQueuedItemId
                 val afterUpdate = _uiState.updateAndGet { state ->
                     val updatedQueue = if (activeItemId != null) {
@@ -2324,9 +2436,7 @@ class AppStateHolder(
         scannerRestoreJob?.cancel()
         scannerRestoreJob = null
         hasRestoredScanSessionFromDisk = true
-        lastScannerQueryKey = null
-        lastAutoQueuedScryfallId = null
-        lastAutoQueuedItemId = null
+        resetScannerTracking(clearCooldown = true)
 
         val committedIds = selected.map { it.id }.toSet()
         _uiState.update { it.copy(cardScanner = it.cardScanner.copy(isCommitting = true)) }
@@ -2384,9 +2494,7 @@ class AppStateHolder(
         scannerRestoreJob?.cancel()
         scannerRestoreJob = null
         hasRestoredScanSessionFromDisk = true
-        lastScannerQueryKey = null
-        lastAutoQueuedScryfallId = null
-        lastAutoQueuedItemId = null
+        resetScannerTracking(clearCooldown = true)
 
         val committedIds = selected.map { it.id }.toSet()
         _uiState.update { it.copy(cardScanner = it.cardScanner.copy(isCommitting = true)) }
