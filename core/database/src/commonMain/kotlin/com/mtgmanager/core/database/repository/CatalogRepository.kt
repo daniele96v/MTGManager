@@ -11,6 +11,8 @@ import com.mtgmanager.core.model.CardPartRecord
 import com.mtgmanager.core.model.CardPriceRecord
 import com.mtgmanager.core.model.CardPrintingSummary
 import com.mtgmanager.core.model.CardRarity
+import com.mtgmanager.core.model.CardScanCandidate
+import com.mtgmanager.core.model.CardScannerParser
 import com.mtgmanager.core.model.CatalogCardDetail
 import com.mtgmanager.core.model.CatalogCardImportItem
 import com.mtgmanager.core.model.CatalogCardSummary
@@ -753,6 +755,82 @@ class CatalogRepository(
         }
 
         return null
+    }
+
+    /**
+     * Offline camera OCR matcher against `catalog.db`:
+     * 1. Exact (set_code, collector_number) when bottom collector info is legible
+     * 2. Exact title (+ optional set code)
+     * 3. FTS4 prefix search ranked by normalized Levenshtein + token similarity (>= 0.72)
+     */
+    suspend fun matchScannedCard(
+        candidate: CardScanCandidate,
+        store: PriceStore = PriceStore.DEFAULT,
+        metric: PriceMetric = PriceMetric.TREND,
+        displayCurrency: Currency = Currency.EUR,
+    ): CatalogCardDetail? {
+        val matchedScryfallId = withContext(ioDispatcher) {
+            val setLower = candidate.setCodeHint?.lowercase()?.takeIf { it.isNotBlank() }
+            val collectorNum = candidate.collectorNumberHint?.trim()?.takeIf { it.isNotBlank() }
+
+            // 1. Exact (set_code, collector_number) — instant exact printing match
+            if (setLower != null && collectorNum != null) {
+                queries.selectCardForImportBySetCollector(setLower, collectorNum).executeAsOneOrNull()?.let {
+                    return@withContext it.scryfall_id
+                }
+                val trimmed = collectorNum.trimStart('0')
+                if (trimmed.isNotEmpty() && trimmed != collectorNum) {
+                    queries.selectCardForImportBySetCollector(setLower, trimmed).executeAsOneOrNull()?.let {
+                        return@withContext it.scryfall_id
+                    }
+                }
+            }
+
+            // 2. Exact title matches (preferring detected set if present)
+            for (title in candidate.titleCandidates) {
+                val nameLower = title.trim().lowercase()
+                if (nameLower.length < 3) continue
+                val frontFaceLike = "$nameLower // %"
+
+                if (setLower != null) {
+                    queries.selectCardForImportByNameAndSet(setLower, nameLower, frontFaceLike)
+                        .executeAsOneOrNull()?.let { return@withContext it.scryfall_id }
+                }
+                queries.selectCardForImportByName(nameLower, frontFaceLike)
+                    .executeAsOneOrNull()?.let { return@withContext it.scryfall_id }
+            }
+
+            // 3. FTS4 fuzzy search with similarity threshold to reject OCR noise
+            var bestId: String? = null
+            var bestScore = 0.72
+            for (title in candidate.titleCandidates) {
+                if (title.length < 3) continue
+                val fts = buildFtsMatchQuery(title) ?: continue
+                val hits = runCatching {
+                    queries.selectCardsForScannerByFts(fts).executeAsList()
+                }.getOrDefault(emptyList())
+
+                for (row in hits) {
+                    val nameScore = CardScannerParser.similarityScore(title, row.name)
+                    val printedScore = row.printed_name?.let { CardScannerParser.similarityScore(title, it) } ?: 0.0
+                    val setBonus = if (setLower != null && row.set_code.equals(setLower, ignoreCase = true)) 0.06 else 0.0
+                    val score = maxOf(nameScore, printedScore) + setBonus
+                    if (score > bestScore) {
+                        bestScore = score
+                        bestId = row.scryfall_id
+                    }
+                }
+                if (bestScore >= 0.96) break
+            }
+            bestId
+        } ?: return null
+
+        return getCardDetail(
+            scryfallId = matchedScryfallId,
+            store = store,
+            metric = metric,
+            displayCurrency = displayCurrency,
+        )
     }
 
     private fun pickMetric(primary: Double?, low: Double?, avg: Double?, metric: PriceMetric): Double? = when (metric) {

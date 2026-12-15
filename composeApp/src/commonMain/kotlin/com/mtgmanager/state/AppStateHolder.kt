@@ -11,6 +11,7 @@ import com.mtgmanager.core.model.BinderType
 import com.mtgmanager.core.model.CardFinish
 import com.mtgmanager.core.model.CardListExporter
 import com.mtgmanager.core.model.CardListImportParser
+import com.mtgmanager.core.model.CardScanCandidate
 import com.mtgmanager.core.model.CatalogCardDetail
 import com.mtgmanager.core.model.CatalogCardSummary
 import com.mtgmanager.core.model.CatalogSearchFilter
@@ -50,6 +51,19 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class CardInspectorOrigin { DECK_CARD, COLLECTION_ENTRY }
+
+enum class ScannerTargetMode { COLLECTION, DECK }
+
+data class CardScannerState(
+    val isOpen: Boolean = false,
+    val targetMode: ScannerTargetMode = ScannerTargetMode.COLLECTION,
+    val isPaused: Boolean = false,
+    val lastDetectedText: String? = null,
+    val matchedCard: CatalogCardDetail? = null,
+    val isMatching: Boolean = false,
+    val sessionAddedCount: Int = 0,
+    val lastAddedLabel: String? = null,
+)
 
 data class CardInspectorState(
     val origin: CardInspectorOrigin,
@@ -100,6 +114,8 @@ data class AppUiState(
     val importStatusBanner: String? = null,
     // In-place Card Inspector & Printing Picker Overlay
     val cardInspector: CardInspectorState? = null,
+    // Android Camera Card Scanner Overlay
+    val cardScanner: CardScannerState = CardScannerState(),
 ) {
     val searchQuery: String
         get() = catalogFilter.query
@@ -134,6 +150,8 @@ class AppStateHolder(
     private var decksOverviewJob: Job? = null
     private var deckCardsJob: Job? = null
     private var deckSearchJob: Job? = null
+    private var scannerMatchJob: Job? = null
+    private var lastScannerQueryKey: String? = null
 
     init {
         if (userSettingsRepository != null) {
@@ -919,5 +937,188 @@ class AppStateHolder(
         val detail = _uiState.value.selectedCatalogCardDetail ?: return
         val owned = collectionRepository?.getOwnedQuantityForOracle(detail.oracleId) ?: 0
         _uiState.update { it.copy(selectedCardOwnedCount = owned) }
+    }
+
+    // -------------------------------------------------------------------------
+    // Camera Card Scanner (Android CameraX + ML Kit -> Offline Catalog Match)
+    // -------------------------------------------------------------------------
+
+    fun openCardScanner(defaultTarget: ScannerTargetMode? = null) {
+        val state = _uiState.value
+        val target = defaultTarget ?: if (
+            state.currentDestination == AppDestination.DECKS && state.deckSummaries.isNotEmpty()
+        ) {
+            ScannerTargetMode.DECK
+        } else {
+            ScannerTargetMode.COLLECTION
+        }
+        lastScannerQueryKey = null
+        _uiState.update {
+            it.copy(
+                cardScanner = CardScannerState(
+                    isOpen = true,
+                    targetMode = target,
+                    isPaused = false,
+                ),
+            )
+        }
+    }
+
+    fun closeCardScanner() {
+        scannerMatchJob?.cancel()
+        lastScannerQueryKey = null
+        _uiState.update { it.copy(cardScanner = CardScannerState(isOpen = false)) }
+    }
+
+    fun setScannerPaused(paused: Boolean) {
+        _uiState.update { it.copy(cardScanner = it.cardScanner.copy(isPaused = paused)) }
+    }
+
+    fun setScannerTargetMode(mode: ScannerTargetMode) {
+        _uiState.update { it.copy(cardScanner = it.cardScanner.copy(targetMode = mode)) }
+    }
+
+    fun clearScannedCard() {
+        scannerMatchJob?.cancel()
+        lastScannerQueryKey = null
+        _uiState.update {
+            it.copy(
+                cardScanner = it.cardScanner.copy(
+                    matchedCard = null,
+                    lastDetectedText = null,
+                    isPaused = false,
+                    isMatching = false,
+                ),
+            )
+        }
+    }
+
+    fun onScannerCandidateDetected(candidate: CardScanCandidate) {
+        val current = _uiState.value.cardScanner
+        if (!current.isOpen || current.isPaused) return
+        val repo = catalogRepository ?: return
+        if (_uiState.value.catalogStats.cardCount == 0L) return
+
+        val previewText = candidate.titleCandidates.firstOrNull()
+            ?: listOfNotNull(candidate.setCodeHint, candidate.collectorNumberHint).joinToString(" #").takeIf { it.isNotBlank() }
+            ?: return
+
+        val queryKey = buildString {
+            append(candidate.titleCandidates.take(2).joinToString("|").lowercase())
+            append(':')
+            append(candidate.setCodeHint.orEmpty().lowercase())
+            append(':')
+            append(candidate.collectorNumberHint.orEmpty().lowercase())
+        }
+        if (queryKey == lastScannerQueryKey) return
+        lastScannerQueryKey = queryKey
+
+        _uiState.update {
+            it.copy(cardScanner = it.cardScanner.copy(lastDetectedText = previewText, isMatching = true))
+        }
+
+        scannerMatchJob?.cancel()
+        scannerMatchJob = scope.launch(Dispatchers.IO) {
+            val s = _uiState.value
+            val matched = repo.matchScannedCard(
+                candidate = candidate,
+                store = s.priceStore,
+                metric = s.priceMetric,
+                displayCurrency = s.displayCurrency,
+            )
+            _uiState.update { state ->
+                if (!state.cardScanner.isOpen) return@update state
+                if (matched != null) {
+                    state.copy(
+                        cardScanner = state.cardScanner.copy(
+                            matchedCard = matched,
+                            isMatching = false,
+                        ),
+                    )
+                } else {
+                    state.copy(
+                        cardScanner = state.cardScanner.copy(
+                            isMatching = false,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun selectScannedCardPrinting(scryfallId: String) {
+        val repo = catalogRepository ?: return
+        scannerMatchJob?.cancel()
+        scannerMatchJob = scope.launch(Dispatchers.IO) {
+            val s = _uiState.value
+            val detail = repo.getCardDetail(
+                scryfallId = scryfallId,
+                store = s.priceStore,
+                metric = s.priceMetric,
+                displayCurrency = s.displayCurrency,
+            )
+            if (detail != null) {
+                _uiState.update {
+                    it.copy(cardScanner = it.cardScanner.copy(matchedCard = detail))
+                }
+            }
+        }
+    }
+
+    fun addScannedCardToBinder(
+        binderId: String,
+        finish: CardFinish = CardFinish.NONFOIL,
+    ) {
+        val card = _uiState.value.cardScanner.matchedCard ?: return
+        val repo = collectionRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            repo.addToCollection(
+                AddToCollectionRequest(
+                    binderId = binderId,
+                    scryfallId = card.scryfallId,
+                    oracleId = card.oracleId,
+                    quantity = 1,
+                    finish = finish,
+                ),
+            )
+            refreshSelectedCardOwnedCount()
+            val binderName = _uiState.value.collectionOverview.binders
+                .firstOrNull { it.binder.id == binderId }?.binder?.name ?: "Collezione"
+            _uiState.update { state ->
+                state.copy(
+                    cardScanner = state.cardScanner.copy(
+                        sessionAddedCount = state.cardScanner.sessionAddedCount + 1,
+                        lastAddedLabel = "+1 ${card.name} (${card.setCode}) → $binderName",
+                    ),
+                )
+            }
+        }
+    }
+
+    fun addScannedCardToDeck(
+        deckId: String,
+        board: DeckBoard = DeckBoard.MAIN,
+    ) {
+        val card = _uiState.value.cardScanner.matchedCard ?: return
+        val repo = deckRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            repo.addCardToDeck(
+                deckId = deckId,
+                scryfallId = card.scryfallId,
+                oracleId = card.oracleId,
+                board = board,
+                quantity = 1,
+            )
+            val deckName = _uiState.value.deckSummaries
+                .firstOrNull { it.deck.id == deckId }?.deck?.name ?: "Mazzo"
+            _uiState.update { state ->
+                state.copy(
+                    cardScanner = state.cardScanner.copy(
+                        sessionAddedCount = state.cardScanner.sessionAddedCount + 1,
+                        lastAddedLabel = "+1 ${card.name} (${card.setCode}) → $deckName",
+                    ),
+                )
+            }
+        }
     }
 }

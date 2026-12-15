@@ -1,6 +1,9 @@
 package com.mtgmanager
 
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -15,6 +18,7 @@ import com.mtgmanager.di.platformDiModule
 import com.mtgmanager.di.sharedAppModule
 import com.mtgmanager.state.AppStateHolder
 import io.github.vinceglb.filekit.FileKit
+import org.jetbrains.skia.Image as SkiaImage
 import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
 import java.awt.Dimension
@@ -37,6 +41,14 @@ fun main() {
 
     application {
         val windowState = rememberWindowState(width = 1280.dp, height = 820.dp)
+        val appWindowIcon = remember {
+            runCatching {
+                val bytes = Thread.currentThread().contextClassLoader
+                    ?.getResourceAsStream("app_icon.png")
+                    ?.use { it.readBytes() }
+                bytes?.let { BitmapPainter(SkiaImage.makeFromEncoded(it).toComposeImageBitmap()) }
+            }.getOrNull()
+        }
 
         Window(
             onCloseRequest = {
@@ -44,6 +56,7 @@ fun main() {
                 exitApplication()
             },
             state = windowState,
+            icon = appWindowIcon,
             title = "MTGManager — Collection & Deck Builder",
             onPreviewKeyEvent = { event ->
                 val isSearchShortcut = event.type == KeyEventType.KeyDown &&

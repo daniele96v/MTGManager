@@ -32,6 +32,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -137,6 +138,8 @@ fun CatalogScreen(
     onAddToDeck: (deckId: String, scryfallId: String, oracleId: String, board: DeckBoard, quantity: Int, categoryTag: String?) -> Unit,
     onCopyCardName: (String) -> Unit,
     onBrowseSet: (String) -> Unit,
+    hasCameraScanner: Boolean = false,
+    onOpenScanner: () -> Unit = {},
 ) {
     val widthClass = LocalWindowWidthClass.current
     val hasRealCatalog = catalogStats.cardCount > 0L
@@ -179,6 +182,16 @@ fun CatalogScreen(
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (hasCameraScanner) {
+                                FilledTonalButton(
+                                    onClick = onOpenScanner,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                ) {
+                                    Icon(Icons.Outlined.CameraAlt, contentDescription = "Scansiona carta", modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Scansiona")
+                                }
+                            }
                             if (isVisualGrid) {
                                 GridSizeSelector(selectedSize = gridSize, onSizeSelected = { gridSize = it })
                             }

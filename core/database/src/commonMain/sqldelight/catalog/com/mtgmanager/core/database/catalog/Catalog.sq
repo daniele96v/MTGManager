@@ -583,3 +583,13 @@ WHERE cards_fts MATCH :ftsQuery
   AND c.layout != 'art_series'
 ORDER BY CASE WHEN c.layout = 'normal' THEN 0 ELSE 1 END, c.is_promo ASC, c.released_at DESC
 LIMIT 1;
+
+selectCardsForScannerByFts:
+SELECT c.scryfall_id, c.oracle_id, c.name, c.printed_name, c.set_code, c.collector_number, c.image_uri_small
+FROM cards_fts f
+JOIN cards c ON c.scryfall_id = f.scryfall_id
+WHERE cards_fts MATCH :ftsQuery
+  AND c.is_token = 0
+  AND c.layout != 'art_series'
+ORDER BY CASE WHEN c.layout = 'normal' THEN 0 ELSE 1 END, c.is_promo ASC, c.released_at DESC
+LIMIT 16;

@@ -28,10 +28,16 @@ kotlin {
             implementation(compose.material3)
             implementation(compose.materialIconsExtended)
             implementation(compose.ui)
+            implementation(compose.components.resources)
             api(libs.coil.compose)
             implementation(libs.coil.network.okhttp)
         }
     }
+}
+
+compose.resources {
+    publicResClass = false
+    packageOfResClass = "com.mtgmanager.core.ui.resources"
 }
 
 android {

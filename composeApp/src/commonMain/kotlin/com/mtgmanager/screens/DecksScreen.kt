@@ -30,7 +30,9 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.Close
@@ -46,7 +48,6 @@ import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.UploadFile
-import androidx.compose.material.icons.outlined.ViewList
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
@@ -139,6 +140,8 @@ fun DecksScreen(
     onExportSelectedDeck: () -> Unit,
     onInspectDeckCard: (deckCardId: String, scryfallId: String) -> Unit,
     onCopyCardName: (String) -> Unit,
+    hasCameraScanner: Boolean = false,
+    onOpenScanner: () -> Unit = {},
 ) {
     val widthClass = LocalWindowWidthClass.current
     val currency = if (activeStore == PriceStore.CARDHOARDER) Currency.TIX else displayCurrency
@@ -180,6 +183,15 @@ fun DecksScreen(
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (hasCameraScanner) {
+                                IconButton(onClick = onOpenScanner) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.CameraAlt,
+                                        contentDescription = "Scansiona carta nel mazzo",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
                             IconButton(onClick = onOpenImport) {
                                 Icon(Icons.Outlined.UploadFile, contentDescription = "Importa mazzo TXT/CSV")
                             }
@@ -286,6 +298,15 @@ fun DecksScreen(
                         }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (hasCameraScanner) {
+                                IconButton(onClick = onOpenScanner) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.CameraAlt,
+                                        contentDescription = "Scansiona carta nel mazzo",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
                             FilledTonalButton(
                                 onClick = {
                                     onDeckCardSearchChange("")
@@ -508,7 +529,7 @@ private fun DeckCardListTab(
                 FilterChip(
                     selected = !isGridView,
                     onClick = { onToggleGridView(false) },
-                    leadingIcon = { Icon(Icons.Outlined.ViewList, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ViewList, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     label = { Text("Lista") },
                 )
 

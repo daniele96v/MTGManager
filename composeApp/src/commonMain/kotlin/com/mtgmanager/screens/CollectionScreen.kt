@@ -25,7 +25,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -38,7 +40,6 @@ import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.UploadFile
-import androidx.compose.material.icons.outlined.ViewList
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -103,6 +104,8 @@ fun CollectionScreen(
     onNavigateToCatalog: () -> Unit,
     onInspectCollectionCard: (entryId: String, scryfallId: String) -> Unit,
     onCopyCardName: (String) -> Unit,
+    hasCameraScanner: Boolean = false,
+    onOpenScanner: () -> Unit = {},
 ) {
     val widthClass = LocalWindowWidthClass.current
     val currency = if (activeStore == PriceStore.CARDHOARDER) Currency.TIX else displayCurrency
@@ -153,6 +156,15 @@ fun CollectionScreen(
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (hasCameraScanner) {
+                                IconButton(onClick = onOpenScanner) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.CameraAlt,
+                                        contentDescription = "Scansiona carte",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
                             IconButton(onClick = onOpenImport) {
                                 Icon(Icons.Outlined.UploadFile, contentDescription = "Importa TXT/CSV")
                             }
@@ -252,6 +264,15 @@ fun CollectionScreen(
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (hasCameraScanner) {
+                                IconButton(onClick = onOpenScanner) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.CameraAlt,
+                                        contentDescription = "Scansiona nel raccoglitore",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
                             IconButton(onClick = onOpenImport) {
                                 Icon(Icons.Outlined.UploadFile, contentDescription = "Importa TXT/CSV")
                             }
@@ -294,7 +315,7 @@ fun CollectionScreen(
                             onClick = { isGridView = !isGridView },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = if (isGridView) Icons.Outlined.GridView else Icons.Outlined.ViewList,
+                                    imageVector = if (isGridView) Icons.Outlined.GridView else Icons.AutoMirrored.Outlined.ViewList,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )

@@ -51,10 +51,15 @@ kotlin {
 
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
+            implementation(libs.androidx.camera.core)
+            implementation(libs.androidx.camera.camera2)
+            implementation(libs.androidx.camera.lifecycle)
+            implementation(libs.androidx.camera.view)
             implementation(libs.androidx.core.ktx)
             implementation(libs.kotlinx.coroutines.android)
             implementation(libs.koin.android)
             implementation(libs.coil.network.okhttp)
+            implementation(libs.mlkit.text.recognition)
         }
 
         desktopMain.dependencies {
@@ -78,8 +83,8 @@ android {
         applicationId = "com.mtgmanager"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 3
-        versionName = "0.5.1-stability"
+        versionCode = 4
+        versionName = "0.6.0-scanner"
     }
 
     packaging {
@@ -109,6 +114,12 @@ compose.desktop {
             packageName = "MTGManager"
             packageVersion = "1.0.0"
             description = "Cross-platform Magic: The Gathering Collection & Deck Manager"
+            windows {
+                iconFile.set(project.file("src/desktopMain/resources/app_icon.ico"))
+            }
+            linux {
+                iconFile.set(project.file("src/desktopMain/resources/app_icon.png"))
+            }
         }
     }
 }

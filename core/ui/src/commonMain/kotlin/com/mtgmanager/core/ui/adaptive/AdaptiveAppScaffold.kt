@@ -1,6 +1,6 @@
 package com.mtgmanager.core.ui.adaptive
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesomeMosaic
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
@@ -43,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mtgmanager.core.model.AppDestination
@@ -50,6 +50,9 @@ import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.PriceStore
 import com.mtgmanager.core.model.SyncConnectionState
 import com.mtgmanager.core.ui.components.SyncStatusChip
+import com.mtgmanager.core.ui.resources.Res
+import com.mtgmanager.core.ui.resources.app_logo
+import org.jetbrains.compose.resources.painterResource
 
 private fun AppDestination.icon(): ImageVector = when (this) {
     AppDestination.CATALOG -> Icons.Outlined.Search
@@ -317,20 +320,14 @@ private fun DesktopSidebar(
 
 @Composable
 private fun BrandLogoMark(modifier: Modifier = Modifier) {
-    Box(
-        contentAlignment = Alignment.Center,
+    Image(
+        painter = painterResource(Res.drawable.app_logo),
+        contentDescription = "MTGManager",
+        contentScale = ContentScale.Crop,
         modifier = modifier
-            .size(36.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.primaryContainer),
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.AutoAwesomeMosaic,
-            contentDescription = "MTGManager",
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(20.dp),
-        )
-    }
+            .size(38.dp)
+            .clip(RoundedCornerShape(10.dp)),
+    )
 }
 
 @Composable

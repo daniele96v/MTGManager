@@ -49,6 +49,7 @@ import com.mtgmanager.platform.getPlatformInfo
 import com.mtgmanager.platform.saveExportTextFile
 import com.mtgmanager.preview.Fase1PreviewCards
 import com.mtgmanager.screens.CardInspectorOverlayDialog
+import com.mtgmanager.screens.CardScannerOverlay
 import com.mtgmanager.screens.CatalogScreen
 import com.mtgmanager.screens.CollectionScreen
 import com.mtgmanager.screens.DecksScreen
@@ -57,6 +58,7 @@ import com.mtgmanager.screens.ManualImportInputDialog
 import com.mtgmanager.screens.SettingsSkeletonScreen
 import com.mtgmanager.state.AppStateHolder
 import com.mtgmanager.state.CardInspectorOrigin
+import com.mtgmanager.state.ScannerTargetMode
 
 @Composable
 fun MtgManagerApp(
@@ -123,6 +125,8 @@ fun MtgManagerApp(
                         },
                         onCopyCardName = copyCardName,
                         onBrowseSet = stateHolder::browseSet,
+                        hasCameraScanner = platformInfo.hasCameraScanner,
+                        onOpenScanner = { stateHolder.openCardScanner(ScannerTargetMode.COLLECTION) },
                     )
 
                     AppDestination.COLLECTION -> CollectionScreen(
@@ -153,6 +157,8 @@ fun MtgManagerApp(
                         onNavigateToCatalog = { stateHolder.selectDestination(AppDestination.CATALOG) },
                         onInspectCollectionCard = stateHolder::openCollectionCardInspector,
                         onCopyCardName = copyCardName,
+                        hasCameraScanner = platformInfo.hasCameraScanner,
+                        onOpenScanner = { stateHolder.openCardScanner(ScannerTargetMode.COLLECTION) },
                     )
 
                     AppDestination.DECKS -> DecksScreen(
@@ -189,6 +195,8 @@ fun MtgManagerApp(
                         },
                         onInspectDeckCard = stateHolder::openDeckCardInspector,
                         onCopyCardName = copyCardName,
+                        hasCameraScanner = platformInfo.hasCameraScanner,
+                        onOpenScanner = { stateHolder.openCardScanner(ScannerTargetMode.DECK) },
                     )
 
                     AppDestination.SETTINGS -> SettingsSkeletonScreen(
@@ -288,6 +296,31 @@ fun MtgManagerApp(
                         }
                     }
                 }
+            }
+
+            // Full-screen Android Camera Card Scanner Overlay
+            if (uiState.cardScanner.isOpen) {
+                CardScannerOverlay(
+                    scannerState = uiState.cardScanner,
+                    catalogCardCount = uiState.catalogStats.cardCount,
+                    binders = uiState.collectionOverview.binders,
+                    selectedBinderId = uiState.selectedBinderId,
+                    decks = uiState.deckSummaries,
+                    selectedDeckId = uiState.selectedDeckId,
+                    activeStore = uiState.priceStore,
+                    priceMetric = uiState.priceMetric,
+                    displayCurrency = uiState.displayCurrency,
+                    eurToUsdRate = uiState.catalogStats.eurToUsdRate,
+                    onCandidateDetected = stateHolder::onScannerCandidateDetected,
+                    onTogglePause = stateHolder::setScannerPaused,
+                    onTargetModeChange = stateHolder::setScannerTargetMode,
+                    onSelectPrinting = stateHolder::selectScannedCardPrinting,
+                    onClearMatch = stateHolder::clearScannedCard,
+                    onAddToBinder = stateHolder::addScannedCardToBinder,
+                    onAddToDeck = stateHolder::addScannedCardToDeck,
+                    onDownloadCatalogClick = { stateHolder.syncCatalogAndPrices(forceRefresh = false) },
+                    onDismiss = stateHolder::closeCardScanner,
+                )
             }
         }
 
