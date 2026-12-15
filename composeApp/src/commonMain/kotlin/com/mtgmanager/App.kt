@@ -394,14 +394,38 @@ fun MtgManagerApp(
                 onDismissRequest = {
                     stateHolder.completeCloudMigration(LocalMigrationChoice.MERGE_LOCAL_AND_CLOUD)
                 },
-                title = { Text("Dati locali trovati su questo dispositivo") },
+                title = { Text("Allineamento dati dispositivo ↔ Cloud") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(12.dp),
+                            ) {
+                                Text(
+                                    text = "Su questo dispositivo: ${uiState.cloudSyncStatus.localDataSummary ?: "dati locali"}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                                uiState.cloudSyncStatus.cloudDataSummary?.let { cloudInfo ->
+                                    Text(
+                                        text = "Sul Cloud: $cloudInfo",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
                         Text(
-                            text = "Su questo dispositivo sono già salvati dei dati locali (${uiState.cloudSyncStatus.localDataSummary ?: "collezione e mazzi"}).",
+                            text = "Vuoi fondere (unire) i dati di questo dispositivo con quelli del Cloud, così da mantenere sia le carte dei raccoglitori che tutti i mazzi su entrambi?",
+                            style = MaterialTheme.typography.bodyMedium,
                         )
                         Text(
-                            text = "Vuoi unirli al tuo account cloud (consigliato per non perdere nulla) oppure sostituirli con i soli dati presenti sul cloud?",
+                            text = "In alternativa puoi scartare i dati locali e scaricare solo quelli del Cloud.",
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -412,7 +436,7 @@ fun MtgManagerApp(
                             stateHolder.completeCloudMigration(LocalMigrationChoice.MERGE_LOCAL_AND_CLOUD)
                         },
                     ) {
-                        Text("Unisci locale + Cloud")
+                        Text("Unisci entrambi (Consigliato)")
                     }
                 },
                 dismissButton = {

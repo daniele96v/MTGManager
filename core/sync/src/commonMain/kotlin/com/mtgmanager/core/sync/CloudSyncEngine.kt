@@ -141,6 +141,7 @@ class CloudSyncEngine(
         val needsMigrationChoice = previousUserId != session.userId && inspection.hasMeaningfulData
 
         if (needsMigrationChoice) {
+            val cloudSummary = runCatching { fetchCloudDataSummary(_status.value.config, session) }.getOrNull()
             _status.update {
                 it.copy(
                     isAuthBusy = false,
@@ -150,6 +151,7 @@ class CloudSyncEngine(
                     connectionState = SyncConnectionState.SYNCED,
                     pendingMigrationPrompt = true,
                     localDataSummary = inspection.summaryIt(),
+                    cloudDataSummary = cloudSummary,
                     lastError = null,
                 )
             }
@@ -167,6 +169,7 @@ class CloudSyncEngine(
                     userId = session.userId,
                     pendingMigrationPrompt = false,
                     localDataSummary = null,
+                    cloudDataSummary = null,
                     lastError = null,
                 )
             }
@@ -174,11 +177,24 @@ class CloudSyncEngine(
         }
     }
 
+    private suspend fun fetchCloudDataSummary(config: SupabaseConfig, session: AuthSession): String {
+        val decksJson = supabaseClient.fetchDeltaJson(config, session.accessToken, CloudSyncLocalStore.ENTITY_DECKS, null, limit = 1000, offset = 0)
+        val entriesJson = supabaseClient.fetchDeltaJson(config, session.accessToken, CloudSyncLocalStore.ENTITY_COLLECTION_ENTRIES, null, limit = 1000, offset = 0)
+        val activeDecks = supabaseClient.json.decodeFromString<List<RemoteDeckDto>>(decksJson).count { it.deletedAt == null }
+        val activeEntries = supabaseClient.json.decodeFromString<List<RemoteCollectionEntryDto>>(entriesJson).count { it.deletedAt == null }
+        val parts = buildList {
+            if (activeDecks > 0) add("$activeDecks mazzi")
+            if (activeEntries > 0) add("$activeEntries carte in collezione")
+        }
+        return if (parts.isEmpty()) "Nessun dato ancora presente sul Cloud (account vuoto)" else parts.joinToString(", ")
+    }
+
     suspend fun completeMigration(choice: LocalMigrationChoice) = withContext(ioDispatcher) {
         _status.update {
             it.copy(
                 pendingMigrationPrompt = false,
                 localDataSummary = null,
+                cloudDataSummary = null,
                 lastError = null,
             )
         }
@@ -331,8 +347,10 @@ class CloudSyncEngine(
         config: SupabaseConfig,
         session: AuthSession,
     ): Pair<Int, Int> {
-        val pushed = pushOutbox(config, session)
+        // Pull first so deterministic LWW resolves against any newer remote rows before pushing outbox,
+        // ensuring stale local copies never overwrite newer server edits during a merge.
         val pulled = pullAllDeltas(config, session)
+        val pushed = pushOutbox(config, session)
         return pushed to pulled
     }
 

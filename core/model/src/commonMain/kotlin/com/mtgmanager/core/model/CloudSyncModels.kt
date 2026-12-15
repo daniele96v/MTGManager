@@ -47,6 +47,7 @@ data class CloudSyncStatus(
     val isSyncing: Boolean = false,
     val pendingMigrationPrompt: Boolean = false,
     val localDataSummary: String? = null,
+    val cloudDataSummary: String? = null,
     val lastSyncedAt: Long? = null,
     val lastSummary: String? = null,
     val lastError: String? = null,
