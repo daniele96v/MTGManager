@@ -591,3 +591,11 @@ WHERE cards_fts MATCH :ftsQuery
   AND c.layout != 'art_series'
 ORDER BY CASE WHEN c.layout = 'normal' THEN 0 ELSE 1 END, c.is_promo ASC, c.released_at DESC
 LIMIT 40;
+
+selectRepresentativeCardsByOracleIds:
+SELECT scryfall_id, oracle_id, name, layout, is_promo, released_at
+FROM cards
+WHERE oracle_id IN :oracleIds
+  AND is_token = 0
+  AND layout != 'art_series'
+ORDER BY CASE WHEN layout = 'normal' THEN 0 ELSE 1 END, is_promo ASC, released_at DESC;

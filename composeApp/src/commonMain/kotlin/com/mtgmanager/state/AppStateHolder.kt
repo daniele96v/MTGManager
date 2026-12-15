@@ -48,6 +48,7 @@ import com.mtgmanager.core.model.PersistedScanSessionCodec
 import com.mtgmanager.core.model.PersistedScanSessionItemDto
 import com.mtgmanager.core.model.PriceMetric
 import com.mtgmanager.core.model.PriceStore
+import com.mtgmanager.core.model.ResolvedEdhrecRecommendation
 import com.mtgmanager.core.model.SetRecord
 import com.mtgmanager.core.model.SyncConnectionState
 import com.mtgmanager.core.model.ValuationSnapshotRecord
@@ -178,9 +179,12 @@ data class AppUiState(
     // Commander Bracket & Spellbook Combo Analysis (per deckId)
     val deckBracketAnalyses: Map<String, CommanderDeckAnalysis> = emptyMap(),
     val deckAnalysisLoadingIds: Set<String> = emptySet(),
-    // EDHREC Commander Profile & Type Averages (per deckId)
+    // EDHREC Commander Profile, Type Averages & Categorized Card Recommendations (per deckId)
     val edhrecCommanderProfiles: Map<String, EdhrecCommanderProfile> = emptyMap(),
+    val edhrecRecommendationsByDeck: Map<String, List<ResolvedEdhrecRecommendation>> = emptyMap(),
     val edhrecLoadingIds: Set<String> = emptySet(),
+    // When a Commander deck is created with an initial Commander, auto-focus EDHREC Top Cards tab
+    val autoOpenEdhrecForDeckId: String? = null,
     // Automatic Startup App Update Check (Android) & Manual Check
     val appUpdate: AppUpdateUiState = AppUpdateUiState(),
 ) {
@@ -777,12 +781,27 @@ class AppStateHolder(
         name: String,
         format: MtgFormat,
         description: String?,
+        initialCommander: CatalogCardSummary? = null,
     ) {
         val repo = deckRepository ?: return
         scope.launch(Dispatchers.IO) {
             val saved = repo.createOrUpdateDeck(id, name, format, description)
+            if (id == null && initialCommander != null && format.usesCommander) {
+                repo.addCardToDeck(
+                    deckId = saved.id,
+                    scryfallId = initialCommander.scryfallId,
+                    oracleId = initialCommander.oracleId,
+                    board = DeckBoard.COMMANDER,
+                    quantity = 1,
+                )
+                _uiState.update { it.copy(autoOpenEdhrecForDeckId = saved.id) }
+            }
             selectDeck(saved.id)
         }
+    }
+
+    fun consumeAutoOpenEdhrecForDeck() {
+        _uiState.update { it.copy(autoOpenEdhrecForDeckId = null) }
     }
 
     fun deleteDeck(deckId: String) {
@@ -1381,9 +1400,17 @@ class AppStateHolder(
 
         val cached = edhrecCommanderSlugCache[slug]
         if (!force && cached != null) {
-            if (_uiState.value.edhrecCommanderProfiles[deckId]?.slug != cached.slug) {
-                _uiState.update { state ->
-                    state.copy(edhrecCommanderProfiles = state.edhrecCommanderProfiles + (deckId to cached))
+            val alreadyResolved = _uiState.value.edhrecCommanderProfiles[deckId]?.slug == cached.slug &&
+                _uiState.value.edhrecRecommendationsByDeck[deckId]?.isNotEmpty() == true
+            if (!alreadyResolved) {
+                scope.launch(Dispatchers.IO) {
+                    val resolved = resolveRecommendationsForProfile(cached)
+                    _uiState.update { state ->
+                        state.copy(
+                            edhrecCommanderProfiles = state.edhrecCommanderProfiles + (deckId to cached),
+                            edhrecRecommendationsByDeck = state.edhrecRecommendationsByDeck + (deckId to resolved),
+                        )
+                    }
                 }
             }
             return
@@ -1395,9 +1422,11 @@ class AppStateHolder(
             client.fetchCommanderProfile(commanderName).fold(
                 onSuccess = { profile ->
                     edhrecCommanderSlugCache[slug] = profile
+                    val resolved = resolveRecommendationsForProfile(profile)
                     _uiState.update { state ->
                         state.copy(
                             edhrecCommanderProfiles = state.edhrecCommanderProfiles + (deckId to profile),
+                            edhrecRecommendationsByDeck = state.edhrecRecommendationsByDeck + (deckId to resolved),
                             edhrecLoadingIds = state.edhrecLoadingIds - deckId,
                         )
                     }
@@ -1408,6 +1437,51 @@ class AppStateHolder(
                     }
                 },
             )
+        }
+    }
+
+    private suspend fun resolveRecommendationsForProfile(
+        profile: EdhrecCommanderProfile,
+    ): List<ResolvedEdhrecRecommendation> {
+        val allPairs = profile.recommendationSections.flatMap { sec ->
+            sec.cards.map { it.oracleId to it.name }
+        }
+        if (allPairs.isEmpty()) return emptyList()
+
+        val s = _uiState.value
+        val currency = if (s.priceStore == PriceStore.CARDHOARDER) Currency.TIX else s.displayCurrency
+        val lookupsByNorm = catalogRepository?.resolveCardsByOracleOrName(
+            cards = allPairs,
+            store = s.priceStore,
+            metric = s.priceMetric,
+            displayCurrency = s.displayCurrency,
+        ).orEmpty()
+
+        val resolvedOracles = lookupsByNorm.values.map { it.oracleId }.distinct()
+        val ownedByOracle = if (resolvedOracles.isNotEmpty() && collectionRepository != null) {
+            collectionRepository.getOwnedQuantitiesForOracles(resolvedOracles)
+        } else {
+            emptyMap()
+        }
+
+        return profile.recommendationSections.flatMap { sec ->
+            sec.cards.map { rec ->
+                val meta = lookupsByNorm[rec.name.trim().lowercase()]
+                ResolvedEdhrecRecommendation(
+                    recommendation = rec,
+                    sectionKey = sec.key,
+                    scryfallId = meta?.scryfallId,
+                    oracleId = meta?.oracleId ?: rec.oracleId,
+                    manaCost = meta?.manaCost,
+                    typeLine = meta?.typeLine,
+                    setCode = meta?.setCode,
+                    imageUriSmall = meta?.imageUriSmall,
+                    imageUriNormal = meta?.imageUriNormal,
+                    unitPrice = meta?.priceForFinish(CardFinish.NONFOIL),
+                    priceCurrency = meta?.priceCurrency ?: currency,
+                    ownedQuantity = meta?.oracleId?.let { ownedByOracle[it] } ?: 0,
+                )
+            }
         }
     }
 

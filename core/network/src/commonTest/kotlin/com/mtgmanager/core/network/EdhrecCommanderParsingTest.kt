@@ -32,7 +32,22 @@ class EdhrecCommanderParsingTest {
                     "rank": 1,
                     "salt": 1.79,
                     "slug": "yshtola-nights-blessed"
-                  }
+                  },
+                  "cardlists": [
+                    {
+                      "header": "Top Cards",
+                      "tag": "topcards",
+                      "cardviews": [
+                        {
+                          "id": "75bbe89f-09af-494e-b58e-271f64bde4b5",
+                          "name": "Snuff Out",
+                          "num_decks": 47599,
+                          "potential_decks": 62798,
+                          "synergy": 0.643
+                        }
+                      ]
+                    }
+                  ]
                 }
               }
             }
@@ -50,5 +65,10 @@ class EdhrecCommanderParsingTest {
         assertEquals(2, profile.topThemes.size)
         assertEquals("Control", profile.topThemes.first().name)
         assertEquals(16595, profile.bracketDistribution[3])
+        assertEquals(1, profile.recommendationSections.size)
+        assertEquals("Top Cards", profile.recommendationSections.first().labelIt)
+        assertEquals("Snuff Out", profile.recommendationSections.first().cards.first().name)
+        assertEquals(76, profile.recommendationSections.first().cards.first().inclusionPercent)
+        assertEquals(64, profile.recommendationSections.first().cards.first().synergyPercent)
     }
 }

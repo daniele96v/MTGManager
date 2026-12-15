@@ -67,6 +67,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -103,6 +104,7 @@ import com.mtgmanager.core.model.LegalityStatus
 import com.mtgmanager.core.model.MoneyFormatter
 import com.mtgmanager.core.model.MtgFormat
 import com.mtgmanager.core.model.PriceStore
+import com.mtgmanager.core.model.ResolvedEdhrecRecommendation
 import com.mtgmanager.core.model.ValidationSeverity
 import com.mtgmanager.core.ui.adaptive.LocalWindowWidthClass
 import com.mtgmanager.core.ui.adaptive.MasterDetailLayout
@@ -121,9 +123,10 @@ import kotlin.math.roundToInt
 
 private enum class DeckDetailTab(val labelIt: String) {
     LIST("Carte"),
+    EDHREC("EDHREC"),
     COMBOS("Combo"),
     STATS("Statistiche"),
-    HAND("Mano Iniziale"),
+    HAND("Mano"),
 }
 
 private enum class DeckGroupBy(val labelIt: String) {
@@ -146,10 +149,13 @@ fun DecksScreen(
     deckAnalysisLoadingIds: Set<String> = emptySet(),
     onRefreshDeckBracketAndCombos: () -> Unit = {},
     edhrecCommanderProfiles: Map<String, EdhrecCommanderProfile> = emptyMap(),
+    edhrecRecommendationsByDeck: Map<String, List<ResolvedEdhrecRecommendation>> = emptyMap(),
     edhrecLoadingIds: Set<String> = emptySet(),
+    autoOpenEdhrecForDeckId: String? = null,
+    onConsumeAutoOpenEdhrec: () -> Unit = {},
     onRefreshEdhrecProfile: () -> Unit = {},
     onSelectDeck: (String?) -> Unit,
-    onSaveDeck: (id: String?, name: String, format: MtgFormat, description: String?) -> Unit,
+    onSaveDeck: (id: String?, name: String, format: MtgFormat, description: String?, initialCommander: CatalogCardSummary?) -> Unit,
     onDeleteDeck: (String) -> Unit,
     onAddCardToDeck: (deckId: String, scryfallId: String, oracleId: String, board: DeckBoard) -> Unit,
     onAdjustDeckCardQty: (deckCardId: String, delta: Int) -> Unit,
@@ -176,6 +182,7 @@ fun DecksScreen(
     var showDeckEditor by remember { mutableStateOf(false) }
     var editingDeck by remember { mutableStateOf<DeckRecord?>(null) }
     var showAddCardPicker by remember { mutableStateOf(false) }
+    var addCardPickerInitialBoard by remember { mutableStateOf(DeckBoard.MAIN) }
     var showBracketBreakdownDialog by remember { mutableStateOf(false) }
     var activeTab by remember(effectiveDeck?.deck?.id) { mutableStateOf(DeckDetailTab.LIST) }
 
@@ -183,6 +190,14 @@ fun DecksScreen(
     LaunchedEffect(widthClass.supportsMasterDetail, selectedDeckId, effectiveDeck?.deck?.id) {
         if (widthClass.supportsMasterDetail && selectedDeckId == null && effectiveDeck != null) {
             onSelectDeck(effectiveDeck.deck.id)
+        }
+    }
+
+    // Auto-open EDHREC Top Cards tab right after creating a new Commander deck with a chosen Commander
+    LaunchedEffect(autoOpenEdhrecForDeckId, effectiveDeck?.deck?.id) {
+        if (autoOpenEdhrecForDeckId != null && autoOpenEdhrecForDeckId == effectiveDeck?.deck?.id) {
+            activeTab = DeckDetailTab.EDHREC
+            onConsumeAutoOpenEdhrec()
         }
     }
 
@@ -310,10 +325,12 @@ fun DecksScreen(
                     DeckRoleAnalyzer.analyze(effectiveDeck.deck.format, selectedDeckCards)
                 }
                 val edhrecProfile = edhrecCommanderProfiles[effectiveDeck.deck.id]
+                val edhrecRecommendations = edhrecRecommendationsByDeck[effectiveDeck.deck.id].orEmpty()
                 val isEdhrecLoading = effectiveDeck.deck.id in edhrecLoadingIds
-                val hasCommander = remember(selectedDeckCards) {
-                    selectedDeckCards.any { it.entry.board == DeckBoard.COMMANDER }
+                val commanderCard = remember(selectedDeckCards) {
+                    selectedDeckCards.firstOrNull { it.entry.board == DeckBoard.COMMANDER }
                 }
+                val hasCommander = commanderCard != null
 
                 Column(modifier = Modifier.fillMaxSize()) {
                     // Responsive Deck Header (1 row on Desktop, 2 clean rows on Mobile so title never wraps vertically)
@@ -369,6 +386,7 @@ fun DecksScreen(
                             FilledTonalButton(
                                 onClick = {
                                     onDeckCardSearchChange("")
+                                    addCardPickerInitialBoard = DeckBoard.MAIN
                                     showAddCardPicker = true
                                 },
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -566,13 +584,23 @@ fun DecksScreen(
                         }
                     }
 
-                    PrimaryTabRow(selectedTabIndex = activeTab.ordinal) {
-                        DeckDetailTab.entries.forEach { tab ->
-                            val tabLabel = if (tab == DeckDetailTab.COMBOS) {
-                                val count = deckAnalysis?.includedCombos?.size ?: 0
-                                if (count > 0) "Combo ($count)" else "Combo"
-                            } else {
-                                tab.labelIt
+                    val availableTabs = remember(effectiveDeck.deck.format) {
+                        if (effectiveDeck.deck.format.usesCommander) {
+                            DeckDetailTab.entries
+                        } else {
+                            DeckDetailTab.entries.filter { it != DeckDetailTab.EDHREC }
+                        }
+                    }
+                    val selectedTabIdx = availableTabs.indexOf(activeTab).coerceAtLeast(0)
+                    val tabItemsContent: @Composable () -> Unit = {
+                        availableTabs.forEach { tab ->
+                            val tabLabel = when (tab) {
+                                DeckDetailTab.COMBOS -> {
+                                    val count = deckAnalysis?.includedCombos?.size ?: 0
+                                    if (count > 0) "Combo ($count)" else "Combo"
+                                }
+
+                                else -> tab.labelIt
                             }
                             Tab(
                                 selected = activeTab == tab,
@@ -581,8 +609,17 @@ fun DecksScreen(
                             )
                         }
                     }
+                    if (widthClass.supportsMasterDetail) {
+                        PrimaryTabRow(selectedTabIndex = selectedTabIdx, tabs = tabItemsContent)
+                    } else {
+                        PrimaryScrollableTabRow(
+                            selectedTabIndex = selectedTabIdx,
+                            edgePadding = 12.dp,
+                            tabs = tabItemsContent,
+                        )
+                    }
 
-                    when (activeTab) {
+                    when (availableTabs[selectedTabIdx]) {
                         DeckDetailTab.LIST -> DeckCardListTab(
                             deck = effectiveDeck.deck,
                             cards = selectedDeckCards,
@@ -602,8 +639,28 @@ fun DecksScreen(
                             onCopyCardName = onCopyCardName,
                             onOpenAddCard = {
                                 onDeckCardSearchChange("")
+                                addCardPickerInitialBoard = DeckBoard.MAIN
                                 showAddCardPicker = true
                             },
+                        )
+
+                        DeckDetailTab.EDHREC -> EdhrecSuggestionsTab(
+                            hasCommander = hasCommander,
+                            commanderName = commanderCard?.cardName,
+                            edhrecProfile = edhrecProfile,
+                            recommendations = edhrecRecommendations,
+                            currentDeckCards = selectedDeckCards,
+                            isLoading = isEdhrecLoading,
+                            onRefreshEdhrec = onRefreshEdhrecProfile,
+                            onAddRecommendedCard = { scryId, oraId ->
+                                onAddCardToDeck(effectiveDeck.deck.id, scryId, oraId, DeckBoard.MAIN)
+                            },
+                            onOpenPickCommander = {
+                                onDeckCardSearchChange("")
+                                addCardPickerInitialBoard = DeckBoard.COMMANDER
+                                showAddCardPicker = true
+                            },
+                            onCopyCardName = onCopyCardName,
                         )
 
                         DeckDetailTab.COMBOS -> DeckCombosTab(
@@ -648,14 +705,19 @@ fun DecksScreen(
     if (showDeckEditor || editingDeck != null) {
         DeckEditorDialog(
             initial = editingDeck,
-            onSave = { name, format, desc ->
-                onSaveDeck(editingDeck?.id, name, format, desc)
+            commanderSearchQuery = deckCardSearchQuery,
+            commanderSearchResults = deckCardSearchResults,
+            onCommanderSearchChange = onDeckCardSearchChange,
+            onSave = { name, format, desc, initialCommander ->
+                onSaveDeck(editingDeck?.id, name, format, desc, initialCommander)
                 showDeckEditor = false
                 editingDeck = null
+                onDeckCardSearchChange("")
             },
             onDismiss = {
                 showDeckEditor = false
                 editingDeck = null
+                onDeckCardSearchChange("")
             },
         )
     }
@@ -664,6 +726,7 @@ fun DecksScreen(
         QuickAddDeckCardDialog(
             deckName = effectiveDeck.deck.name,
             usesCommander = effectiveDeck.deck.format.usesCommander,
+            initialBoard = addCardPickerInitialBoard,
             query = deckCardSearchQuery,
             results = deckCardSearchResults,
             onQueryChange = onDeckCardSearchChange,
@@ -1418,18 +1481,39 @@ private fun OpeningHandSimulatorTab(
 @Composable
 private fun DeckEditorDialog(
     initial: DeckRecord?,
-    onSave: (name: String, format: MtgFormat, description: String?) -> Unit,
+    commanderSearchQuery: String,
+    commanderSearchResults: List<CatalogCardSummary>,
+    onCommanderSearchChange: (String) -> Unit,
+    onSave: (name: String, format: MtgFormat, description: String?, initialCommander: CatalogCardSummary?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var name by remember(initial) { mutableStateOf(initial?.name.orEmpty()) }
     var format by remember(initial) { mutableStateOf(initial?.format ?: MtgFormat.COMMANDER) }
     var description by remember(initial) { mutableStateOf(initial?.description.orEmpty()) }
+    var selectedCommander by remember(initial) { mutableStateOf<CatalogCardSummary?>(null) }
+
+    val commanderCandidates = remember(commanderSearchResults) {
+        val legendary = commanderSearchResults.filter {
+            it.typeLine.contains("Legendary", ignoreCase = true) &&
+                (it.typeLine.contains("Creature", ignoreCase = true) ||
+                    it.typeLine.contains("Planeswalker", ignoreCase = true) ||
+                    it.typeLine.contains("Vehicle", ignoreCase = true) ||
+                    it.typeLine.contains("Background", ignoreCase = true))
+        }
+        (if (legendary.isNotEmpty()) legendary else commanderSearchResults).take(8)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "Nuovo Mazzo" else "Modifica Mazzo") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -1447,6 +1531,119 @@ private fun DeckEditorDialog(
                         )
                     }
                 }
+
+                if (initial == null && format.usesCommander) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Comandante (opzionale — apre subito le Top Cards EDHREC)",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                        val picked = selectedCommander
+                        if (picked != null) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                ) {
+                                    CardThumbnail(
+                                        imageUrl = picked.imageUriSmall ?: picked.imageUriNormal,
+                                        contentDescription = picked.name,
+                                        cornerRadius = 4.dp,
+                                        modifier = Modifier.width(32.dp),
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = picked.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = picked.typeLine,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            selectedCommander = null
+                                            onCommanderSearchChange("")
+                                        },
+                                        modifier = Modifier.size(28.dp),
+                                    ) {
+                                        Icon(Icons.Outlined.Close, contentDescription = "Rimuovi comandante", modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                        } else {
+                            OutlinedTextField(
+                                value = commanderSearchQuery,
+                                onValueChange = onCommanderSearchChange,
+                                placeholder = { Text("Cerca comandante (es. Y'shtola, Atraxa…)") },
+                                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            if (commanderSearchQuery.trim().length >= 2 && commanderCandidates.isNotEmpty()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    commanderCandidates.forEach { card ->
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    selectedCommander = card
+                                                    if (name.isBlank()) {
+                                                        name = card.name.substringBefore(" // ")
+                                                    }
+                                                },
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                            ) {
+                                                CardThumbnail(
+                                                    imageUrl = card.imageUriSmall ?: card.imageUriNormal,
+                                                    contentDescription = card.name,
+                                                    cornerRadius = 4.dp,
+                                                    modifier = Modifier.width(28.dp),
+                                                )
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = card.name,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                    Text(
+                                                        text = card.typeLine,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
@@ -1460,9 +1657,16 @@ private fun DeckEditorDialog(
         confirmButton = {
             Button(
                 enabled = name.trim().isNotEmpty(),
-                onClick = { onSave(name.trim(), format, description.takeIf { it.isNotBlank() }) },
+                onClick = {
+                    onSave(
+                        name.trim(),
+                        format,
+                        description.takeIf { it.isNotBlank() },
+                        if (format.usesCommander) selectedCommander else null,
+                    )
+                },
             ) {
-                Text("Salva")
+                Text(if (initial == null && selectedCommander != null) "Crea e vedi Top Cards" else "Salva")
             }
         },
     )
@@ -1473,13 +1677,14 @@ private fun DeckEditorDialog(
 private fun QuickAddDeckCardDialog(
     deckName: String,
     usesCommander: Boolean,
+    initialBoard: DeckBoard = DeckBoard.MAIN,
     query: String,
     results: List<CatalogCardSummary>,
     onQueryChange: (String) -> Unit,
     onAddCard: (CatalogCardSummary, DeckBoard) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var selectedBoard by remember { mutableStateOf(DeckBoard.MAIN) }
+    var selectedBoard by remember(initialBoard) { mutableStateOf(initialBoard) }
 
     AlertDialog(
         onDismissRequest = onDismiss,

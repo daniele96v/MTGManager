@@ -131,12 +131,50 @@ data class EdhrecCommanderProfile(
     val avgBattle: Int = 0,
     val topThemes: List<EdhrecThemeStat> = emptyList(),
     val bracketDistribution: Map<Int, Int> = emptyMap(),
+    val recommendationSections: List<EdhrecRecommendationSection> = emptyList(),
 )
 
 @Serializable
 data class EdhrecThemeStat(
     val name: String,
     val count: Int,
+)
+
+@Serializable
+data class EdhrecRecommendationCard(
+    val name: String,
+    val oracleId: String? = null,
+    val inclusionPercent: Int = 0,
+    val synergyPercent: Int = 0,
+    val numDecks: Int = 0,
+    val potentialDecks: Int = 0,
+)
+
+@Serializable
+data class EdhrecRecommendationSection(
+    val key: String,
+    val headerEn: String,
+    val labelIt: String,
+    val cards: List<EdhrecRecommendationCard>,
+)
+
+/**
+ * EDHREC recommendation enriched with local `catalog.db` metadata (Scryfall printing, HD artwork,
+ * Cardmarket/active-store price) and the user's owned quantity in Collection.
+ */
+data class ResolvedEdhrecRecommendation(
+    val recommendation: EdhrecRecommendationCard,
+    val sectionKey: String,
+    val scryfallId: String?,
+    val oracleId: String?,
+    val manaCost: String?,
+    val typeLine: String?,
+    val setCode: String?,
+    val imageUriSmall: String?,
+    val imageUriNormal: String?,
+    val unitPrice: Double?,
+    val priceCurrency: Currency,
+    val ownedQuantity: Int,
 )
 
 /**

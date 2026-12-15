@@ -957,6 +957,52 @@ class CatalogRepository(
         )
     }
 
+    /**
+     * Batch-resolves EDHREC recommended cards (`oracleId` + fallback `name`) against `catalog.db`
+     * to attach local Scryfall printings, HD artwork, and active-store prices.
+     */
+    suspend fun resolveCardsByOracleOrName(
+        cards: List<Pair<String?, String>>,
+        store: PriceStore,
+        metric: PriceMetric,
+        displayCurrency: Currency,
+    ): Map<String, CatalogCardLookup> = withContext(ioDispatcher) {
+        if (cards.isEmpty()) return@withContext emptyMap()
+        val oracleIds = cards.mapNotNull { it.first?.takeIf { id -> id.isNotBlank() } }.distinct()
+        val scryfallByOracle = HashMap<String, String>(oracleIds.size)
+        oracleIds.chunked(350).forEach { chunk ->
+            queries.selectRepresentativeCardsByOracleIds(chunk).executeAsList().forEach { row ->
+                scryfallByOracle.putIfAbsent(row.oracle_id, row.scryfall_id)
+            }
+        }
+
+        val scryfallByNormName = HashMap<String, String>(cards.size)
+        cards.forEach { (oracleId, rawName) ->
+            val norm = rawName.trim().lowercase()
+            if (norm.isEmpty() || norm in scryfallByNormName) return@forEach
+            val fromOracle = oracleId?.let { scryfallByOracle[it] }
+            if (fromOracle != null) {
+                scryfallByNormName[norm] = fromOracle
+            } else {
+                val front = rawName.substringBefore(" // ").trim().lowercase()
+                val hit = queries.selectCardForImportByName(front, "$front // %").executeAsOneOrNull()
+                if (hit != null) {
+                    scryfallByNormName[norm] = hit.scryfall_id
+                }
+            }
+        }
+
+        val metadataById = getCardsMetadataByIds(
+            scryfallIds = scryfallByNormName.values.distinct(),
+            store = store,
+            metric = metric,
+            displayCurrency = displayCurrency,
+        )
+        scryfallByNormName.mapNotNull { (norm, scryId) ->
+            metadataById[scryId]?.let { norm to it }
+        }.toMap()
+    }
+
     private fun pickMetric(primary: Double?, low: Double?, avg: Double?, metric: PriceMetric): Double? = when (metric) {
         PriceMetric.TREND -> primary ?: avg ?: low
         PriceMetric.LOW -> low ?: primary
