@@ -768,7 +768,9 @@ class CatalogRepository(
         store: PriceStore = PriceStore.DEFAULT,
         metric: PriceMetric = PriceMetric.TREND,
         displayCurrency: Currency = Currency.EUR,
+        lockedSetCodes: Set<String> = emptySet(),
     ): CatalogCardDetail? {
+        val lockedLower = lockedSetCodes.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
         val matchedScryfallId = withContext(ioDispatcher) {
             val setLower = candidate.setCodeHint?.lowercase()?.takeIf { it.isNotBlank() }
             val setCandidates = (listOfNotNull(candidate.setCodeHint) + candidate.allSetCodeCandidates)
@@ -783,7 +785,19 @@ class CatalogRepository(
                 }
                 .distinct()
 
-            // 1. Exact (set_code, collector_number) across all extracted footer candidates —
+            // 1a. If user locked one or more sets (ManaBox Set Locking), try (lockedSet, collectorNumber) first!
+            if (lockedLower.isNotEmpty() && collectorCandidates.isNotEmpty()) {
+                val orderedLocked = (setCandidates.filter { it in lockedLower } + lockedLower).distinct()
+                for (s in orderedLocked) {
+                    for (num in collectorCandidates) {
+                        queries.selectCardForImportBySetCollector(s, num).executeAsOneOrNull()?.let {
+                            return@withContext it.scryfall_id
+                        }
+                    }
+                }
+            }
+
+            // 1b. Exact (set_code, collector_number) across all extracted footer candidates —
             // 100% language-independent offline match (handles Italian, Japanese, German, etc.!)
             for (s in setCandidates) {
                 for (num in collectorCandidates) {
@@ -793,12 +807,18 @@ class CatalogRepository(
                 }
             }
 
-            // 2. Exact title matches (preferring detected set if present)
+            // 2. Exact title matches (preferring locked sets first, then detected set, then any set)
             for (title in candidate.titleCandidates) {
                 val nameLower = title.trim().lowercase()
                 if (nameLower.length < 3) continue
                 val frontFaceLike = "$nameLower // %"
 
+                if (lockedLower.isNotEmpty()) {
+                    for (lockedSet in lockedLower) {
+                        queries.selectCardForImportByNameAndSet(lockedSet, nameLower, frontFaceLike)
+                            .executeAsOneOrNull()?.let { return@withContext it.scryfall_id }
+                    }
+                }
                 if (setLower != null) {
                     queries.selectCardForImportByNameAndSet(setLower, nameLower, frontFaceLike)
                         .executeAsOneOrNull()?.let { return@withContext it.scryfall_id }
@@ -819,8 +839,10 @@ class CatalogRepository(
                 for (row in hits) {
                     val nameScore = CardScannerParser.similarityScore(title, row.name)
                     val printedScore = row.printed_name?.let { CardScannerParser.similarityScore(title, it) } ?: 0.0
-                    val setBonus = if (setLower != null && row.set_code.equals(setLower, ignoreCase = true)) 0.06 else 0.0
-                    val score = maxOf(nameScore, printedScore) + setBonus
+                    val rowSetLower = row.set_code.lowercase()
+                    val lockBonus = if (lockedLower.isNotEmpty() && rowSetLower in lockedLower) 0.10 else 0.0
+                    val setBonus = if (setLower != null && rowSetLower == setLower) 0.06 else 0.0
+                    val score = maxOf(nameScore, printedScore) + lockBonus + setBonus
                     if (score > bestScore) {
                         bestScore = score
                         bestId = row.scryfall_id
@@ -867,12 +889,26 @@ class CatalogRepository(
             bestId
         } ?: return null
 
-        return getCardDetail(
+        val detail = getCardDetail(
             scryfallId = matchedScryfallId,
             store = store,
             metric = metric,
             displayCurrency = displayCurrency,
-        )
+        ) ?: return null
+
+        // If user locked set(s) and we matched another printing of the same card, snap to the locked set's printing!
+        if (lockedLower.isNotEmpty() && detail.setCode.lowercase() !in lockedLower) {
+            val lockedReprint = detail.reprints.firstOrNull { it.setCode.lowercase() in lockedLower }
+            if (lockedReprint != null) {
+                return getCardDetail(
+                    scryfallId = lockedReprint.scryfallId,
+                    store = store,
+                    metric = metric,
+                    displayCurrency = displayCurrency,
+                ) ?: detail
+            }
+        }
+        return detail
     }
 
     /**
@@ -886,7 +922,9 @@ class CatalogRepository(
         store: PriceStore = PriceStore.DEFAULT,
         metric: PriceMetric = PriceMetric.TREND,
         displayCurrency: Currency = Currency.EUR,
+        lockedSetCodes: Set<String> = emptySet(),
     ): CatalogCardDetail? {
+        val lockedLower = lockedSetCodes.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
         val scryfallId = withContext(ioDispatcher) {
             val setLower = setCode?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
             val num = collectorNumber?.trim()?.takeIf { it.isNotBlank() }
@@ -897,6 +935,10 @@ class CatalogRepository(
             }
             val nameLower = englishName.trim().lowercase()
             val frontFaceLike = "$nameLower // %"
+            for (lockedSet in lockedLower) {
+                queries.selectCardForImportByNameAndSet(lockedSet, nameLower, frontFaceLike)
+                    .executeAsOneOrNull()?.let { return@withContext it.scryfall_id }
+            }
             if (setLower != null) {
                 queries.selectCardForImportByNameAndSet(setLower, nameLower, frontFaceLike)
                     .executeAsOneOrNull()?.let { return@withContext it.scryfall_id }

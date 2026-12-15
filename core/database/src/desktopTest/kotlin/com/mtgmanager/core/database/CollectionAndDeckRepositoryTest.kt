@@ -9,9 +9,12 @@ import com.mtgmanager.core.model.BinderType
 import com.mtgmanager.core.model.CardCondition
 import com.mtgmanager.core.model.CardFinish
 import com.mtgmanager.core.model.CardPriceRecord
+import com.mtgmanager.core.model.CardScanCandidate
 import com.mtgmanager.core.model.CatalogCardImportItem
 import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.DeckBoard
+import com.mtgmanager.core.model.DeckInCollectionGuardException
+import com.mtgmanager.core.model.DisassembleDeckMode
 import com.mtgmanager.core.model.LegalityStatus
 import com.mtgmanager.core.model.ManaColor
 import com.mtgmanager.core.model.MtgFormat
@@ -22,6 +25,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CollectionAndDeckRepositoryTest {
@@ -155,5 +161,196 @@ class CollectionAndDeckRepositoryTest {
         assertEquals(LegalityStatus.LEGAL, alerts.first().previousStatus)
         assertEquals(LegalityStatus.BANNED, alerts.first().newStatus)
         assertEquals(MtgFormat.MODERN, alerts.first().format)
+    }
+
+    private suspend fun seedBoltPrintings(catalogRepo: CatalogRepository) {
+        catalogRepo.upsertSets(
+            listOf(
+                SetRecord("2x2", "Double Masters 2022", "masters", "2022-07-08", 579, null, null, false),
+                SetRecord("m11", "Magic 2011", "core", "2010-07-16", 249, null, null, false),
+            ),
+        )
+        fun bolt(scryId: String, setCode: String, collector: String, released: String) = CatalogCardImportItem(
+            scryfallId = scryId,
+            oracleId = "ora-bolt",
+            name = "Lightning Bolt",
+            printedName = null,
+            lang = "en",
+            setCode = setCode,
+            collectorNumber = collector,
+            layout = "normal",
+            manaCost = "{R}",
+            cmc = 1.0,
+            typeLine = "Instant",
+            oracleText = "Lightning Bolt deals 3 damage to any target.",
+            colorsMask = ManaColor.RED.bit,
+            colorIdentityMask = ManaColor.RED.bit,
+            keywordsCsv = "",
+            rarity = "common",
+            finishesMask = CardFinish.NONFOIL.bit or CardFinish.FOIL.bit,
+            frameEffectsCsv = "",
+            borderColor = "black",
+            artist = "Christopher Moeller",
+            releasedAt = released,
+            power = null,
+            toughness = null,
+            loyalty = null,
+            defense = null,
+            edhrecRank = 10,
+            isToken = false,
+            isReserved = false,
+            isPromo = false,
+            imageUriSmall = null,
+            imageUriNormal = null,
+            imageUriLarge = null,
+            imageUriArtCrop = null,
+            cardmarketId = null,
+            tcgplayerId = null,
+            faces = emptyList(),
+            parts = emptyList(),
+            legalities = mapOf("modern" to "legal", "commander" to "legal"),
+            basePrices = listOf(
+                CardPriceRecord(
+                    scryfallId = scryId,
+                    provider = PriceStore.CARDMARKET,
+                    finish = CardFinish.NONFOIL,
+                    currency = Currency.EUR,
+                    pricePrimary = 2.0,
+                    priceLow = 1.5,
+                    priceAvg = 2.0,
+                    priceBuylist = null,
+                    updatedAt = 1000L,
+                ),
+            ),
+        )
+        catalogRepo.upsertCardsBatch(
+            cards = listOf(
+                bolt("scry-bolt-2x2", "2x2", "117", "2022-07-08"),
+                bolt("scry-bolt-m11", "m11", "149", "2010-07-16"),
+            ),
+            updatedAtMillis = 1000L,
+        )
+    }
+
+    @Test
+    fun collectionDeckLifecycleBuildReconcileSyncAndOneTapDisassemble() = runTest {
+        val bundle = DesktopDatabaseDriverFactory.createInMemory()
+        val catalogRepo = CatalogRepository(bundle.catalogDatabase)
+        val settingsRepo = UserSettingsRepository(bundle.userDatabase)
+        settingsRepo.ensureInitialized()
+        seedOneRing(catalogRepo, modernLegality = "legal", priceEur = 60.0)
+        seedBoltPrintings(catalogRepo)
+
+        val collectionRepo = CollectionRepository(bundle.userDatabase, catalogRepo, deviceId = "test-pc")
+        val deckRepo = DeckRepository(bundle.userDatabase, catalogRepo, collectionRepo, deviceId = "test-pc")
+
+        val binders = collectionRepo.observeActiveBinders().first()
+        val mainBinder = binders.first { it.type == BinderType.COLLECTION }
+        val tradeBinder = binders.first { it.type == BinderType.TRADE }
+
+        // Put 2x Ring in Main and 2x Bolt (M11) in Trade
+        collectionRepo.addToCollection(AddToCollectionRequest(mainBinder.id, "scry-ring", "ora-ring", quantity = 2))
+        collectionRepo.addToCollection(AddToCollectionRequest(tradeBinder.id, "scry-bolt-m11", "ora-bolt", quantity = 2))
+
+        // Deck requests 2x Ring + 2x real Bolt + 1x proxy Bolt (2x2 printing -> 2 real + 1 proxy = 3 total)
+        val deck = deckRepo.createOrUpdateDeck(name = "Burn Ring", format = MtgFormat.MODERN, description = null)
+        deckRepo.addCardToDeck(deck.id, "scry-ring", "ora-ring", DeckBoard.MAIN, quantity = 2)
+        val boltDeckCard = deckRepo.addCardToDeck(deck.id, "scry-bolt-2x2", "ora-bolt", DeckBoard.MAIN, quantity = 2, proxyQuantity = 1)
+        assertEquals(1, boltDeckCard.proxyQuantity)
+        assertEquals(3, boltDeckCard.totalQuantity)
+
+        // Plan build: 4 physical real cards found across regular binders + 1 proxy missing from collection
+        val plan = collectionRepo.planBuildCollectionDeck(deck.id)
+        assertNotNull(plan)
+        assertEquals(5, plan.totalRequiredCards)
+        assertEquals(4, plan.fromBindersCount)
+        assertEquals(1, plan.missingCount)
+
+        // Build Collection Deck (Deck -> Collection, creating the 1 proxy card in the deck binder)
+        val deckBinder = collectionRepo.buildOrSyncCollectionDeckFromDecklist(
+            deckId = deck.id,
+            includeOtherDecks = false,
+            createMissingCards = true,
+        )
+        assertNotNull(deckBinder)
+        assertEquals(BinderType.DECK_BINDER, deckBinder.type)
+        assertEquals(deck.id, deckBinder.linkedDeckId)
+
+        // Verify source_binder_id tracking & sync state
+        val deckBinderEntries = collectionRepo.observeEntriesForBinder(deckBinder.id, PriceStore.CARDMARKET, PriceMetric.TREND, Currency.EUR).first()
+        assertEquals(3, deckBinderEntries.size) // 2x Ring (real), 2x Bolt (real), 1x Bolt (proxy)
+        assertEquals(mainBinder.id, deckBinderEntries.first { it.entry.oracleId == "ora-ring" }.entry.sourceBinderId)
+        assertEquals(tradeBinder.id, deckBinderEntries.first { it.entry.oracleId == "ora-bolt" && !it.entry.isProxy }.entry.sourceBinderId)
+        val initialDiff = collectionRepo.computeCollectionDeckDiff(deck.id)
+        assertNotNull(initialDiff)
+        assertTrue(initialDiff.isInSync)
+
+        // Guard: deleting mounted deck OR raw-deleting its DECK_BINDER must throw DeckInCollectionGuardException
+        assertFailsWith<DeckInCollectionGuardException> { deckRepo.deleteDeck(deck.id) }
+        assertFailsWith<DeckInCollectionGuardException> { collectionRepo.deleteBinder(deckBinder.id) }
+
+        // Mutating decklist does NOT mutate inventory; diff detects mismatch explicitly
+        deckRepo.addCardToDeck(deck.id, "scry-ring", "ora-ring", DeckBoard.MAIN, quantity = 1)
+        val mismatchDiff = collectionRepo.computeCollectionDeckDiff(deck.id)
+        assertNotNull(mismatchDiff)
+        assertEquals(1, mismatchDiff.missingInCollectionCount)
+        assertEquals(1, mismatchDiff.mismatches.count { it.delta > 0 })
+
+        // Sync Collection -> Deck aligns decklist back to physical cards in DECK_BINDER
+        deckRepo.syncDecklistFromCollectionDeck(deck.id)
+        val resyncedDiff = collectionRepo.computeCollectionDeckDiff(deck.id)
+        assertNotNull(resyncedDiff)
+        assertTrue(resyncedDiff.isInSync)
+
+        // 1-tap Disassemble (RETURN_TO_SOURCE_BINDERS) returns each card to its exact origin binder
+        val returnedCount = collectionRepo.disassembleCollectionDeck(
+            deckId = deck.id,
+            mode = DisassembleDeckMode.RETURN_TO_SOURCE_BINDERS,
+        )
+        assertEquals(5, returnedCount)
+        assertNull(collectionRepo.computeCollectionDeckDiff(deck.id))
+
+        val mainAfter = collectionRepo.observeEntriesForBinder(mainBinder.id, PriceStore.CARDMARKET, PriceMetric.TREND, Currency.EUR).first()
+        val tradeAfter = collectionRepo.observeEntriesForBinder(tradeBinder.id, PriceStore.CARDMARKET, PriceMetric.TREND, Currency.EUR).first()
+        assertEquals(2, mainAfter.first { it.entry.oracleId == "ora-ring" }.entry.quantity)
+        assertEquals(2, tradeAfter.first { it.entry.oracleId == "ora-bolt" && !it.entry.isProxy }.entry.quantity)
+
+        // After disassembling, deleting the deck now succeeds cleanly
+        deckRepo.deleteDeck(deck.id)
+        assertTrue(deckRepo.observeDeckSummaries(PriceStore.CARDMARKET, PriceMetric.TREND, Currency.EUR).first().isEmpty())
+    }
+
+    @Test
+    fun collectionProxyEntriesContributeZeroToValuationAndOwnedCount() = runTest {
+        val bundle = DesktopDatabaseDriverFactory.createInMemory()
+        val catalogRepo = CatalogRepository(bundle.catalogDatabase)
+        val settingsRepo = UserSettingsRepository(bundle.userDatabase)
+        settingsRepo.ensureInitialized()
+        seedOneRing(catalogRepo, modernLegality = "legal", priceEur = 60.0)
+
+        val collectionRepo = CollectionRepository(bundle.userDatabase, catalogRepo, deviceId = "test-pc")
+        val mainBinder = collectionRepo.observeActiveBinders().first().first { it.type == BinderType.COLLECTION }
+
+        collectionRepo.addToCollection(AddToCollectionRequest(mainBinder.id, "scry-ring", "ora-ring", quantity = 1, isProxy = false))
+        collectionRepo.addToCollection(AddToCollectionRequest(mainBinder.id, "scry-ring", "ora-ring", quantity = 2, isProxy = true))
+
+        val overview = collectionRepo.observeCollectionOverview(PriceStore.CARDMARKET, PriceMetric.TREND, Currency.EUR).first()
+        assertEquals(60.0, overview.totalValue) // 1 real copy * 60€, 2 proxies = 0€
+        assertEquals(1, collectionRepo.getOwnedQuantityForOracle("ora-ring"))
+    }
+
+    @Test
+    fun scannerSetLockingSnapsMatchedCardToLockedSetPrinting() = runTest {
+        val bundle = DesktopDatabaseDriverFactory.createInMemory()
+        val catalogRepo = CatalogRepository(bundle.catalogDatabase)
+        seedBoltPrintings(catalogRepo)
+
+        val lockedResult = catalogRepo.matchScannedCard(
+            candidate = CardScanCandidate(titleCandidates = listOf("Lightning Bolt")),
+            lockedSetCodes = setOf("M11"),
+        )
+        assertNotNull(lockedResult)
+        assertEquals("scry-bolt-m11", lockedResult.scryfallId)
+        assertEquals("M11", lockedResult.setCode)
     }
 }

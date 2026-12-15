@@ -38,20 +38,26 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -84,7 +90,9 @@ import com.mtgmanager.core.ui.adaptive.MasterDetailLayout
 import com.mtgmanager.core.ui.components.CardGridSize
 import com.mtgmanager.core.ui.components.CardThumbnail
 import com.mtgmanager.core.ui.components.CardVisualGridTile
+import com.mtgmanager.core.ui.components.CollectionDeckStatusBadge
 import com.mtgmanager.core.ui.components.GridSizeSelector
+import com.mtgmanager.core.ui.components.ProxyBadge
 import com.mtgmanager.core.ui.components.ValueHistoryChart
 
 @Composable
@@ -100,7 +108,11 @@ fun CollectionScreen(
     onDeleteBinder: (String) -> Unit,
     onAdjustQuantity: (entryId: String, delta: Int) -> Unit,
     onUpdateEntry: (CollectionEntryRecord) -> Unit,
+    onMoveEntryToBinder: (entryId: String, targetBinderId: String) -> Unit = { _, _ -> },
     onDeleteEntry: (String) -> Unit,
+    onOpenLinkedDeck: (deckId: String) -> Unit = {},
+    onOpenDeckReconcile: (deckId: String) -> Unit = {},
+    onOpenDeckDisassemble: (deckId: String) -> Unit = {},
     onOpenImport: () -> Unit,
     onExportSelectedBinder: () -> Unit,
     onNavigateToCatalog: () -> Unit,
@@ -134,6 +146,10 @@ fun CollectionScreen(
         }
     }
 
+    val regularBinders = remember(overview.binders) { overview.binders.filter { it.binder.isRegularBinder } }
+    val deckBinders = remember(overview.binders) { overview.binders.filter { it.binder.isDeckBinder } }
+    val listBinders = remember(overview.binders) { overview.binders.filter { it.binder.isList } }
+
     MasterDetailLayout(
         hasSelection = selectedBinderId != null && effectiveBinder != null,
         masterWeight = 0.42f,
@@ -150,14 +166,14 @@ fun CollectionScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Collezione & Binder", style = MaterialTheme.typography.headlineMedium)
+                            Text("Collezione", style = MaterialTheme.typography.headlineMedium)
                             Text(
-                                text = "Valutazione live su ${activeStore.displayName} (${currency.code})",
+                                text = "Valutazione ${activeStore.displayName} (${currency.code})",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (hasCameraScanner) {
                                 IconButton(onClick = onOpenScanner) {
                                     Icon(
@@ -170,21 +186,23 @@ fun CollectionScreen(
                             IconButton(onClick = onOpenImport) {
                                 Icon(Icons.Outlined.UploadFile, contentDescription = "Importa TXT/CSV")
                             }
-                            FilledTonalButton(onClick = { showCreateBinderDialog = true }) {
-                                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            FilledTonalButton(
+                                onClick = { showCreateBinderDialog = true },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.size(4.dp))
-                                Text("Binder")
+                                Text("Nuovo")
                             }
                         }
                     }
                 }
 
-                // Total Value + Historical Valuation Chart
+                // Clean borderless tonal Portfolio Summary + Historical Chart
                 item {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
@@ -192,7 +210,7 @@ fun CollectionScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
-                                text = "Valore Totale Collezione (${activeStore.displayName})",
+                                text = "Valore Totale (${activeStore.displayName})",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -203,13 +221,16 @@ fun CollectionScreen(
                                 color = MaterialTheme.colorScheme.primary,
                             )
                             Text(
-                                text = "${overview.totalCards} carte totali · ${overview.uniqueCards} stampe uniche",
+                                text = "${overview.totalCards} carte · ${overview.uniqueCards} stampe uniche",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                            )
                             Text(
-                                text = if (selectedBinderId == null) "Storico Valore Totale" else "Storico Valore Raccoglitore",
+                                text = if (selectedBinderId == null) "Andamento Collezione" else "Andamento Contenitore",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -221,15 +242,49 @@ fun CollectionScreen(
                     }
                 }
 
-                // Binders list
-                items(overview.binders, key = { it.binder.id }) { summary ->
-                    val isSelected = summary.binder.id == effectiveBinder?.binder?.id && widthClass.supportsMasterDetail
-                    BinderRowCard(
-                        summary = summary,
-                        selected = isSelected,
-                        onClick = { onSelectBinder(summary.binder.id) },
-                        onEdit = { editingBinder = summary.binder },
-                    )
+                if (regularBinders.isNotEmpty()) {
+                    item(key = "sec-regular") {
+                        CollectionSectionHeader("Raccoglitori (${regularBinders.size})")
+                    }
+                    items(regularBinders, key = { it.binder.id }) { summary ->
+                        val isSelected = summary.binder.id == effectiveBinder?.binder?.id && widthClass.supportsMasterDetail
+                        BinderRowCard(
+                            summary = summary,
+                            selected = isSelected,
+                            onClick = { onSelectBinder(summary.binder.id) },
+                            onEdit = { editingBinder = summary.binder },
+                        )
+                    }
+                }
+
+                if (deckBinders.isNotEmpty()) {
+                    item(key = "sec-decks") {
+                        CollectionSectionHeader("Mazzi in Collezione (${deckBinders.size})")
+                    }
+                    items(deckBinders, key = { it.binder.id }) { summary ->
+                        val isSelected = summary.binder.id == effectiveBinder?.binder?.id && widthClass.supportsMasterDetail
+                        BinderRowCard(
+                            summary = summary,
+                            selected = isSelected,
+                            onClick = { onSelectBinder(summary.binder.id) },
+                            onEdit = { summary.binder.linkedDeckId?.let(onOpenLinkedDeck) },
+                        )
+                    }
+                }
+
+                if (listBinders.isNotEmpty()) {
+                    item(key = "sec-lists") {
+                        CollectionSectionHeader("Liste (${listBinders.size})")
+                    }
+                    items(listBinders, key = { it.binder.id }) { summary ->
+                        val isSelected = summary.binder.id == effectiveBinder?.binder?.id && widthClass.supportsMasterDetail
+                        BinderRowCard(
+                            summary = summary,
+                            selected = isSelected,
+                            onClick = { onSelectBinder(summary.binder.id) },
+                            onEdit = { editingBinder = summary.binder },
+                        )
+                    }
                 }
             }
         },
@@ -271,12 +326,13 @@ fun CollectionScreen(
                     }
 
                     val binderActionsContent: @Composable (Modifier) -> Unit = { actionsMod ->
+                        var showBinderMenu by remember { mutableStateOf(false) }
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = actionsMod,
                         ) {
-                            if (hasCameraScanner) {
+                            if (hasCameraScanner && !effectiveBinder.binder.isDeckBinder) {
                                 IconButton(onClick = onOpenScanner) {
                                     Icon(
                                         imageVector = Icons.Outlined.CameraAlt,
@@ -285,24 +341,56 @@ fun CollectionScreen(
                                     )
                                 }
                             }
-                            IconButton(onClick = onOpenImport) {
-                                Icon(Icons.Outlined.UploadFile, contentDescription = "Importa TXT/CSV")
-                            }
-                            if (binderEntries.isNotEmpty()) {
-                                IconButton(onClick = onExportSelectedBinder) {
-                                    Icon(Icons.Outlined.Download, contentDescription = "Esporta CSV ManaBox")
+                            Box {
+                                IconButton(onClick = { showBinderMenu = true }) {
+                                    Icon(Icons.Outlined.MoreVert, contentDescription = "Altre azioni")
                                 }
-                            }
-                            IconButton(onClick = { editingBinder = effectiveBinder.binder }) {
-                                Icon(Icons.Outlined.Edit, contentDescription = "Modifica raccoglitore")
-                            }
-                            if (effectiveBinder.binder.type == BinderType.CUSTOM) {
-                                IconButton(onClick = { onDeleteBinder(effectiveBinder.binder.id) }) {
-                                    Icon(
-                                        Icons.Outlined.DeleteOutline,
-                                        contentDescription = "Elimina raccoglitore",
-                                        tint = MaterialTheme.colorScheme.error,
-                                    )
+                                DropdownMenu(
+                                    expanded = showBinderMenu,
+                                    onDismissRequest = { showBinderMenu = false },
+                                ) {
+                                    if (!effectiveBinder.binder.isDeckBinder) {
+                                        DropdownMenuItem(
+                                            text = { Text("Importa TXT/CSV") },
+                                            leadingIcon = { Icon(Icons.Outlined.UploadFile, contentDescription = null) },
+                                            onClick = {
+                                                showBinderMenu = false
+                                                onOpenImport()
+                                            },
+                                        )
+                                    }
+                                    if (binderEntries.isNotEmpty()) {
+                                        DropdownMenuItem(
+                                            text = { Text("Esporta CSV ManaBox") },
+                                            leadingIcon = { Icon(Icons.Outlined.Download, contentDescription = null) },
+                                            onClick = {
+                                                showBinderMenu = false
+                                                onExportSelectedBinder()
+                                            },
+                                        )
+                                    }
+                                    if (!effectiveBinder.binder.isDeckBinder) {
+                                        DropdownMenuItem(
+                                            text = { Text("Modifica raccoglitore") },
+                                            leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
+                                            onClick = {
+                                                showBinderMenu = false
+                                                editingBinder = effectiveBinder.binder
+                                            },
+                                        )
+                                    }
+                                    if (effectiveBinder.binder.type == BinderType.CUSTOM) {
+                                        DropdownMenuItem(
+                                            text = { Text("Elimina raccoglitore", color = MaterialTheme.colorScheme.error) },
+                                            leadingIcon = {
+                                                Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                                            },
+                                            onClick = {
+                                                showBinderMenu = false
+                                                onDeleteBinder(effectiveBinder.binder.id)
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -328,6 +416,50 @@ fun CollectionScreen(
                                     .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState()),
                             )
+                        }
+                    }
+
+                    val linkedDeckId = effectiveBinder.binder.linkedDeckId
+                    if (effectiveBinder.binder.isDeckBinder && linkedDeckId != null) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                            ) {
+                                CollectionDeckStatusBadge(mismatchCount = effectiveBinder.mismatchCount)
+                                FilledTonalButton(
+                                    onClick = { onOpenLinkedDeck(linkedDeckId) },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                ) {
+                                    Icon(Icons.Outlined.Style, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.size(4.dp))
+                                    Text("Apri Decklist")
+                                }
+                                if (effectiveBinder.mismatchCount > 0) {
+                                    Button(
+                                        onClick = { onOpenDeckReconcile(linkedDeckId) },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    ) {
+                                        Icon(Icons.Outlined.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.size(4.dp))
+                                        Text("Riconcilia")
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = { onOpenDeckDisassemble(linkedDeckId) },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                ) {
+                                    Text("Smonta Mazzo")
+                                }
+                            }
                         }
                     }
 
@@ -398,10 +530,16 @@ fun CollectionScreen(
                                 CardVisualGridTile(
                                     cardName = item.cardName,
                                     imageUrl = item.imageUriNormal ?: item.imageUriSmall,
-                                    subtitle = "${item.setCode} · ${item.entry.finish.label} · ${item.entry.condition.code}",
+                                    subtitle = listOfNotNull(
+                                        item.setCode,
+                                        item.entry.finish.label,
+                                        item.entry.condition.code,
+                                        item.sourceBinderName?.let { "da $it" },
+                                    ).joinToString(" · "),
                                     priceAmount = item.totalPrice,
                                     priceCurrency = item.priceCurrency,
                                     quantity = item.entry.quantity,
+                                    proxyCount = if (item.entry.isProxy) item.entry.quantity else 0,
                                     onCardClick = { onInspectCollectionCard(item.entry.id, item.entry.scryfallId) },
                                     onCopyName = { onCopyCardName(item.cardName) },
                                     onIncrement = { onAdjustQuantity(item.entry.id, +1) },
@@ -458,8 +596,13 @@ fun CollectionScreen(
     editingEntry?.let { view ->
         EditCollectionEntryDialog(
             item = view,
+            otherBinders = overview.binders.filter { !it.binder.isDeckBinder && it.binder.id != view.entry.binderId },
             onSave = { updated ->
                 onUpdateEntry(updated)
+                editingEntry = null
+            },
+            onMoveToBinder = { targetBinderId ->
+                onMoveEntryToBinder(view.entry.id, targetBinderId)
                 editingEntry = null
             },
             onDelete = {
@@ -469,6 +612,17 @@ fun CollectionScreen(
             onDismiss = { editingEntry = null },
         )
     }
+}
+
+@Composable
+private fun CollectionSectionHeader(title: String) {
+    Text(
+        text = title.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = 4.dp, start = 4.dp),
+    )
 }
 
 @Composable
@@ -483,20 +637,18 @@ private fun BinderRowCard(
         BinderType.TRADE -> Icons.Outlined.SwapHoriz
         BinderType.WISHLIST -> Icons.Outlined.FavoriteBorder
         BinderType.CUSTOM -> Icons.Outlined.FolderOpen
+        BinderType.DECK_BINDER -> Icons.Outlined.Style
     }
     Card(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (selected) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.32f)
             } else {
-                MaterialTheme.colorScheme.surface
+                MaterialTheme.colorScheme.surfaceContainerLow
             },
         ),
-        border = BorderStroke(
-            width = if (selected) 1.5.dp else 1.dp,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-        ),
+        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
@@ -507,8 +659,22 @@ private fun BinderRowCard(
             modifier = Modifier.padding(14.dp),
         ) {
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Column(modifier = Modifier.weight(1f)) {
-                Text(summary.binder.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = summary.binder.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (summary.binder.isDeckBinder) {
+                        CollectionDeckStatusBadge(mismatchCount = summary.mismatchCount)
+                    }
+                }
                 Text(
                     text = "${summary.totalCards} carte · ${summary.uniqueCards} uniche",
                     style = MaterialTheme.typography.bodyMedium,
@@ -529,8 +695,10 @@ private fun BinderRowCard(
                     )
                 }
             }
-            IconButton(onClick = onEdit, modifier = Modifier.size(30.dp)) {
-                Icon(Icons.Outlined.Edit, contentDescription = "Modifica", modifier = Modifier.size(16.dp))
+            if (!summary.binder.isDeckBinder) {
+                IconButton(onClick = onEdit, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.Outlined.Edit, contentDescription = "Modifica", modifier = Modifier.size(16.dp))
+                }
             }
         }
     }
@@ -547,8 +715,7 @@ private fun CollectionEntryRow(
 ) {
     Card(
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onEdit),
@@ -566,9 +733,12 @@ private fun CollectionEntryRow(
                     .clickable(onClick = onOpenInCatalog),
             )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     SelectionContainer(modifier = Modifier.weight(1f, fill = false)) {
                         Text(item.cardName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (item.entry.isProxy) {
+                        ProxyBadge()
                     }
                     IconButton(onClick = onCopyName, modifier = Modifier.size(22.dp)) {
                         Icon(
@@ -584,6 +754,7 @@ private fun CollectionEntryRow(
                     add(item.entry.finish.label)
                     add(item.entry.condition.code)
                     add(item.entry.language.uppercase())
+                    item.sourceBinderName?.let { add("da $it") }
                     if (item.entry.isSigned) add("Signed")
                     if (item.entry.isAltered) add("Altered")
                     if (item.entry.isMisprint) add("Misprint")
@@ -596,10 +767,14 @@ private fun CollectionEntryRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "Tot: ${MoneyFormatter.format(item.totalPrice, item.priceCurrency)}" +
-                        (item.unitPrice?.let { " (${MoneyFormatter.format(it, item.priceCurrency)} cad.)" }.orEmpty()),
+                    text = if (item.entry.isProxy) {
+                        "Proxy · valore ${MoneyFormatter.format(0.0, item.priceCurrency)}"
+                    } else {
+                        "Tot: ${MoneyFormatter.format(item.totalPrice, item.priceCurrency)}" +
+                            (item.unitPrice?.let { " (${MoneyFormatter.format(it, item.priceCurrency)} cad.)" }.orEmpty())
+                    },
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = if (item.entry.isProxy) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -630,7 +805,11 @@ private fun BinderEditorDialog(
     onDismiss: () -> Unit,
 ) {
     var name by remember(initial) { mutableStateOf(initial?.name.orEmpty()) }
-    var type by remember(initial) { mutableStateOf(initial?.type ?: BinderType.CUSTOM) }
+    var type by remember(initial) {
+        mutableStateOf(
+            initial?.type?.takeIf { it != BinderType.DECK_BINDER } ?: BinderType.CUSTOM,
+        )
+    }
     var description by remember(initial) { mutableStateOf(initial?.description.orEmpty()) }
     var includeInValue by remember(initial) { mutableStateOf(initial?.includeInTotalValue ?: type.defaultIncludeInValue) }
 
@@ -646,8 +825,8 @@ private fun BinderEditorDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    BinderType.entries.forEach { t ->
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    BinderType.userSelectableTypes.forEach { t ->
                         FilterChip(
                             selected = type == t,
                             onClick = {
@@ -691,7 +870,9 @@ private fun BinderEditorDialog(
 @Composable
 private fun EditCollectionEntryDialog(
     item: CollectionEntryView,
+    otherBinders: List<BinderSummary>,
     onSave: (CollectionEntryRecord) -> Unit,
+    onMoveToBinder: (targetBinderId: String) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -701,6 +882,7 @@ private fun EditCollectionEntryDialog(
     var notes by remember(item) { mutableStateOf(item.entry.notes.orEmpty()) }
     var isSigned by remember(item) { mutableStateOf(item.entry.isSigned) }
     var isAltered by remember(item) { mutableStateOf(item.entry.isAltered) }
+    var isProxy by remember(item) { mutableStateOf(item.entry.isProxy) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -708,6 +890,13 @@ private fun EditCollectionEntryDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 Text("${item.cardName} (${item.setCode} #${item.collectorNumber})", style = MaterialTheme.typography.titleSmall)
+                item.sourceBinderName?.let { src ->
+                    Text(
+                        text = "Raccoglitore di origine: $src",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -730,7 +919,8 @@ private fun EditCollectionEntryDialog(
                         FilterChip(selected = condition == c, onClick = { condition = c }, label = { Text(c.code) })
                     }
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = isProxy, onClick = { isProxy = !isProxy }, label = { Text("Proxy (valore 0)") })
                     FilterChip(selected = isSigned, onClick = { isSigned = !isSigned }, label = { Text("Firmata") })
                     FilterChip(selected = isAltered, onClick = { isAltered = !isAltered }, label = { Text("Alterata") })
                 }
@@ -741,6 +931,19 @@ private fun EditCollectionEntryDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (otherBinders.isNotEmpty()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Text("Sposta in altro raccoglitore", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        otherBinders.take(8).forEach { target ->
+                            FilterChip(
+                                selected = false,
+                                onClick = { onMoveToBinder(target.binder.id) },
+                                label = { Text("→ ${target.binder.name}") },
+                            )
+                        }
+                    }
+                }
             }
         },
         dismissButton = {
@@ -761,6 +964,7 @@ private fun EditCollectionEntryDialog(
                             condition = condition,
                             isSigned = isSigned,
                             isAltered = isAltered,
+                            isProxy = isProxy,
                             notes = notes.takeIf { it.isNotBlank() },
                         ),
                     )

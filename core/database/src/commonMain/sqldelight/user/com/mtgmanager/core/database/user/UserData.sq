@@ -24,15 +24,20 @@ CREATE TABLE binders (
     icon_name TEXT,
     sort_order INTEGER NOT NULL DEFAULT 0,
     include_in_total_value INTEGER NOT NULL DEFAULT 1,
+    linked_deck_id TEXT REFERENCES decks(id) DEFERRABLE INITIALLY DEFERRED,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     deleted_at INTEGER,
-    updated_by_device TEXT NOT NULL
+    updated_by_device TEXT NOT NULL,
+    CHECK ((type = 'deck_binder' AND linked_deck_id IS NOT NULL) OR (type != 'deck_binder' AND linked_deck_id IS NULL))
 );
+CREATE UNIQUE INDEX idx_binders_linked_deck_active
+    ON binders(linked_deck_id)
+    WHERE linked_deck_id IS NOT NULL AND deleted_at IS NULL;
 
 CREATE TABLE collection_entries (
     id TEXT NOT NULL PRIMARY KEY,
-    binder_id TEXT NOT NULL REFERENCES binders(id),
+    binder_id TEXT NOT NULL REFERENCES binders(id) ON DELETE CASCADE,
     scryfall_id TEXT NOT NULL,
     oracle_id TEXT NOT NULL,
     quantity INTEGER NOT NULL DEFAULT 1,
@@ -42,6 +47,8 @@ CREATE TABLE collection_entries (
     is_altered INTEGER NOT NULL DEFAULT 0,
     is_signed INTEGER NOT NULL DEFAULT 0,
     is_misprint INTEGER NOT NULL DEFAULT 0,
+    is_proxy INTEGER NOT NULL DEFAULT 0,
+    source_binder_id TEXT REFERENCES binders(id) ON DELETE SET NULL,
     purchase_price REAL,
     purchase_currency TEXT,
     purchased_at INTEGER,
@@ -70,11 +77,12 @@ CREATE TABLE decks (
 
 CREATE TABLE deck_cards (
     id TEXT NOT NULL PRIMARY KEY,
-    deck_id TEXT NOT NULL REFERENCES decks(id),
+    deck_id TEXT NOT NULL REFERENCES decks(id) ON DELETE CASCADE,
     scryfall_id TEXT NOT NULL,
     oracle_id TEXT NOT NULL,
     board TEXT NOT NULL DEFAULT 'main',
     quantity INTEGER NOT NULL DEFAULT 1,
+    proxy_quantity INTEGER NOT NULL DEFAULT 0,
     finish TEXT NOT NULL DEFAULT 'nonfoil',
     category_tag TEXT,
     is_proxy INTEGER NOT NULL DEFAULT 0,
@@ -182,9 +190,9 @@ SELECT COUNT(*) FROM binders;
 insertBinderIfMissing:
 INSERT OR IGNORE INTO binders(
     id, name, type, description, color_hex, icon_name, sort_order,
-    include_in_total_value, created_at, updated_at, deleted_at, updated_by_device
+    include_in_total_value, linked_deck_id, created_at, updated_at, deleted_at, updated_by_device
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?);
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, NULL, ?);
 
 enqueueOutbox:
 INSERT INTO sync_outbox(
@@ -214,12 +222,24 @@ WHERE is_read = 0 AND dismissed_at IS NULL;
 selectBinderById:
 SELECT * FROM binders WHERE id = ?;
 
+selectActiveDeckBinderByDeckId:
+SELECT * FROM binders
+WHERE linked_deck_id = ?
+  AND type = 'deck_binder'
+  AND deleted_at IS NULL
+LIMIT 1;
+
+selectAllActiveDeckBinders:
+SELECT * FROM binders
+WHERE type = 'deck_binder'
+  AND deleted_at IS NULL;
+
 upsertBinder:
 INSERT INTO binders(
     id, name, type, description, color_hex, icon_name, sort_order,
-    include_in_total_value, created_at, updated_at, deleted_at, updated_by_device
+    include_in_total_value, linked_deck_id, created_at, updated_at, deleted_at, updated_by_device
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
     name = excluded.name,
     type = excluded.type,
@@ -228,6 +248,7 @@ ON CONFLICT(id) DO UPDATE SET
     icon_name = excluded.icon_name,
     sort_order = excluded.sort_order,
     include_in_total_value = excluded.include_in_total_value,
+    linked_deck_id = excluded.linked_deck_id,
     updated_at = excluded.updated_at,
     deleted_at = excluded.deleted_at,
     updated_by_device = excluded.updated_by_device;
@@ -261,6 +282,9 @@ WHERE binder_id = ?
   AND is_altered = ?
   AND is_signed = ?
   AND is_misprint = ?
+  AND is_proxy = ?
+  AND purchase_price IS NULL
+  AND (notes IS NULL OR notes = '')
   AND deleted_at IS NULL
 LIMIT 1;
 
@@ -271,6 +295,7 @@ JOIN binders b ON b.id = ce.binder_id
 WHERE ce.deleted_at IS NULL
   AND b.deleted_at IS NULL
   AND b.type != 'wishlist'
+  AND ce.is_proxy = 0
   AND ce.oracle_id IN ?
 GROUP BY ce.oracle_id;
 
@@ -281,15 +306,16 @@ JOIN binders b ON b.id = ce.binder_id
 WHERE ce.deleted_at IS NULL
   AND b.deleted_at IS NULL
   AND b.type != 'wishlist'
+  AND ce.is_proxy = 0
   AND ce.oracle_id = ?;
 
 upsertCollectionEntry:
 INSERT INTO collection_entries(
     id, binder_id, scryfall_id, oracle_id, quantity, finish, condition, language,
-    is_altered, is_signed, is_misprint, purchase_price, purchase_currency,
+    is_altered, is_signed, is_misprint, is_proxy, source_binder_id, purchase_price, purchase_currency,
     purchased_at, notes, created_at, updated_at, deleted_at, updated_by_device
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
     binder_id = excluded.binder_id,
     scryfall_id = excluded.scryfall_id,
@@ -301,6 +327,8 @@ ON CONFLICT(id) DO UPDATE SET
     is_altered = excluded.is_altered,
     is_signed = excluded.is_signed,
     is_misprint = excluded.is_misprint,
+    is_proxy = excluded.is_proxy,
+    source_binder_id = excluded.source_binder_id,
     purchase_price = excluded.purchase_price,
     purchase_currency = excluded.purchase_currency,
     purchased_at = excluded.purchased_at,
@@ -389,15 +417,16 @@ LIMIT 1;
 
 upsertDeckCard:
 INSERT INTO deck_cards(
-    id, deck_id, scryfall_id, oracle_id, board, quantity, finish,
+    id, deck_id, scryfall_id, oracle_id, board, quantity, proxy_quantity, finish,
     category_tag, is_proxy, created_at, updated_at, deleted_at, updated_by_device
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
     scryfall_id = excluded.scryfall_id,
     oracle_id = excluded.oracle_id,
     board = excluded.board,
     quantity = excluded.quantity,
+    proxy_quantity = excluded.proxy_quantity,
     finish = excluded.finish,
     category_tag = excluded.category_tag,
     is_proxy = excluded.is_proxy,

@@ -395,58 +395,33 @@ class CloudSyncEngine(
             localStore.deleteOutboxSeqIds(items.map { it.seq_id })
         }
 
-        // Pre-fetch child entries so parent binders/decks are always guaranteed to exist on Supabase before FK insert
+        // Pre-fetch child entries so parent decks/binders are always guaranteed to exist on Supabase before FK insert
         val pendingEntryItems = byType[CloudSyncLocalStore.ENTITY_COLLECTION_ENTRIES].orEmpty()
         val entryRows = localStore.getCollectionEntriesByIds(pendingEntryItems.map { it.entity_id }.toSet())
 
         val pendingDeckCardItems = byType[CloudSyncLocalStore.ENTITY_DECK_CARDS].orEmpty()
         val deckCardRows = localStore.getDeckCardsByIds(pendingDeckCardItems.map { it.entity_id }.toSet())
 
-        // 2. binders (explicit outbox + parent binders of pending collection entries)
         val pendingBinderItems = byType[CloudSyncLocalStore.ENTITY_BINDERS].orEmpty()
         val binderIdsToPush = buildSet {
             pendingBinderItems.forEach { add(it.entity_id) }
-            entryRows.forEach { add(it.binder_id) }
+            entryRows.forEach { entry ->
+                add(entry.binder_id)
+                entry.source_binder_id?.let { add(it) }
+            }
         }
-        if (binderIdsToPush.isNotEmpty()) {
-            val binders = localStore.getBindersByIds(binderIdsToPush)
-            binders.chunked(200).forEach { batch ->
-                val dtos = batch.map { it.toRemoteDto(userId) }
-                supabaseClient.upsertJsonRows(
-                    config = config,
-                    accessToken = session.accessToken,
-                    table = CloudSyncLocalStore.ENTITY_BINDERS,
-                    onConflict = "user_id,id",
-                    payloadJson = supabaseClient.json.encodeToString(dtos),
-                )
-                totalPushed += dtos.size
-            }
-            if (pendingBinderItems.isNotEmpty()) {
-                localStore.deleteOutboxSeqIds(pendingBinderItems.map { it.seq_id })
-            }
+        val bindersToPush = if (binderIdsToPush.isNotEmpty()) {
+            localStore.getBindersByIds(binderIdsToPush)
+        } else {
+            emptyList()
         }
 
-        // 3. collection_entries
-        if (pendingEntryItems.isNotEmpty()) {
-            entryRows.chunked(200).forEach { batch ->
-                val dtos = batch.map { it.toRemoteDto(userId) }
-                supabaseClient.upsertJsonRows(
-                    config = config,
-                    accessToken = session.accessToken,
-                    table = CloudSyncLocalStore.ENTITY_COLLECTION_ENTRIES,
-                    onConflict = "user_id,id",
-                    payloadJson = supabaseClient.json.encodeToString(dtos),
-                )
-                totalPushed += dtos.size
-            }
-            localStore.deleteOutboxSeqIds(pendingEntryItems.map { it.seq_id })
-        }
-
-        // 4. decks (explicit outbox + parent decks of pending deck_cards)
+        // 2. decks BEFORE binders (explicit outbox + parent decks of pending deck_cards + linked_deck_id of deck_binders)
         val pendingDeckItems = byType[CloudSyncLocalStore.ENTITY_DECKS].orEmpty()
         val deckIdsToPush = buildSet {
             pendingDeckItems.forEach { add(it.entity_id) }
             deckCardRows.forEach { add(it.deck_id) }
+            bindersToPush.forEach { binder -> binder.linked_deck_id?.let { add(it) } }
         }
         if (deckIdsToPush.isNotEmpty()) {
             val decks = localStore.getDecksByIds(deckIdsToPush)
@@ -466,7 +441,7 @@ class CloudSyncEngine(
             }
         }
 
-        // 5. deck_cards
+        // 3. deck_cards
         if (pendingDeckCardItems.isNotEmpty()) {
             deckCardRows.chunked(200).forEach { batch ->
                 val dtos = batch.map { it.toRemoteDto(userId) }
@@ -480,6 +455,40 @@ class CloudSyncEngine(
                 totalPushed += dtos.size
             }
             localStore.deleteOutboxSeqIds(pendingDeckCardItems.map { it.seq_id })
+        }
+
+        // 4. binders (explicit outbox + parent/source binders of pending collection entries)
+        if (bindersToPush.isNotEmpty()) {
+            bindersToPush.chunked(200).forEach { batch ->
+                val dtos = batch.map { it.toRemoteDto(userId) }
+                supabaseClient.upsertJsonRows(
+                    config = config,
+                    accessToken = session.accessToken,
+                    table = CloudSyncLocalStore.ENTITY_BINDERS,
+                    onConflict = "user_id,id",
+                    payloadJson = supabaseClient.json.encodeToString(dtos),
+                )
+                totalPushed += dtos.size
+            }
+            if (pendingBinderItems.isNotEmpty()) {
+                localStore.deleteOutboxSeqIds(pendingBinderItems.map { it.seq_id })
+            }
+        }
+
+        // 5. collection_entries
+        if (pendingEntryItems.isNotEmpty()) {
+            entryRows.chunked(200).forEach { batch ->
+                val dtos = batch.map { it.toRemoteDto(userId) }
+                supabaseClient.upsertJsonRows(
+                    config = config,
+                    accessToken = session.accessToken,
+                    table = CloudSyncLocalStore.ENTITY_COLLECTION_ENTRIES,
+                    onConflict = "user_id,id",
+                    payloadJson = supabaseClient.json.encodeToString(dtos),
+                )
+                totalPushed += dtos.size
+            }
+            localStore.deleteOutboxSeqIds(pendingEntryItems.map { it.seq_id })
         }
 
         // 6. valuation_snapshots
@@ -537,31 +546,7 @@ class CloudSyncEngine(
             Triple(rows.size, applied, rows.mapNotNull { it.serverUpdatedAt }.maxOrNull())
         }
 
-        // 2. binders
-        totalApplied += pullEntityPages(
-            config = config,
-            session = session,
-            entityType = CloudSyncLocalStore.ENTITY_BINDERS,
-            now = now,
-        ) { rawJson ->
-            val rows = supabaseClient.json.decodeFromString<List<RemoteBinderDto>>(rawJson)
-            val applied = localStore.applyRemoteBinders(rows.map { it.toLocalEntity() })
-            Triple(rows.size, applied, rows.mapNotNull { it.serverUpdatedAt }.maxOrNull())
-        }
-
-        // 3. collection_entries
-        totalApplied += pullEntityPages(
-            config = config,
-            session = session,
-            entityType = CloudSyncLocalStore.ENTITY_COLLECTION_ENTRIES,
-            now = now,
-        ) { rawJson ->
-            val rows = supabaseClient.json.decodeFromString<List<RemoteCollectionEntryDto>>(rawJson)
-            val applied = localStore.applyRemoteCollectionEntries(rows.map { it.toLocalEntity() })
-            Triple(rows.size, applied, rows.mapNotNull { it.serverUpdatedAt }.maxOrNull())
-        }
-
-        // 4. decks
+        // 2. decks (pulled BEFORE binders so binders.linked_deck_id FK is always satisfied)
         totalApplied += pullEntityPages(
             config = config,
             session = session,
@@ -573,7 +558,7 @@ class CloudSyncEngine(
             Triple(rows.size, applied, rows.mapNotNull { it.serverUpdatedAt }.maxOrNull())
         }
 
-        // 5. deck_cards
+        // 3. deck_cards
         totalApplied += pullEntityPages(
             config = config,
             session = session,
@@ -582,6 +567,30 @@ class CloudSyncEngine(
         ) { rawJson ->
             val rows = supabaseClient.json.decodeFromString<List<RemoteDeckCardDto>>(rawJson)
             val applied = localStore.applyRemoteDeckCards(rows.map { it.toLocalEntity() })
+            Triple(rows.size, applied, rows.mapNotNull { it.serverUpdatedAt }.maxOrNull())
+        }
+
+        // 4. binders
+        totalApplied += pullEntityPages(
+            config = config,
+            session = session,
+            entityType = CloudSyncLocalStore.ENTITY_BINDERS,
+            now = now,
+        ) { rawJson ->
+            val rows = supabaseClient.json.decodeFromString<List<RemoteBinderDto>>(rawJson)
+            val applied = localStore.applyRemoteBinders(rows.map { it.toLocalEntity() })
+            Triple(rows.size, applied, rows.mapNotNull { it.serverUpdatedAt }.maxOrNull())
+        }
+
+        // 5. collection_entries
+        totalApplied += pullEntityPages(
+            config = config,
+            session = session,
+            entityType = CloudSyncLocalStore.ENTITY_COLLECTION_ENTRIES,
+            now = now,
+        ) { rawJson ->
+            val rows = supabaseClient.json.decodeFromString<List<RemoteCollectionEntryDto>>(rawJson)
+            val applied = localStore.applyRemoteCollectionEntries(rows.map { it.toLocalEntity() })
             Triple(rows.size, applied, rows.mapNotNull { it.serverUpdatedAt }.maxOrNull())
         }
 
@@ -655,6 +664,7 @@ class CloudSyncEngine(
         iconName = icon_name,
         sortOrder = sort_order.toInt(),
         includeInTotalValue = include_in_total_value != 0L,
+        linkedDeckId = linked_deck_id,
         createdAt = created_at,
         updatedAt = updated_at,
         deletedAt = deleted_at,
@@ -670,6 +680,7 @@ class CloudSyncEngine(
         icon_name = iconName,
         sort_order = sortOrder.toLong(),
         include_in_total_value = if (includeInTotalValue) 1L else 0L,
+        linked_deck_id = linkedDeckId,
         created_at = createdAt,
         updated_at = updatedAt,
         deleted_at = deletedAt,
@@ -689,6 +700,8 @@ class CloudSyncEngine(
         isAltered = is_altered != 0L,
         isSigned = is_signed != 0L,
         isMisprint = is_misprint != 0L,
+        isProxy = is_proxy != 0L,
+        sourceBinderId = source_binder_id,
         purchasePrice = purchase_price,
         purchaseCurrency = purchase_currency,
         purchasedAt = purchased_at,
@@ -711,6 +724,8 @@ class CloudSyncEngine(
         is_altered = if (isAltered) 1L else 0L,
         is_signed = if (isSigned) 1L else 0L,
         is_misprint = if (isMisprint) 1L else 0L,
+        is_proxy = if (isProxy) 1L else 0L,
+        source_binder_id = sourceBinderId,
         purchase_price = purchasePrice,
         purchase_currency = purchaseCurrency,
         purchased_at = purchasedAt,
@@ -759,6 +774,7 @@ class CloudSyncEngine(
         finish = finish,
         categoryTag = category_tag,
         isProxy = is_proxy != 0L,
+        proxyQuantity = proxy_quantity.toInt(),
         createdAt = created_at,
         updatedAt = updated_at,
         deletedAt = deleted_at,
@@ -771,10 +787,11 @@ class CloudSyncEngine(
         scryfall_id = scryfallId,
         oracle_id = oracleId,
         board = board,
-        quantity = quantity.toLong(),
+        quantity = (if (isProxy && proxyQuantity == 0) 0 else quantity).coerceAtLeast(0).toLong(),
         finish = finish,
         category_tag = categoryTag,
-        is_proxy = if (isProxy) 1L else 0L,
+        is_proxy = if (isProxy || proxyQuantity > 0) 1L else 0L,
+        proxy_quantity = (if (proxyQuantity > 0) proxyQuantity else if (isProxy) quantity else 0).coerceAtLeast(0).toLong(),
         created_at = createdAt,
         updated_at = updatedAt,
         deleted_at = deletedAt,

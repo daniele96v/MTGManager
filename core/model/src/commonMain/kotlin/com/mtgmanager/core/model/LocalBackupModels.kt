@@ -27,6 +27,7 @@ data class BackupBinderDto(
     val iconName: String? = null,
     val sortOrder: Int = 0,
     val includeInTotalValue: Boolean = true,
+    val linkedDeckId: String? = null,
     val createdAt: Long,
     val updatedAt: Long,
     val deletedAt: Long? = null,
@@ -46,6 +47,8 @@ data class BackupCollectionEntryDto(
     val isAltered: Boolean = false,
     val isSigned: Boolean = false,
     val isMisprint: Boolean = false,
+    val isProxy: Boolean = false,
+    val sourceBinderId: String? = null,
     val purchasePrice: Double? = null,
     val purchaseCurrency: String? = null,
     val purchasedAt: Long? = null,
@@ -81,6 +84,7 @@ data class BackupDeckCardDto(
     val finish: String = "nonfoil",
     val categoryTag: String? = null,
     val isProxy: Boolean = false,
+    val proxyQuantity: Int = 0,
     val createdAt: Long,
     val updatedAt: Long,
     val deletedAt: Long? = null,
@@ -129,7 +133,7 @@ data class LocalBackupArchive(
         "$activeDecksCount mazzi ($activeDeckCardsCount righe), $activeBindersCount raccoglitori, $activeCollectionEntriesCount carte in collezione"
 
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 1
+        const val CURRENT_SCHEMA_VERSION = 2
     }
 }
 

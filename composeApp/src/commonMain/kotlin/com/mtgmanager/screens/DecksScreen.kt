@@ -36,23 +36,28 @@ import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Style
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -97,11 +102,13 @@ import com.mtgmanager.core.ui.adaptive.MasterDetailLayout
 import com.mtgmanager.core.ui.components.CardGridSize
 import com.mtgmanager.core.ui.components.CardThumbnail
 import com.mtgmanager.core.ui.components.CardVisualGridTile
+import com.mtgmanager.core.ui.components.CollectionDeckStatusBadge
 import com.mtgmanager.core.ui.components.ColorDistributionComparison
 import com.mtgmanager.core.ui.components.ColorIdentityRow
 import com.mtgmanager.core.ui.components.GridSizeSelector
 import com.mtgmanager.core.ui.components.LegalityBadge
 import com.mtgmanager.core.ui.components.ManaCurveChart
+import com.mtgmanager.core.ui.components.ProxyBadge
 import com.mtgmanager.core.ui.theme.MtgTheme
 import kotlin.math.roundToInt
 
@@ -140,6 +147,10 @@ fun DecksScreen(
     onExportSelectedDeck: () -> Unit,
     onInspectDeckCard: (deckCardId: String, scryfallId: String) -> Unit,
     onCopyCardName: (String) -> Unit,
+    onOpenBuildCollectionDeck: (deckId: String) -> Unit = {},
+    onOpenReconcileCollectionDeck: (deckId: String) -> Unit = {},
+    onOpenDisassembleCollectionDeck: (deckId: String) -> Unit = {},
+    onOpenLinkedDeckBinder: (binderId: String) -> Unit = {},
     hasCameraScanner: Boolean = false,
     onOpenScanner: () -> Unit = {},
 ) {
@@ -300,6 +311,7 @@ fun DecksScreen(
                     }
 
                     val deckActionsContent: @Composable (Modifier) -> Unit = { actionsMod ->
+                        var showOverflowMenu by remember { mutableStateOf(false) }
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -319,28 +331,70 @@ fun DecksScreen(
                                     onDeckCardSearchChange("")
                                     showAddCardPicker = true
                                 },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             ) {
                                 Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.size(4.dp))
                                 Text("Carta")
                             }
-                            IconButton(onClick = onOpenImport) {
-                                Icon(Icons.Outlined.UploadFile, contentDescription = "Importa TXT/CSV")
-                            }
-                            if (selectedDeckCards.isNotEmpty()) {
-                                IconButton(onClick = onExportSelectedDeck) {
-                                    Icon(Icons.Outlined.Download, contentDescription = "Esporta lista TXT")
+                            Box {
+                                IconButton(onClick = { showOverflowMenu = true }) {
+                                    Icon(Icons.Outlined.MoreVert, contentDescription = "Altre azioni mazzo")
                                 }
-                            }
-                            IconButton(onClick = onCheckLegalityNow) {
-                                Icon(Icons.Outlined.Refresh, contentDescription = "Controlla legalità")
-                            }
-                            IconButton(onClick = { editingDeck = effectiveDeck.deck }) {
-                                Icon(Icons.Outlined.Edit, contentDescription = "Modifica mazzo")
-                            }
-                            IconButton(onClick = { onDeleteDeck(effectiveDeck.deck.id) }) {
-                                Icon(Icons.Outlined.DeleteOutline, contentDescription = "Elimina mazzo", tint = MaterialTheme.colorScheme.error)
+                                DropdownMenu(
+                                    expanded = showOverflowMenu,
+                                    onDismissRequest = { showOverflowMenu = false },
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Importa TXT/CSV") },
+                                        leadingIcon = { Icon(Icons.Outlined.UploadFile, contentDescription = null) },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            onOpenImport()
+                                        },
+                                    )
+                                    if (selectedDeckCards.isNotEmpty()) {
+                                        DropdownMenuItem(
+                                            text = { Text("Esporta lista TXT") },
+                                            leadingIcon = { Icon(Icons.Outlined.Download, contentDescription = null) },
+                                            onClick = {
+                                                showOverflowMenu = false
+                                                onExportSelectedDeck()
+                                            },
+                                        )
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text("Controlla legalità") },
+                                        leadingIcon = { Icon(Icons.Outlined.Refresh, contentDescription = null) },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            onCheckLegalityNow()
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Modifica nome / formato") },
+                                        leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            editingDeck = effectiveDeck.deck
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = if (effectiveDeck.isBuiltInCollection) "Elimina (smonta prima)" else "Elimina mazzo",
+                                                color = MaterialTheme.colorScheme.error,
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                                        },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            onDeleteDeck(effectiveDeck.deck.id)
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -363,13 +417,82 @@ fun DecksScreen(
                                 .fillMaxWidth()
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                         ) {
-                            deckTitleContent(Modifier.fillMaxWidth())
-                            deckActionsContent(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 4.dp),
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                deckTitleContent(Modifier.weight(1f))
+                                deckActionsContent(Modifier)
+                            }
+                        }
+                    }
+
+                    // ManaBox Collection Deck Strip (Build / Sync / Reconcile / Disassemble)
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 4.dp),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            if (!effectiveDeck.isBuiltInCollection) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CollectionsBookmark,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = "Solo lista digitale",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                FilledTonalButton(
+                                    onClick = { onOpenBuildCollectionDeck(effectiveDeck.deck.id) },
+                                    enabled = selectedDeckCards.isNotEmpty(),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                ) {
+                                    Text("Monta in Collezione")
+                                }
+                            } else {
+                                CollectionDeckStatusBadge(mismatchCount = effectiveDeck.collectionMismatchCount)
+                                if (effectiveDeck.proxyCount > 0) {
+                                    ProxyBadge(proxyCount = effectiveDeck.proxyCount)
+                                }
+                                if (effectiveDeck.collectionMismatchCount > 0) {
+                                    Button(
+                                        onClick = { onOpenReconcileCollectionDeck(effectiveDeck.deck.id) },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    ) {
+                                        Icon(Icons.Outlined.Sync, contentDescription = null, modifier = Modifier.size(15.dp))
+                                        Spacer(modifier = Modifier.size(4.dp))
+                                        Text("Riconcilia")
+                                    }
+                                }
+                                effectiveDeck.linkedBinderId?.let { binderId ->
+                                    TextButton(
+                                        onClick = { onOpenLinkedDeckBinder(binderId) },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                    ) {
+                                        Text("Apri in Collezione")
+                                    }
+                                }
+                                TextButton(
+                                    onClick = { onOpenDisassembleCollectionDeck(effectiveDeck.deck.id) },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                ) {
+                                    Text("Smonta")
+                                }
+                            }
                         }
                     }
 
@@ -666,7 +789,8 @@ private fun DeckCardListTab(
                             ).joinToString(" · "),
                             priceAmount = item.totalPrice,
                             priceCurrency = item.priceCurrency,
-                            quantity = item.entry.quantity,
+                            quantity = item.entry.totalQuantity,
+                            proxyCount = item.entry.effectiveProxyQuantity,
                             legalityWarning = item.legalityStatus.takeIf {
                                 it == LegalityStatus.BANNED || it == LegalityStatus.NOT_LEGAL
                             },
@@ -837,18 +961,15 @@ private fun DeckSummaryCard(
 ) {
     val ext = MtgTheme.extendedColors
     Card(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (selected) {
                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
             } else {
-                MaterialTheme.colorScheme.surface
+                MaterialTheme.colorScheme.surfaceContainerLow
             },
         ),
-        border = BorderStroke(
-            width = if (selected) 1.5.dp else 1.dp,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-        ),
+        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
@@ -856,7 +977,7 @@ private fun DeckSummaryCard(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier.padding(12.dp),
         ) {
             CardThumbnail(
                 imageUrl = summary.coverImageUri,
@@ -865,7 +986,13 @@ private fun DeckSummaryCard(
             )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(summary.deck.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        text = summary.deck.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
                     if (summary.unreadAlertCount > 0) {
                         Badge(containerColor = MaterialTheme.colorScheme.error) {
                             Text(summary.unreadAlertCount.toString())
@@ -879,6 +1006,9 @@ private fun DeckSummaryCard(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                if (summary.isBuiltInCollection) {
+                    CollectionDeckStatusBadge(mismatchCount = summary.collectionMismatchCount)
                 }
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -909,9 +1039,8 @@ private fun DeckCardRow(
     onCopyCardName: () -> Unit,
 ) {
     Card(
-        shape = RoundedCornerShape(10.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -937,6 +1066,9 @@ private fun DeckCardRow(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.clickable(onClick = onOpenCard),
                         )
+                    }
+                    if (item.entry.hasProxies) {
+                        ProxyBadge(proxyCount = item.entry.effectiveProxyQuantity)
                     }
                     IconButton(onClick = onCopyCardName, modifier = Modifier.size(22.dp)) {
                         Icon(

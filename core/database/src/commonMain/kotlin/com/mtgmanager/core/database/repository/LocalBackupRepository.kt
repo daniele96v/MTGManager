@@ -57,6 +57,7 @@ class LocalBackupRepository(
                 iconName = b.icon_name,
                 sortOrder = b.sort_order.toInt(),
                 includeInTotalValue = b.include_in_total_value != 0L,
+                linkedDeckId = b.linked_deck_id,
                 createdAt = b.created_at,
                 updatedAt = b.updated_at,
                 deletedAt = b.deleted_at,
@@ -76,6 +77,8 @@ class LocalBackupRepository(
                 isAltered = e.is_altered != 0L,
                 isSigned = e.is_signed != 0L,
                 isMisprint = e.is_misprint != 0L,
+                isProxy = e.is_proxy != 0L,
+                sourceBinderId = e.source_binder_id,
                 purchasePrice = e.purchase_price,
                 purchaseCurrency = e.purchase_currency,
                 purchasedAt = e.purchased_at,
@@ -111,6 +114,7 @@ class LocalBackupRepository(
                 finish = dc.finish,
                 categoryTag = dc.category_tag,
                 isProxy = dc.is_proxy != 0L,
+                proxyQuantity = dc.proxy_quantity.toInt(),
                 createdAt = dc.created_at,
                 updatedAt = dc.updated_at,
                 deletedAt = dc.deleted_at,
@@ -162,10 +166,10 @@ class LocalBackupRepository(
         userDb.transaction {
             if (!mergeWithExisting) {
                 queries.deleteAllDeckCards()
-                queries.deleteAllDecks()
                 queries.deleteAllCollectionEntries()
                 queries.deleteAllValuationSnapshots()
                 queries.deleteAllBinders()
+                queries.deleteAllDecks()
                 queries.deleteAllLegalitySnapshots()
                 queries.deleteAllLegalityAlerts()
                 queries.clearOutbox()
@@ -190,60 +194,7 @@ class LocalBackupRepository(
                 }
             }
 
-            archive.binders.forEach { b ->
-                val local = queries.selectBinderById(b.id).executeAsOneOrNull()
-                val apply = !mergeWithExisting ||
-                    LwwResolver.remoteWins(local?.updated_at, local?.updated_by_device, b.updatedAt, b.updatedByDevice)
-                if (apply) {
-                    queries.upsertBinder(
-                        id = b.id,
-                        name = b.name,
-                        type = b.type,
-                        description = b.description,
-                        color_hex = b.colorHex,
-                        icon_name = b.iconName,
-                        sort_order = b.sortOrder.toLong(),
-                        include_in_total_value = if (b.includeInTotalValue) 1L else 0L,
-                        created_at = b.createdAt,
-                        updated_at = b.updatedAt,
-                        deleted_at = b.deletedAt,
-                        updated_by_device = b.updatedByDevice,
-                    )
-                    if (b.deletedAt == null) bindersRestored++
-                }
-            }
-
-            archive.collectionEntries.forEach { e ->
-                if (queries.selectBinderById(e.binderId).executeAsOneOrNull() == null) return@forEach
-                val local = queries.selectCollectionEntryById(e.id).executeAsOneOrNull()
-                val apply = !mergeWithExisting ||
-                    LwwResolver.remoteWins(local?.updated_at, local?.updated_by_device, e.updatedAt, e.updatedByDevice)
-                if (apply) {
-                    queries.upsertCollectionEntry(
-                        id = e.id,
-                        binder_id = e.binderId,
-                        scryfall_id = e.scryfallId,
-                        oracle_id = e.oracleId,
-                        quantity = e.quantity.toLong(),
-                        finish = e.finish,
-                        condition = e.condition,
-                        language = e.language,
-                        is_altered = if (e.isAltered) 1L else 0L,
-                        is_signed = if (e.isSigned) 1L else 0L,
-                        is_misprint = if (e.isMisprint) 1L else 0L,
-                        purchase_price = e.purchasePrice,
-                        purchase_currency = e.purchaseCurrency,
-                        purchased_at = e.purchasedAt,
-                        notes = e.notes,
-                        created_at = e.createdAt,
-                        updated_at = e.updatedAt,
-                        deleted_at = e.deletedAt,
-                        updated_by_device = e.updatedByDevice,
-                    )
-                    if (e.deletedAt == null) entriesRestored++
-                }
-            }
-
+            // Restore decks BEFORE binders so binders.linked_deck_id FK is always satisfied
             archive.decks.forEach { d ->
                 val local = queries.selectDeckById(d.id).executeAsOneOrNull()
                 val apply = !mergeWithExisting ||
@@ -271,22 +222,93 @@ class LocalBackupRepository(
                 val apply = !mergeWithExisting ||
                     LwwResolver.remoteWins(local?.updated_at, local?.updated_by_device, dc.updatedAt, dc.updatedByDevice)
                 if (apply) {
+                    val effectiveProxyQty = when {
+                        dc.proxyQuantity > 0 -> dc.proxyQuantity
+                        dc.isProxy -> dc.quantity
+                        else -> 0
+                    }.coerceAtLeast(0)
+                    val effectiveRealQty = if (dc.isProxy && dc.proxyQuantity == 0) 0 else dc.quantity.coerceAtLeast(0)
                     queries.upsertDeckCard(
                         id = dc.id,
                         deck_id = dc.deckId,
                         scryfall_id = dc.scryfallId,
                         oracle_id = dc.oracleId,
                         board = dc.board,
-                        quantity = dc.quantity.toLong(),
+                        quantity = effectiveRealQty.toLong(),
                         finish = dc.finish,
                         category_tag = dc.categoryTag,
-                        is_proxy = if (dc.isProxy) 1L else 0L,
+                        is_proxy = if (effectiveProxyQty > 0) 1L else 0L,
+                        proxy_quantity = effectiveProxyQty.toLong(),
                         created_at = dc.createdAt,
                         updated_at = dc.updatedAt,
                         deleted_at = dc.deletedAt,
                         updated_by_device = dc.updatedByDevice,
                     )
                     if (dc.deletedAt == null) deckCardsRestored++
+                }
+            }
+
+            archive.binders.forEach { b ->
+                val validLinkedDeckId = b.linkedDeckId?.takeIf {
+                    queries.selectDeckById(it).executeAsOneOrNull() != null
+                }
+                if (b.type == "deck_binder" && validLinkedDeckId == null) return@forEach
+                val local = queries.selectBinderById(b.id).executeAsOneOrNull()
+                val apply = !mergeWithExisting ||
+                    LwwResolver.remoteWins(local?.updated_at, local?.updated_by_device, b.updatedAt, b.updatedByDevice)
+                if (apply) {
+                    queries.upsertBinder(
+                        id = b.id,
+                        name = b.name,
+                        type = b.type,
+                        description = b.description,
+                        color_hex = b.colorHex,
+                        icon_name = b.iconName,
+                        sort_order = b.sortOrder.toLong(),
+                        include_in_total_value = if (b.includeInTotalValue) 1L else 0L,
+                        linked_deck_id = if (b.type == "deck_binder") validLinkedDeckId else null,
+                        created_at = b.createdAt,
+                        updated_at = b.updatedAt,
+                        deleted_at = b.deletedAt,
+                        updated_by_device = b.updatedByDevice,
+                    )
+                    if (b.deletedAt == null) bindersRestored++
+                }
+            }
+
+            archive.collectionEntries.forEach { e ->
+                if (queries.selectBinderById(e.binderId).executeAsOneOrNull() == null) return@forEach
+                val validSourceBinderId = e.sourceBinderId?.takeIf {
+                    queries.selectBinderById(it).executeAsOneOrNull() != null
+                }
+                val local = queries.selectCollectionEntryById(e.id).executeAsOneOrNull()
+                val apply = !mergeWithExisting ||
+                    LwwResolver.remoteWins(local?.updated_at, local?.updated_by_device, e.updatedAt, e.updatedByDevice)
+                if (apply) {
+                    queries.upsertCollectionEntry(
+                        id = e.id,
+                        binder_id = e.binderId,
+                        scryfall_id = e.scryfallId,
+                        oracle_id = e.oracleId,
+                        quantity = e.quantity.toLong(),
+                        finish = e.finish,
+                        condition = e.condition,
+                        language = e.language,
+                        is_altered = if (e.isAltered) 1L else 0L,
+                        is_signed = if (e.isSigned) 1L else 0L,
+                        is_misprint = if (e.isMisprint) 1L else 0L,
+                        is_proxy = if (e.isProxy) 1L else 0L,
+                        source_binder_id = validSourceBinderId,
+                        purchase_price = e.purchasePrice,
+                        purchase_currency = e.purchaseCurrency,
+                        purchased_at = e.purchasedAt,
+                        notes = e.notes,
+                        created_at = e.createdAt,
+                        updated_at = e.updatedAt,
+                        deleted_at = e.deletedAt,
+                        updated_by_device = e.updatedByDevice,
+                    )
+                    if (e.deletedAt == null) entriesRestored++
                 }
             }
 

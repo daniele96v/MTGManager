@@ -90,6 +90,7 @@ fun CardInspectorOverlayDialog(
     onBrowseSet: (setCode: String) -> Unit,
     onCopyCardName: (String) -> Unit,
     onAdjustQuantity: (delta: Int) -> Unit,
+    onAdjustDeckProxyQuantity: (delta: Int) -> Unit = {},
     onChangeDeckBoard: (DeckBoard) -> Unit,
     onUpdateCollectionEntry: (CollectionEntryRecord) -> Unit,
     onDismiss: () -> Unit,
@@ -224,7 +225,7 @@ fun CardInspectorOverlayDialog(
                                         verticalArrangement = Arrangement.spacedBy(10.dp),
                                         modifier = Modifier.padding(12.dp),
                                     ) {
-                                        val currentQty = deckCardEntry?.quantity ?: collectionEntry?.quantity
+                                        val currentQty = deckCardEntry?.realQuantity ?: collectionEntry?.quantity
                                         if (currentQty != null) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -232,7 +233,7 @@ fun CardInspectorOverlayDialog(
                                                 modifier = Modifier.fillMaxWidth(),
                                             ) {
                                                 Text(
-                                                    text = if (deckCardEntry != null) "Copie nel mazzo" else "Copie nel raccoglitore",
+                                                    text = if (deckCardEntry != null) "Copie reali nel mazzo" else "Copie nel raccoglitore",
                                                     style = MaterialTheme.typography.labelLarge,
                                                 )
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -253,6 +254,34 @@ fun CardInspectorOverlayDialog(
                                         }
 
                                         if (deckCardEntry != null) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) {
+                                                Text("Copie Proxy (valore 0)", style = MaterialTheme.typography.labelLarge)
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    IconButton(
+                                                        onClick = { onAdjustDeckProxyQuantity(-1) },
+                                                        enabled = deckCardEntry.effectiveProxyQuantity > 0,
+                                                        modifier = Modifier.size(30.dp),
+                                                    ) {
+                                                        Icon(Icons.Outlined.Remove, contentDescription = "Meno proxy")
+                                                    }
+                                                    Text(
+                                                        text = deckCardEntry.effectiveProxyQuantity.toString(),
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier.padding(horizontal = 6.dp),
+                                                    )
+                                                    IconButton(
+                                                        onClick = { onAdjustDeckProxyQuantity(+1) },
+                                                        modifier = Modifier.size(30.dp),
+                                                    ) {
+                                                        Icon(Icons.Outlined.Add, contentDescription = "Più proxy")
+                                                    }
+                                                }
+                                            }
                                             Text("Sezione (Board)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 DeckBoard.entries.forEach { b ->
@@ -266,6 +295,11 @@ fun CardInspectorOverlayDialog(
                                         }
 
                                         if (collectionEntry != null) {
+                                            FilterChip(
+                                                selected = collectionEntry.isProxy,
+                                                onClick = { onUpdateCollectionEntry(collectionEntry.copy(isProxy = !collectionEntry.isProxy)) },
+                                                label = { Text(if (collectionEntry.isProxy) "Proxy attiva (valore €0)" else "Segna come Proxy") },
+                                            )
                                             Text("Finitura", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 CardFinish.entries.forEach { f ->

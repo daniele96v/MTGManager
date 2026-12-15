@@ -6,10 +6,25 @@ import kotlinx.serialization.Serializable
 enum class BinderType(val dbKey: String, val labelIt: String, val defaultIncludeInValue: Boolean) {
     COLLECTION("collection", "Collezione", true),
     TRADE("trade", "Scambi", true),
-    WISHLIST("wishlist", "Wishlist", false),
-    CUSTOM("custom", "Raccoglitore", true);
+    WISHLIST("wishlist", "Lista / Wishlist", false),
+    CUSTOM("custom", "Raccoglitore", true),
+    DECK_BINDER("deck_binder", "Mazzo in Collezione", true);
+
+    val isOwnedContainer: Boolean
+        get() = this != WISHLIST
+
+    val isDeckBinder: Boolean
+        get() = this == DECK_BINDER
+
+    val isList: Boolean
+        get() = this == WISHLIST
+
+    val isRegularBinder: Boolean
+        get() = this == COLLECTION || this == TRADE || this == CUSTOM
 
     companion object {
+        val userSelectableTypes: List<BinderType> = listOf(COLLECTION, TRADE, WISHLIST, CUSTOM)
+
         fun fromDbKey(key: String): BinderType =
             entries.firstOrNull { it.dbKey == key } ?: CUSTOM
     }
@@ -21,15 +36,21 @@ data class BinderRecord(
     val name: String,
     val type: BinderType,
     val description: String? = null,
-    val colorHex: String? = "#A98BFF",
+    val colorHex: String? = "#5B8DEF",
     val iconName: String? = "collections_bookmark",
     val sortOrder: Int = 0,
     val includeInTotalValue: Boolean = type.defaultIncludeInValue,
+    val linkedDeckId: String? = null,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
     val deletedAt: Long? = null,
     val updatedByDevice: String = "local",
-)
+) {
+    val isOwnedContainer: Boolean get() = type.isOwnedContainer
+    val isDeckBinder: Boolean get() = type.isDeckBinder
+    val isList: Boolean get() = type.isList
+    val isRegularBinder: Boolean get() = type.isRegularBinder
+}
 
 data class BinderSummary(
     val binder: BinderRecord,
@@ -38,6 +59,8 @@ data class BinderSummary(
     val totalValue: Double,
     val pricedCards: Int,
     val currency: Currency,
+    val linkedDeckName: String? = null,
+    val mismatchCount: Int = 0,
 )
 
 @Serializable
@@ -53,6 +76,8 @@ data class CollectionEntryRecord(
     val isAltered: Boolean = false,
     val isSigned: Boolean = false,
     val isMisprint: Boolean = false,
+    val isProxy: Boolean = false,
+    val sourceBinderId: String? = null,
     val purchasePrice: Double? = null,
     val purchaseCurrency: Currency? = null,
     val purchasedAt: Long? = null,
@@ -76,9 +101,10 @@ data class CollectionEntryView(
     val imageUriNormal: String?,
     val unitPrice: Double?,
     val priceCurrency: Currency,
+    val sourceBinderName: String? = null,
 ) {
     val totalPrice: Double?
-        get() = unitPrice?.let { it * entry.quantity }
+        get() = if (entry.isProxy) 0.0 else unitPrice?.let { it * entry.quantity }
 }
 
 data class AddToCollectionRequest(
@@ -92,6 +118,8 @@ data class AddToCollectionRequest(
     val isAltered: Boolean = false,
     val isSigned: Boolean = false,
     val isMisprint: Boolean = false,
+    val isProxy: Boolean = false,
+    val sourceBinderId: String? = null,
     val purchasePrice: Double? = null,
     val purchaseCurrency: Currency? = null,
     val notes: String? = null,

@@ -18,21 +18,26 @@ object MtgTheme {
 }
 
 /**
- * Root Material 3 theme for MTGManager. Defaults to Dark mode across Android & Desktop.
+ * Root Material 3 theme for MTGManager. Supports Dark, Pure Black OLED, Light, and System themes.
  */
 @Composable
 fun MtgManagerTheme(
     themeMode: AppThemeMode = AppThemeMode.DARK,
     content: @Composable () -> Unit,
 ) {
-    val useDark = when (themeMode) {
-        AppThemeMode.DARK -> true
-        AppThemeMode.LIGHT -> false
-        AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+    val systemDark = isSystemInDarkTheme()
+    val colorScheme = when (themeMode) {
+        AppThemeMode.DARK -> MtgDarkColorScheme
+        AppThemeMode.OLED -> MtgOledColorScheme
+        AppThemeMode.LIGHT -> MtgLightColorScheme
+        AppThemeMode.SYSTEM -> if (systemDark) MtgDarkColorScheme else MtgLightColorScheme
     }
-
-    val colorScheme = if (useDark) MtgDarkColorScheme else MtgLightColorScheme
-    val extendedColors = if (useDark) MtgDarkExtendedColors else MtgLightExtendedColors
+    val useDarkExtended = when (themeMode) {
+        AppThemeMode.DARK, AppThemeMode.OLED -> true
+        AppThemeMode.LIGHT -> false
+        AppThemeMode.SYSTEM -> systemDark
+    }
+    val extendedColors = if (useDarkExtended) MtgDarkExtendedColors else MtgLightExtendedColors
 
     CompositionLocalProvider(LocalMtgExtendedColors provides extendedColors) {
         MaterialTheme(

@@ -1,0 +1,19 @@
+-- ============================================================================
+-- Migration 1 -> 2: ManaBox-inspired Collection Decks, Source Binder & Proxies
+-- ============================================================================
+
+ALTER TABLE binders
+    ADD COLUMN linked_deck_id TEXT REFERENCES decks(id) DEFERRABLE INITIALLY DEFERRED;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_binders_linked_deck_active
+    ON binders(linked_deck_id)
+    WHERE linked_deck_id IS NOT NULL AND deleted_at IS NULL;
+
+ALTER TABLE collection_entries
+    ADD COLUMN is_proxy INTEGER NOT NULL DEFAULT 0;
+
+ALTER TABLE collection_entries
+    ADD COLUMN source_binder_id TEXT REFERENCES binders(id) ON DELETE SET NULL;
+
+ALTER TABLE deck_cards
+    ADD COLUMN proxy_quantity INTEGER NOT NULL DEFAULT 0;

@@ -169,8 +169,12 @@ fun ImportConfirmationDialog(
             },
         )
     }
-    var chosenBinderId by remember(binders, selectedBinderId) {
-        mutableStateOf(selectedBinderId ?: binders.firstOrNull()?.binder?.id.orEmpty())
+    val selectableBinders = remember(binders) { binders.filter { !it.binder.isDeckBinder }.ifEmpty { binders } }
+    var chosenBinderId by remember(selectableBinders, selectedBinderId) {
+        mutableStateOf(
+            selectedBinderId?.takeIf { id -> selectableBinders.any { it.binder.id == id } }
+                ?: selectableBinders.firstOrNull()?.binder?.id.orEmpty(),
+        )
     }
     var chosenDeckId by remember(decks, selectedDeckId) {
         mutableStateOf(selectedDeckId ?: decks.firstOrNull()?.deck?.id.orEmpty())
@@ -271,7 +275,7 @@ fun ImportConfirmationDialog(
                     }
                 } else {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        binders.forEach { b ->
+                        selectableBinders.forEach { b ->
                             FilterChip(
                                 selected = chosenBinderId == b.binder.id,
                                 onClick = { chosenBinderId = b.binder.id },

@@ -168,7 +168,7 @@ fun SyncStatusChip(
 
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = modifier,
     ) {
         Row(
@@ -188,5 +188,48 @@ fun SyncStatusChip(
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
+    }
+}
+
+@Composable
+fun ProxyBadge(
+    proxyCount: Int? = null,
+    modifier: Modifier = Modifier,
+) {
+    val ext = MtgTheme.extendedColors
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = ext.restrictedBg,
+        modifier = modifier,
+    ) {
+        Text(
+            text = if (proxyCount != null && proxyCount > 0) "Proxy ×$proxyCount" else "Proxy",
+            style = MaterialTheme.typography.labelSmall,
+            color = ext.restrictedFg,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+fun CollectionDeckStatusBadge(
+    mismatchCount: Int,
+    modifier: Modifier = Modifier,
+) {
+    val ext = MtgTheme.extendedColors
+    val isSynced = mismatchCount == 0
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = if (isSynced) ext.legalBg else ext.restrictedBg,
+        modifier = modifier,
+    ) {
+        Text(
+            text = if (isSynced) "In Collezione" else "Disallineato ($mismatchCount)",
+            style = MaterialTheme.typography.labelSmall,
+            color = if (isSynced) ext.legalFg else ext.restrictedFg,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+        )
     }
 }

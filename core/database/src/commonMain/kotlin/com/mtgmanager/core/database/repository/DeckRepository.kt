@@ -3,11 +3,15 @@ package com.mtgmanager.core.database.repository
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import com.mtgmanager.core.database.user.UserDatabase
+import com.mtgmanager.core.model.CardCondition
 import com.mtgmanager.core.model.CardFinish
+import com.mtgmanager.core.model.CollectionEntryRecord
 import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.DeckBoard
 import com.mtgmanager.core.model.DeckCardRecord
 import com.mtgmanager.core.model.DeckCardView
+import com.mtgmanager.core.model.DeckCollectionReconciler
+import com.mtgmanager.core.model.DeckInCollectionGuardException
 import com.mtgmanager.core.model.DeckLegalityAlertModel
 import com.mtgmanager.core.model.DeckRecord
 import com.mtgmanager.core.model.DeckRuleValidator
@@ -47,7 +51,9 @@ class DeckRepository(
         queries.selectActiveDecks().asFlow().mapToList(ioDispatcher),
         queries.selectAllActiveDeckCards().asFlow().mapToList(ioDispatcher),
         queries.selectAllActiveLegalityAlerts().asFlow().mapToList(ioDispatcher),
-    ) { deckRows, allCardRows, alertRows ->
+        queries.selectAllActiveDeckBinders().asFlow().mapToList(ioDispatcher),
+        queries.selectAllActiveEntries().asFlow().mapToList(ioDispatcher),
+    ) { deckRows, allCardRows, alertRows, deckBinderRows, allEntryRows ->
         val decks = deckRows.map { it.toModel() }
         val cards = allCardRows.map { it.toModel() }
         val lookups = catalogRepository.getCardsMetadataByIds(
@@ -59,6 +65,8 @@ class DeckRepository(
         val currency = if (store == PriceStore.CARDHOARDER) Currency.TIX else displayCurrency
         val cardsByDeck = cards.groupBy { it.deckId }
         val unreadAlertsByDeck = alertRows.filter { it.is_read == 0L }.groupBy { it.deck_id }
+        val deckBinderByDeckId = deckBinderRows.mapNotNull { b -> b.linked_deck_id?.let { it to b.id } }.toMap()
+        val entriesByBinderId = allEntryRows.map { it.toEntryModel() }.groupBy { it.binderId }
 
         decks.map { deck ->
             val deckCards = cardsByDeck[deck.id].orEmpty()
@@ -98,17 +106,33 @@ class DeckRepository(
                 ?: views.firstOrNull { it.entry.board == DeckBoard.COMMANDER }?.imageUriSmall
                 ?: views.firstOrNull()?.imageUriSmall
 
+            val linkedBinderId = deckBinderByDeckId[deck.id]
+            val mismatchCount = if (linkedBinderId != null) {
+                DeckCollectionReconciler.computeDiff(
+                    deckId = deck.id,
+                    deckName = deck.name,
+                    deckBinderId = linkedBinderId,
+                    deckCards = deckCards,
+                    deckBinderEntries = entriesByBinderId[linkedBinderId].orEmpty(),
+                ).mismatches.size
+            } else {
+                0
+            }
+
             DeckSummary(
                 deck = deck,
-                mainCardCount = views.filter { it.entry.board == DeckBoard.MAIN }.sumOf { it.entry.quantity },
-                commanderCount = views.filter { it.entry.board == DeckBoard.COMMANDER }.sumOf { it.entry.quantity },
-                sideboardCount = views.filter { it.entry.board == DeckBoard.SIDEBOARD }.sumOf { it.entry.quantity },
+                mainCardCount = views.filter { it.entry.board == DeckBoard.MAIN }.sumOf { it.entry.totalQuantity },
+                commanderCount = views.filter { it.entry.board == DeckBoard.COMMANDER }.sumOf { it.entry.totalQuantity },
+                sideboardCount = views.filter { it.entry.board == DeckBoard.SIDEBOARD }.sumOf { it.entry.totalQuantity },
                 estimatedValue = views.filter { it.entry.board != DeckBoard.MAYBEBOARD }.sumOf { it.totalPrice ?: 0.0 },
                 currency = currency,
                 coverImageUri = coverUrl,
                 isValid = errorCount == 0,
                 errorCount = errorCount,
                 unreadAlertCount = unreadAlertsByDeck[deck.id]?.size ?: 0,
+                linkedBinderId = linkedBinderId,
+                collectionMismatchCount = mismatchCount,
+                proxyCount = views.filter { it.entry.board != DeckBoard.MAYBEBOARD }.sumOf { it.entry.effectiveProxyQuantity },
             )
         }
     }
@@ -208,8 +232,26 @@ class DeckRepository(
         )
         userDb.transaction {
             persistDeck(deck, now)
+            // Keep linked Collection Deck binder name in sync if present
+            val linkedBinder = queries.selectActiveDeckBinderByDeckId(deck.id).executeAsOneOrNull()
+            if (linkedBinder != null && linkedBinder.name != deck.name) {
+                queries.upsertBinder(
+                    id = linkedBinder.id,
+                    name = deck.name,
+                    type = linkedBinder.type,
+                    description = linkedBinder.description,
+                    color_hex = linkedBinder.color_hex,
+                    icon_name = linkedBinder.icon_name,
+                    sort_order = linkedBinder.sort_order,
+                    include_in_total_value = linkedBinder.include_in_total_value,
+                    linked_deck_id = linkedBinder.linked_deck_id,
+                    created_at = linkedBinder.created_at,
+                    updated_at = now,
+                    deleted_at = linkedBinder.deleted_at,
+                    updated_by_device = deviceId,
+                )
+            }
         }
-        // If format changed, reset baseline snapshots cleanly for the new format
         if (existing != null && existing.format != format) {
             queries.deleteLegalitySnapshotsForDeck(deck.id)
             reconcileDeckLegality(deck)
@@ -217,9 +259,20 @@ class DeckRepository(
         deck
     }
 
+    /**
+     * Soft-deletes a deck.
+     * Application guard: refuses deletion if the deck is currently mounted in the Collection (`DECK_BINDER`),
+     * enforcing explicit disassembly first so physical collection cards are never accidentally lost.
+     */
     suspend fun deleteDeck(deckId: String) = withContext(ioDispatcher) {
         val now = clockMillis()
         val existing = queries.selectDeckById(deckId).executeAsOneOrNull()?.toModel() ?: return@withContext
+        val linkedBinder = queries.selectActiveDeckBinderByDeckId(deckId).executeAsOneOrNull()
+        if (linkedBinder != null) {
+            throw DeckInCollectionGuardException(
+                "Questo mazzo è montato nella collezione (\"${linkedBinder.name}\"). Smontalo prima di eliminarlo.",
+            )
+        }
         val children = queries.selectActiveDeckCards(deckId).executeAsList().map { it.toModel() }
         userDb.transaction {
             children.forEach { card ->
@@ -236,11 +289,14 @@ class DeckRepository(
         oracleId: String,
         board: DeckBoard,
         quantity: Int = 1,
+        proxyQuantity: Int = 0,
         finish: CardFinish = CardFinish.NONFOIL,
         categoryTag: String? = null,
     ): DeckCardRecord = withContext(ioDispatcher) {
         val now = clockMillis()
-        val qty = quantity.coerceAtLeast(1)
+        val realQty = quantity.coerceAtLeast(0)
+        val pQty = proxyQuantity.coerceAtLeast(0)
+        val effectiveReal = if (realQty == 0 && pQty == 0) 1 else realQty
         val existing = queries.findMatchingDeckCard(
             deck_id = deckId,
             scryfall_id = scryfallId,
@@ -249,8 +305,12 @@ class DeckRepository(
         ).executeAsOneOrNull()?.toModel()
 
         val record = if (existing != null) {
+            val nextReal = existing.realQuantity + effectiveReal
+            val nextProxy = existing.effectiveProxyQuantity + pQty
             existing.copy(
-                quantity = existing.quantity + qty,
+                quantity = nextReal,
+                proxyQuantity = nextProxy,
+                isProxy = nextReal == 0 && nextProxy > 0,
                 categoryTag = categoryTag ?: existing.categoryTag,
                 updatedAt = now,
                 updatedByDevice = deviceId,
@@ -262,10 +322,11 @@ class DeckRepository(
                 scryfallId = scryfallId,
                 oracleId = oracleId,
                 board = board,
-                quantity = qty,
+                quantity = effectiveReal,
+                proxyQuantity = pQty,
                 finish = finish,
                 categoryTag = categoryTag?.trim()?.takeIf { it.isNotEmpty() },
-                isProxy = false,
+                isProxy = effectiveReal == 0 && pQty > 0,
                 createdAt = now,
                 updatedAt = now,
                 deletedAt = null,
@@ -283,17 +344,166 @@ class DeckRepository(
 
     suspend fun adjustDeckCardQuantity(deckCardId: String, delta: Int) = withContext(ioDispatcher) {
         val existing = queries.selectDeckCardById(deckCardId).executeAsOneOrNull()?.toModel() ?: return@withContext
-        val nextQty = existing.quantity + delta
         val now = clockMillis()
-        val updated = if (nextQty <= 0) {
-            existing.copy(quantity = 0, updatedAt = now, deletedAt = now, updatedByDevice = deviceId)
+        val curReal = existing.realQuantity
+        val curProxy = existing.effectiveProxyQuantity
+
+        val nextReal: Int
+        val nextProxy: Int
+        if (curReal > 0 || delta > 0) {
+            nextReal = (curReal + delta).coerceAtLeast(0)
+            nextProxy = curProxy
         } else {
-            existing.copy(quantity = nextQty, updatedAt = now, updatedByDevice = deviceId)
+            nextReal = 0
+            nextProxy = (curProxy + delta).coerceAtLeast(0)
+        }
+
+        val total = nextReal + nextProxy
+        val updated = if (total <= 0) {
+            existing.copy(
+                quantity = 0,
+                proxyQuantity = 0,
+                isProxy = false,
+                updatedAt = now,
+                deletedAt = now,
+                updatedByDevice = deviceId,
+            )
+        } else {
+            existing.copy(
+                quantity = nextReal,
+                proxyQuantity = nextProxy,
+                isProxy = nextReal == 0 && nextProxy > 0,
+                updatedAt = now,
+                updatedByDevice = deviceId,
+            )
         }
         userDb.transaction {
             persistDeckCard(updated, now)
         }
         refreshDeckDerivedMetadata(existing.deckId)
+    }
+
+    suspend fun adjustDeckCardProxyQuantity(deckCardId: String, delta: Int) = withContext(ioDispatcher) {
+        val existing = queries.selectDeckCardById(deckCardId).executeAsOneOrNull()?.toModel() ?: return@withContext
+        val now = clockMillis()
+        val nextReal = existing.realQuantity
+        val nextProxy = (existing.effectiveProxyQuantity + delta).coerceAtLeast(0)
+        val total = nextReal + nextProxy
+        val updated = if (total <= 0) {
+            existing.copy(
+                quantity = 0,
+                proxyQuantity = 0,
+                isProxy = false,
+                updatedAt = now,
+                deletedAt = now,
+                updatedByDevice = deviceId,
+            )
+        } else {
+            existing.copy(
+                quantity = nextReal,
+                proxyQuantity = nextProxy,
+                isProxy = nextReal == 0 && nextProxy > 0,
+                updatedAt = now,
+                updatedByDevice = deviceId,
+            )
+        }
+        userDb.transaction {
+            persistDeckCard(updated, now)
+        }
+        refreshDeckDerivedMetadata(existing.deckId)
+    }
+
+    /**
+     * Explicit **Sync Collection → Deck**:
+     * Updates playable `deck_cards` (non-Maybeboard) so quantities & proxy counts match the physical
+     * copies currently stored in the linked `DECK_BINDER`. Preserves Commander/Sideboard assignments where possible.
+     */
+    suspend fun syncDecklistFromCollectionDeck(deckId: String): Int = withContext(ioDispatcher) {
+        val now = clockMillis()
+        val deckBinder = queries.selectActiveDeckBinderByDeckId(deckId).executeAsOneOrNull()
+            ?: return@withContext 0
+        val binderEntries = queries.selectActiveEntriesByBinder(deckBinder.id).executeAsList().map { it.toEntryModel() }
+        val existingDeckCards = queries.selectActiveDeckCards(deckId).executeAsList().map { it.toModel() }
+
+        // Group physical copies by (scryfallId, finish) -> (realQty, proxyQty, oracleId)
+        data class PhysicalBucket(val oracleId: String, var realQty: Int = 0, var proxyQty: Int = 0)
+
+        val physicalByKey = LinkedHashMap<Pair<String, CardFinish>, PhysicalBucket>()
+        binderEntries.forEach { e ->
+            val key = e.scryfallId to e.finish
+            val bucket = physicalByKey.getOrPut(key) { PhysicalBucket(e.oracleId) }
+            if (e.isProxy) bucket.proxyQty += e.quantity else bucket.realQty += e.quantity
+        }
+
+        val playableExisting = existingDeckCards.filter { it.board != DeckBoard.MAYBEBOARD }
+        val preferredBoardByOracle = playableExisting.associate { it.oracleId to it.board }
+        var changedRows = 0
+
+        userDb.transaction {
+            // Soft-delete existing playable rows that no longer match physical entries, or update matching ones in place
+            val remainingPhysical = physicalByKey.toMutableMap()
+
+            playableExisting.forEach { card ->
+                val key = card.scryfallId to card.finish
+                val bucket = remainingPhysical.remove(key)
+                if (bucket == null || (bucket.realQty + bucket.proxyQty) <= 0) {
+                    persistDeckCard(
+                        card.copy(
+                            quantity = 0,
+                            proxyQuantity = 0,
+                            isProxy = false,
+                            updatedAt = now,
+                            deletedAt = now,
+                            updatedByDevice = deviceId,
+                        ),
+                        now,
+                    )
+                    changedRows++
+                } else if (card.realQuantity != bucket.realQty || card.effectiveProxyQuantity != bucket.proxyQty) {
+                    persistDeckCard(
+                        card.copy(
+                            quantity = bucket.realQty,
+                            proxyQuantity = bucket.proxyQty,
+                            isProxy = bucket.realQty == 0 && bucket.proxyQty > 0,
+                            updatedAt = now,
+                            updatedByDevice = deviceId,
+                        ),
+                        now,
+                    )
+                    changedRows++
+                }
+            }
+
+            // Insert any physical cards not yet present in the decklist
+            remainingPhysical.forEach { (key, bucket) ->
+                val (scryfallId, finish) = key
+                if (bucket.realQty + bucket.proxyQty <= 0) return@forEach
+                val board = preferredBoardByOracle[bucket.oracleId] ?: DeckBoard.MAIN
+                persistDeckCard(
+                    DeckCardRecord(
+                        id = generateUuidV7(),
+                        deckId = deckId,
+                        scryfallId = scryfallId,
+                        oracleId = bucket.oracleId,
+                        board = board,
+                        quantity = bucket.realQty,
+                        proxyQuantity = bucket.proxyQty,
+                        finish = finish,
+                        categoryTag = null,
+                        isProxy = bucket.realQty == 0 && bucket.proxyQty > 0,
+                        createdAt = now,
+                        updatedAt = now,
+                        deletedAt = null,
+                        updatedByDevice = deviceId,
+                    ),
+                    now,
+                )
+                changedRows++
+            }
+        }
+
+        refreshDeckDerivedMetadata(deckId)
+        changedRows
     }
 
     suspend fun moveDeckCardBoard(deckCardId: String, targetBoard: DeckBoard) = withContext(ioDispatcher) {
@@ -335,11 +545,6 @@ class DeckRepository(
         queries.dismissLegalityAlert(clockMillis(), alertId)
     }
 
-    /**
-     * Reactive legality reconciliation run automatically after every catalog/legality update.
-     * Detects bans, unbans, restrictions, and format rotations across all saved decks and generates
-     * targeted alerts in `deck_legality_alerts`.
-     */
     suspend fun reconcileAllDecksLegality(): Int = withContext(ioDispatcher) {
         val decks = queries.selectActiveDecks().executeAsList().map { it.toModel() }
         var totalNewAlerts = 0
@@ -361,7 +566,7 @@ class DeckRepository(
 
         val oracleIds = deckCards.map { it.oracleId }.distinct()
         val currentLegalities = catalogRepository.getLegalitiesForFormat(oracleIds, deck.format)
-        if (currentLegalities.isEmpty()) return 0 // Catalog legalities not imported yet
+        if (currentLegalities.isEmpty()) return 0
 
         val snapshots = queries.selectLegalitySnapshotsForDeck(deck.id, deck.format.dbKey)
             .executeAsList()
@@ -481,6 +686,7 @@ class DeckRepository(
             oracle_id = card.oracleId,
             board = card.board.dbKey,
             quantity = card.quantity.toLong(),
+            proxy_quantity = card.proxyQuantity.toLong(),
             finish = card.finish.dbKey,
             category_tag = card.categoryTag,
             is_proxy = if (card.isProxy) 1L else 0L,
@@ -519,6 +725,7 @@ class DeckRepository(
         oracleId = oracle_id,
         board = DeckBoard.fromDbKey(board),
         quantity = quantity.toInt(),
+        proxyQuantity = proxy_quantity.toInt(),
         finish = CardFinish.fromDbKey(finish),
         categoryTag = category_tag,
         isProxy = is_proxy != 0L,
@@ -527,4 +734,29 @@ class DeckRepository(
         deletedAt = deleted_at,
         updatedByDevice = updated_by_device,
     )
+
+    private fun com.mtgmanager.core.database.user.Collection_entries.toEntryModel(): CollectionEntryRecord =
+        CollectionEntryRecord(
+            id = id,
+            binderId = binder_id,
+            scryfallId = scryfall_id,
+            oracleId = oracle_id,
+            quantity = quantity.toInt(),
+            finish = CardFinish.fromDbKey(finish),
+            condition = CardCondition.fromCode(condition),
+            language = language,
+            isAltered = is_altered != 0L,
+            isSigned = is_signed != 0L,
+            isMisprint = is_misprint != 0L,
+            isProxy = is_proxy != 0L,
+            sourceBinderId = source_binder_id,
+            purchasePrice = purchase_price,
+            purchaseCurrency = purchase_currency?.let(Currency::fromCode),
+            purchasedAt = purchased_at,
+            notes = notes,
+            createdAt = created_at,
+            updatedAt = updated_at,
+            deletedAt = deleted_at,
+            updatedByDevice = updated_by_device,
+        )
 }

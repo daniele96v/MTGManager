@@ -131,10 +131,10 @@ class CloudSyncLocalStore(
     suspend fun clearAllLocalUserDataForCloudReset() = withContext(ioDispatcher) {
         userDb.transaction {
             queries.deleteAllDeckCards()
-            queries.deleteAllDecks()
             queries.deleteAllCollectionEntries()
             queries.deleteAllValuationSnapshots()
             queries.deleteAllBinders()
+            queries.deleteAllDecks()
             queries.deleteAllLegalitySnapshots()
             queries.deleteAllLegalityAlerts()
             queries.clearOutbox()
@@ -227,6 +227,10 @@ class CloudSyncLocalStore(
         var applied = 0
         userDb.transaction {
             rows.forEach { remote ->
+                val validLinkedDeckId = remote.linked_deck_id?.takeIf {
+                    queries.selectDeckById(it).executeAsOneOrNull() != null
+                }
+                if (remote.type == "deck_binder" && validLinkedDeckId == null) return@forEach
                 val local = queries.selectBinderById(remote.id).executeAsOneOrNull()
                 if (LwwResolver.remoteWins(local?.updated_at, local?.updated_by_device, remote.updated_at, remote.updated_by_device)) {
                     queries.upsertBinder(
@@ -238,6 +242,7 @@ class CloudSyncLocalStore(
                         icon_name = remote.icon_name,
                         sort_order = remote.sort_order,
                         include_in_total_value = remote.include_in_total_value,
+                        linked_deck_id = if (remote.type == "deck_binder") validLinkedDeckId else null,
                         created_at = remote.created_at,
                         updated_at = remote.updated_at,
                         deleted_at = remote.deleted_at,
@@ -257,6 +262,9 @@ class CloudSyncLocalStore(
             rows.forEach { remote ->
                 // Guard FK: only apply if parent binder exists locally
                 if (queries.selectBinderById(remote.binder_id).executeAsOneOrNull() == null) return@forEach
+                val validSourceBinderId = remote.source_binder_id?.takeIf {
+                    queries.selectBinderById(it).executeAsOneOrNull() != null
+                }
                 val local = queries.selectCollectionEntryById(remote.id).executeAsOneOrNull()
                 if (LwwResolver.remoteWins(local?.updated_at, local?.updated_by_device, remote.updated_at, remote.updated_by_device)) {
                     queries.upsertCollectionEntry(
@@ -271,6 +279,8 @@ class CloudSyncLocalStore(
                         is_altered = remote.is_altered,
                         is_signed = remote.is_signed,
                         is_misprint = remote.is_misprint,
+                        is_proxy = remote.is_proxy,
+                        source_binder_id = validSourceBinderId,
                         purchase_price = remote.purchase_price,
                         purchase_currency = remote.purchase_currency,
                         purchased_at = remote.purchased_at,
@@ -321,16 +331,23 @@ class CloudSyncLocalStore(
                 if (queries.selectDeckById(remote.deck_id).executeAsOneOrNull() == null) return@forEach
                 val local = queries.selectDeckCardById(remote.id).executeAsOneOrNull()
                 if (LwwResolver.remoteWins(local?.updated_at, local?.updated_by_device, remote.updated_at, remote.updated_by_device)) {
+                    val effectiveProxyQty = when {
+                        remote.proxy_quantity > 0L -> remote.proxy_quantity
+                        remote.is_proxy != 0L -> remote.quantity
+                        else -> 0L
+                    }.coerceAtLeast(0L)
+                    val effectiveRealQty = if (remote.is_proxy != 0L && remote.proxy_quantity == 0L) 0L else remote.quantity.coerceAtLeast(0L)
                     queries.upsertDeckCard(
                         id = remote.id,
                         deck_id = remote.deck_id,
                         scryfall_id = remote.scryfall_id,
                         oracle_id = remote.oracle_id,
                         board = remote.board,
-                        quantity = remote.quantity,
+                        quantity = effectiveRealQty,
                         finish = remote.finish,
                         category_tag = remote.category_tag,
-                        is_proxy = remote.is_proxy,
+                        is_proxy = if (effectiveProxyQty > 0L) 1L else 0L,
+                        proxy_quantity = effectiveProxyQty,
                         created_at = remote.created_at,
                         updated_at = remote.updated_at,
                         deleted_at = remote.deleted_at,

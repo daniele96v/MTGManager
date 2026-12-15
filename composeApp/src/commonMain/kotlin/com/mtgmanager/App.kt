@@ -51,11 +51,14 @@ import com.mtgmanager.platform.pickBackupJsonFile
 import com.mtgmanager.platform.rememberClipboardCopier
 import com.mtgmanager.platform.saveExportTextFile
 import com.mtgmanager.preview.Fase1PreviewCards
+import com.mtgmanager.screens.BuildCollectionDeckDialog
 import com.mtgmanager.screens.CardInspectorOverlayDialog
 import com.mtgmanager.screens.CardScannerOverlay
 import com.mtgmanager.screens.CatalogScreen
+import com.mtgmanager.screens.CollectionDeckReconcileDialog
 import com.mtgmanager.screens.CollectionScreen
 import com.mtgmanager.screens.DecksScreen
+import com.mtgmanager.screens.DisassembleCollectionDeckDialog
 import com.mtgmanager.screens.ImportConfirmationDialog
 import com.mtgmanager.screens.ManualImportInputDialog
 import com.mtgmanager.screens.SettingsSkeletonScreen
@@ -84,6 +87,7 @@ fun MtgManagerApp(
             AdaptiveAppScaffold(
                 currentDestination = uiState.currentDestination,
                 onDestinationSelected = stateHolder::selectDestination,
+                onDestinationReselected = stateHolder::onDestinationReselected,
                 legalityAlertCount = if (uiState.legalityAlertsEnabled) uiState.legalityAlertCount else 0,
                 syncState = uiState.syncState,
                 activeStore = uiState.priceStore,
@@ -144,7 +148,11 @@ fun MtgManagerApp(
                         onDeleteBinder = stateHolder::deleteBinder,
                         onAdjustQuantity = stateHolder::adjustCollectionQuantity,
                         onUpdateEntry = stateHolder::updateCollectionEntry,
+                        onMoveEntryToBinder = stateHolder::moveCollectionEntryToBinder,
                         onDeleteEntry = stateHolder::deleteCollectionEntry,
+                        onOpenLinkedDeck = stateHolder::openLinkedDeckFromBinder,
+                        onOpenDeckReconcile = stateHolder::openCollectionDeckDiff,
+                        onOpenDeckDisassemble = stateHolder::openDisassembleCollectionDeck,
                         onOpenImport = { stateHolder.setManualImportOpen(true) },
                         onExportSelectedBinder = {
                             val export = stateHolder.buildSelectedBinderCsvExport()
@@ -198,6 +206,10 @@ fun MtgManagerApp(
                         },
                         onInspectDeckCard = stateHolder::openDeckCardInspector,
                         onCopyCardName = copyCardName,
+                        onOpenBuildCollectionDeck = stateHolder::openBuildCollectionDeckPlan,
+                        onOpenReconcileCollectionDeck = stateHolder::openCollectionDeckDiff,
+                        onOpenDisassembleCollectionDeck = stateHolder::openDisassembleCollectionDeck,
+                        onOpenLinkedDeckBinder = stateHolder::openLinkedDeckBinder,
                         hasCameraScanner = platformInfo.hasCameraScanner,
                         onOpenScanner = { stateHolder.openCardScanner(ScannerTargetMode.DECK) },
                     )
@@ -339,6 +351,7 @@ fun MtgManagerApp(
                 CardScannerOverlay(
                     scannerState = uiState.cardScanner,
                     catalogCardCount = uiState.catalogStats.cardCount,
+                    availableSets = uiState.availableSets,
                     binders = uiState.collectionOverview.binders,
                     selectedBinderId = uiState.selectedBinderId,
                     decks = uiState.deckSummaries,
@@ -352,15 +365,26 @@ fun MtgManagerApp(
                     onTogglePause = stateHolder::setScannerPaused,
                     onSetReviewOpen = stateHolder::setScannerReviewOpen,
                     onTargetModeChange = stateHolder::setScannerTargetMode,
+                    onDefaultFinishChange = stateHolder::setScannerDefaultFinish,
+                    onDefaultBoardChange = stateHolder::setScannerDefaultBoard,
+                    onToggleSound = stateHolder::toggleScannerSound,
+                    onToggleLockedSet = stateHolder::toggleScannerLockedSet,
+                    onClearLockedSets = stateHolder::clearScannerLockedSets,
+                    onRescanLockedCard = stateHolder::rescanLockedCardBackToBack,
                     onSelectMatchedPrinting = stateHolder::selectScannedCardPrinting,
                     onClearMatch = stateHolder::clearScannedCard,
                     onStageMatchedCard = stateHolder::stageMatchedCardToSession,
                     onToggleStagedSelected = stateHolder::toggleStagedItemSelected,
+                    onSelectAllStaged = stateHolder::selectAllStagedItems,
+                    onBulkUpdateStagedFinish = stateHolder::bulkUpdateStagedFinish,
+                    onBulkUpdateStagedBoard = stateHolder::bulkUpdateStagedBoard,
                     onAdjustStagedQuantity = stateHolder::adjustStagedItemQuantity,
                     onRemoveStagedItem = stateHolder::removeStagedItem,
                     onToggleStagedFinish = stateHolder::toggleStagedItemFinish,
                     onCycleStagedBoard = stateHolder::cycleStagedItemBoard,
                     onChangeStagedPrinting = stateHolder::changeStagedItemPrinting,
+                    onExportSessionJson = stateHolder::exportScannerSessionJson,
+                    onRestoreSessionJson = stateHolder::restoreScannerSessionFromJson,
                     onCommitToBinder = stateHolder::commitStagedSessionToBinder,
                     onCommitToDeck = stateHolder::commitStagedSessionToDeck,
                     onKeepInMemoryAndClose = stateHolder::keepScannerSessionInMemoryAndClose,
@@ -421,11 +445,63 @@ fun MtgManagerApp(
                         CardInspectorOrigin.COLLECTION_ENTRY -> stateHolder.adjustCollectionQuantity(inspector.entryId, delta)
                     }
                 },
+                onAdjustDeckProxyQuantity = { delta ->
+                    if (inspector.origin == CardInspectorOrigin.DECK_CARD) {
+                        stateHolder.adjustDeckCardProxyQuantity(inspector.entryId, delta)
+                    }
+                },
                 onChangeDeckBoard = { board ->
                     stateHolder.moveDeckCardBoard(inspector.entryId, board)
                 },
                 onUpdateCollectionEntry = stateHolder::updateCollectionEntry,
                 onDismiss = stateHolder::closeCardInspector,
+            )
+        }
+
+        // ManaBox Collection Deck Dialogs (Build / Reconcile / Disassemble)
+        uiState.pendingBuildCollectionDeckPlan?.let { plan ->
+            BuildCollectionDeckDialog(
+                plan = plan,
+                onConfirm = { includeOtherDecks, createMissing ->
+                    stateHolder.confirmBuildOrSyncCollectionDeck(
+                        deckId = plan.deckId,
+                        includeOtherDecks = includeOtherDecks,
+                        createMissingCards = createMissing,
+                    )
+                },
+                onDismiss = stateHolder::dismissBuildCollectionDeckPlan,
+            )
+        }
+
+        uiState.pendingCollectionDeckDiff?.let { diff ->
+            CollectionDeckReconcileDialog(
+                diff = diff,
+                onSyncDeckToCollection = {
+                    stateHolder.dismissCollectionDeckDiff()
+                    stateHolder.openBuildCollectionDeckPlan(diff.deckId)
+                },
+                onSyncCollectionToDeck = {
+                    stateHolder.syncDecklistFromCollectionDeck(diff.deckId)
+                },
+                onDismiss = stateHolder::dismissCollectionDeckDiff,
+            )
+        }
+
+        uiState.pendingDisassembleDeckId?.let { deckId ->
+            val deckName = uiState.deckSummaries.firstOrNull { it.deck.id == deckId }?.deck?.name
+                ?: uiState.collectionOverview.binders.firstOrNull { it.binder.linkedDeckId == deckId }?.binder?.name
+                ?: "Mazzo"
+            DisassembleCollectionDeckDialog(
+                deckName = deckName,
+                regularBinders = uiState.collectionOverview.binders.filter { it.binder.isRegularBinder },
+                onConfirm = { mode, targetBinderId ->
+                    stateHolder.confirmDisassembleCollectionDeck(
+                        deckId = deckId,
+                        mode = mode,
+                        targetBinderId = targetBinderId,
+                    )
+                },
+                onDismiss = stateHolder::dismissDisassembleCollectionDeck,
             )
         }
 

@@ -55,6 +55,7 @@ fun CardVisualGridTile(
     priceCurrency: Currency,
     selected: Boolean = false,
     quantity: Int? = null,
+    proxyCount: Int = 0,
     legalityWarning: LegalityStatus? = null,
     onCardClick: () -> Unit,
     onCopyName: () -> Unit,
@@ -63,20 +64,21 @@ fun CardVisualGridTile(
     modifier: Modifier = Modifier,
 ) {
     val ext = MtgTheme.extendedColors
-    val borderColor = when {
-        selected -> MaterialTheme.colorScheme.primary
-        legalityWarning == LegalityStatus.BANNED || legalityWarning == LegalityStatus.NOT_LEGAL -> ext.bannedFg.copy(alpha = 0.75f)
-        else -> MaterialTheme.colorScheme.outlineVariant
+    val border = when {
+        selected -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        legalityWarning == LegalityStatus.BANNED || legalityWarning == LegalityStatus.NOT_LEGAL ->
+            BorderStroke(1.5.dp, ext.bannedFg.copy(alpha = 0.7f))
+        else -> null
     }
 
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(if (selected) 2.dp else 1.dp, borderColor),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = border,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Card Image + overlay badges
+            // Card Image + clean floating overlay pills
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -88,26 +90,45 @@ fun CardVisualGridTile(
                     cornerRadius = 10.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(4.dp),
+                        .padding(3.dp),
                 )
 
-                // Quantity pill (top-left)
-                if (quantity != null) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = Color.Black.copy(alpha = 0.78f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)),
+                // Quantity & optional Proxy pill (top-left)
+                if (quantity != null || proxyCount > 0) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(10.dp),
+                            .padding(8.dp),
                     ) {
-                        Text(
-                            text = "${quantity}x",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                        )
+                        if (quantity != null) {
+                            Surface(
+                                shape = RoundedCornerShape(7.dp),
+                                color = Color.Black.copy(alpha = 0.76f),
+                            ) {
+                                Text(
+                                    text = "${quantity}x",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                        if (proxyCount > 0) {
+                            Surface(
+                                shape = RoundedCornerShape(7.dp),
+                                color = ext.restrictedBg.copy(alpha = 0.94f),
+                            ) {
+                                Text(
+                                    text = "${proxyCount}P",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ext.restrictedFg,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -234,8 +255,7 @@ fun GridSizeSelector(
 ) {
     Surface(
         shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = modifier,
     ) {
         Row(

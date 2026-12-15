@@ -12,6 +12,7 @@ import com.mtgmanager.core.model.DeckBoard
 import com.mtgmanager.core.model.DeckSummary
 import com.mtgmanager.core.model.PriceMetric
 import com.mtgmanager.core.model.PriceStore
+import com.mtgmanager.core.model.SetRecord
 import com.mtgmanager.state.CardScannerState
 import com.mtgmanager.state.ScannerTargetMode
 
@@ -19,6 +20,7 @@ import com.mtgmanager.state.ScannerTargetMode
 actual fun CardScannerOverlay(
     scannerState: CardScannerState,
     catalogCardCount: Long,
+    availableSets: List<SetRecord>,
     binders: List<BinderSummary>,
     selectedBinderId: String?,
     decks: List<DeckSummary>,
@@ -32,15 +34,26 @@ actual fun CardScannerOverlay(
     onTogglePause: (Boolean) -> Unit,
     onSetReviewOpen: (Boolean) -> Unit,
     onTargetModeChange: (ScannerTargetMode) -> Unit,
+    onDefaultFinishChange: (CardFinish) -> Unit,
+    onDefaultBoardChange: (DeckBoard) -> Unit,
+    onToggleSound: (Boolean) -> Unit,
+    onToggleLockedSet: (String) -> Unit,
+    onClearLockedSets: () -> Unit,
+    onRescanLockedCard: () -> Unit,
     onSelectMatchedPrinting: (String) -> Unit,
     onClearMatch: () -> Unit,
     onStageMatchedCard: (finish: CardFinish, board: DeckBoard) -> Unit,
     onToggleStagedSelected: (itemId: String) -> Unit,
+    onSelectAllStaged: (Boolean) -> Unit,
+    onBulkUpdateStagedFinish: (CardFinish) -> Unit,
+    onBulkUpdateStagedBoard: (DeckBoard) -> Unit,
     onAdjustStagedQuantity: (itemId: String, delta: Int) -> Unit,
     onRemoveStagedItem: (itemId: String) -> Unit,
     onToggleStagedFinish: (itemId: String) -> Unit,
     onCycleStagedBoard: (itemId: String) -> Unit,
     onChangeStagedPrinting: (itemId: String, scryfallId: String) -> Unit,
+    onExportSessionJson: () -> String,
+    onRestoreSessionJson: (String) -> Unit,
     onCommitToBinder: (binderId: String) -> Unit,
     onCommitToDeck: (deckId: String) -> Unit,
     onKeepInMemoryAndClose: () -> Unit,

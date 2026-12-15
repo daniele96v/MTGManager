@@ -71,6 +71,7 @@ private fun AppDestination.icon(): ImageVector = when (this) {
 fun AdaptiveAppScaffold(
     currentDestination: AppDestination,
     onDestinationSelected: (AppDestination) -> Unit,
+    onDestinationReselected: (AppDestination) -> Unit = {},
     legalityAlertCount: Int,
     syncState: SyncConnectionState,
     activeStore: PriceStore,
@@ -79,6 +80,14 @@ fun AdaptiveAppScaffold(
     onQuickSearchClick: () -> Unit,
     content: @Composable (WindowWidthClass) -> Unit,
 ) {
+    fun handleDestinationClick(destination: AppDestination) {
+        if (destination == currentDestination) {
+            onDestinationReselected(destination)
+        } else {
+            onDestinationSelected(destination)
+        }
+    }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val widthClass = WindowWidthClass.fromWidth(maxWidth)
 
@@ -88,24 +97,36 @@ fun AdaptiveAppScaffold(
                     Scaffold(
                         containerColor = MaterialTheme.colorScheme.background,
                         bottomBar = {
-                            NavigationBar(
-                                containerColor = MaterialTheme.colorScheme.surface,
-                                tonalElevation = 0.dp,
-                            ) {
-                                AppDestination.entries.forEach { destination ->
-                                    val badgeCount = if (destination == AppDestination.DECKS) legalityAlertCount else 0
-                                    NavigationBarItem(
-                                        selected = destination == currentDestination,
-                                        onClick = { onDestinationSelected(destination) },
-                                        icon = {
-                                            DestinationIconWithBadge(
-                                                icon = destination.icon(),
-                                                contentDescription = destination.labelIt,
-                                                badgeCount = badgeCount,
-                                            )
-                                        },
-                                        label = { Text(destination.shortLabelIt, maxLines = 1) },
-                                    )
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                HorizontalDivider(
+                                    thickness = 0.5.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f),
+                                )
+                                NavigationBar(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    tonalElevation = 0.dp,
+                                ) {
+                                    AppDestination.entries.forEach { destination ->
+                                        val badgeCount = if (destination == AppDestination.DECKS) legalityAlertCount else 0
+                                        NavigationBarItem(
+                                            selected = destination == currentDestination,
+                                            onClick = { handleDestinationClick(destination) },
+                                            icon = {
+                                                DestinationIconWithBadge(
+                                                    icon = destination.icon(),
+                                                    contentDescription = destination.labelIt,
+                                                    badgeCount = badgeCount,
+                                                )
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = destination.shortLabelIt,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    maxLines = 1,
+                                                )
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         },
@@ -128,7 +149,7 @@ fun AdaptiveAppScaffold(
                     ) {
                         Row(modifier = Modifier.fillMaxSize()) {
                             NavigationRail(
-                                containerColor = MaterialTheme.colorScheme.surface,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                                 header = {
                                     BrandLogoMark(modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
                                 },
@@ -137,7 +158,7 @@ fun AdaptiveAppScaffold(
                                     val badgeCount = if (destination == AppDestination.DECKS) legalityAlertCount else 0
                                     NavigationRailItem(
                                         selected = destination == currentDestination,
-                                        onClick = { onDestinationSelected(destination) },
+                                        onClick = { handleDestinationClick(destination) },
                                         icon = {
                                             DestinationIconWithBadge(
                                                 icon = destination.icon(),
@@ -149,7 +170,7 @@ fun AdaptiveAppScaffold(
                                     )
                                 }
                             }
-                            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            VerticalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                                 content(widthClass)
                             }
@@ -166,7 +187,7 @@ fun AdaptiveAppScaffold(
                         Row(modifier = Modifier.fillMaxSize()) {
                             DesktopSidebar(
                                 currentDestination = currentDestination,
-                                onDestinationSelected = onDestinationSelected,
+                                onDestinationSelected = ::handleDestinationClick,
                                 legalityAlertCount = legalityAlertCount,
                                 syncState = syncState,
                                 activeStore = activeStore,
@@ -174,7 +195,7 @@ fun AdaptiveAppScaffold(
                                 shortcutHint = shortcutHint,
                                 onQuickSearchClick = onQuickSearchClick,
                             )
-                            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            VerticalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                                 content(widthClass)
                             }

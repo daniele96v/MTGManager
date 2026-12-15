@@ -61,7 +61,8 @@ fun AddToCollectionDialog(
     onConfirm: (AddToCollectionRequest) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var selectedBinderId by remember(binders) { mutableStateOf(binders.firstOrNull()?.binder?.id.orEmpty()) }
+    val selectableBinders = remember(binders) { binders.filter { !it.binder.isDeckBinder }.ifEmpty { binders } }
+    var selectedBinderId by remember(selectableBinders) { mutableStateOf(selectableBinders.firstOrNull()?.binder?.id.orEmpty()) }
     var quantity by remember { mutableStateOf(1) }
     var finish by remember { mutableStateOf(CardFinish.NONFOIL) }
     var condition by remember { mutableStateOf(CardCondition.NEAR_MINT) }
@@ -69,6 +70,7 @@ fun AddToCollectionDialog(
     var isAltered by remember { mutableStateOf(false) }
     var isSigned by remember { mutableStateOf(false) }
     var isMisprint by remember { mutableStateOf(false) }
+    var isProxy by remember { mutableStateOf(false) }
     var purchasePriceText by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
 
@@ -95,7 +97,7 @@ fun AddToCollectionDialog(
 
                 Text("Raccoglitore (Binder)", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    binders.forEach { summary ->
+                    selectableBinders.forEach { summary ->
                         FilterChip(
                             selected = selectedBinderId == summary.binder.id,
                             onClick = { selectedBinderId = summary.binder.id },
@@ -160,7 +162,8 @@ fun AddToCollectionDialog(
                     }
                 }
 
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = isProxy, onClick = { isProxy = !isProxy }, label = { Text("Proxy (valore 0)") })
                     FilterChip(selected = isSigned, onClick = { isSigned = !isSigned }, label = { Text("Firmata") })
                     FilterChip(selected = isAltered, onClick = { isAltered = !isAltered }, label = { Text("Alterata") })
                     FilterChip(selected = isMisprint, onClick = { isMisprint = !isMisprint }, label = { Text("Misprint") })
@@ -205,6 +208,7 @@ fun AddToCollectionDialog(
                             isAltered = isAltered,
                             isSigned = isSigned,
                             isMisprint = isMisprint,
+                            isProxy = isProxy,
                             purchasePrice = purchasePrice,
                             purchaseCurrency = if (purchasePrice != null) displayCurrency else null,
                             notes = notes.takeIf { it.isNotBlank() },

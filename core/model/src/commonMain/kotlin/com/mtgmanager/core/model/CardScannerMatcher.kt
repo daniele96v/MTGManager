@@ -1,5 +1,8 @@
 package com.mtgmanager.core.model
 
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import kotlin.math.max
 import kotlin.math.min
 
@@ -267,4 +270,26 @@ object CardScannerParser {
         }
         return prev[n]
     }
+}
+
+@Serializable
+data class PersistedScanSessionItemDto(
+    val id: String,
+    val scryfallId: String,
+    val quantity: Int = 1,
+    val finish: String = "nonfoil",
+    val board: String = "main",
+    val isSelected: Boolean = true,
+)
+
+object PersistedScanSessionCodec {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    fun encode(items: List<PersistedScanSessionItemDto>): String = json.encodeToString(items)
+
+    fun decode(raw: String): List<PersistedScanSessionItemDto> =
+        runCatching { json.decodeFromString<List<PersistedScanSessionItemDto>>(raw) }.getOrDefault(emptyList())
 }

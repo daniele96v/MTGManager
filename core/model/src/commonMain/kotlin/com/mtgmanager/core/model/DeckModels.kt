@@ -44,6 +44,7 @@ data class DeckCardRecord(
     val oracleId: String,
     val board: DeckBoard = DeckBoard.MAIN,
     val quantity: Int = 1,
+    val proxyQuantity: Int = 0,
     val finish: CardFinish = CardFinish.NONFOIL,
     val categoryTag: String? = null,
     val isProxy: Boolean = false,
@@ -51,7 +52,19 @@ data class DeckCardRecord(
     val updatedAt: Long = 0L,
     val deletedAt: Long? = null,
     val updatedByDevice: String = "local",
-)
+) {
+    val realQuantity: Int
+        get() = if (isProxy && proxyQuantity == 0) 0 else quantity.coerceAtLeast(0)
+
+    val effectiveProxyQuantity: Int
+        get() = if (isProxy && proxyQuantity == 0) quantity.coerceAtLeast(0) else proxyQuantity.coerceAtLeast(0)
+
+    val totalQuantity: Int
+        get() = realQuantity + effectiveProxyQuantity
+
+    val hasProxies: Boolean
+        get() = effectiveProxyQuantity > 0
+}
 
 data class DeckCardView(
     val entry: DeckCardRecord,
@@ -70,8 +83,9 @@ data class DeckCardView(
     val legalityStatus: LegalityStatus,
     val ownedQuantity: Int,
 ) {
+    /** Proxies contribute 0.0 to economic valuation while real copies use unitPrice. */
     val totalPrice: Double?
-        get() = unitPrice?.let { it * entry.quantity }
+        get() = if (entry.realQuantity == 0) 0.0 else unitPrice?.let { it * entry.realQuantity }
 
     val isLand: Boolean
         get() = typeLine.contains("Land", ignoreCase = true)
@@ -100,7 +114,13 @@ data class DeckSummary(
     val isValid: Boolean,
     val errorCount: Int,
     val unreadAlertCount: Int,
-)
+    val linkedBinderId: String? = null,
+    val collectionMismatchCount: Int = 0,
+    val proxyCount: Int = 0,
+) {
+    val isBuiltInCollection: Boolean
+        get() = linkedBinderId != null
+}
 
 data class DeckStats(
     val mainCount: Int = 0,
@@ -150,8 +170,8 @@ object DeckRuleValidator {
         val sideboard = cards.filter { it.entry.board == DeckBoard.SIDEBOARD }
         val legalChecked = cards.filter { it.entry.board.countsTowardLegality }
 
-        val playableCount = playableCards.sumOf { it.entry.quantity }
-        val sideboardCount = sideboard.sumOf { it.entry.quantity }
+        val playableCount = playableCards.sumOf { it.entry.totalQuantity }
+        val sideboardCount = sideboard.sumOf { it.entry.totalQuantity }
 
         // 1. Deck size check
         if (format == MtgFormat.COMMANDER || format == MtgFormat.BRAWL) {
@@ -187,7 +207,7 @@ object DeckRuleValidator {
 
         // 3. Commander rules & color identity
         if (format.usesCommander) {
-            val commanderCount = commanders.sumOf { it.entry.quantity }
+            val commanderCount = commanders.sumOf { it.entry.totalQuantity }
             if (commanderCount == 0) {
                 issues += DeckValidationIssue(
                     severity = ValidationSeverity.ERROR,
@@ -222,7 +242,7 @@ object DeckRuleValidator {
             val byOracle = legalChecked.groupBy { it.entry.oracleId }
             byOracle.forEach { (_, group) ->
                 val sample = group.first()
-                val totalQty = group.sumOf { it.entry.quantity }
+                val totalQty = group.sumOf { it.entry.totalQuantity }
                 val isUnlimited = sample.isBasicLand || sample.cardName.lowercase() in UNLIMITED_BASIC_NAMES
                 if (!isUnlimited) {
                     val allowedCopies = when (sample.legalityStatus) {
@@ -278,10 +298,10 @@ object DeckStatsCalculator {
 
     fun calculate(cards: List<DeckCardView>, currency: Currency): DeckStats {
         val playable = cards.filter { it.entry.board.countsTowardPlayableDeck }
-        val mainCount = cards.filter { it.entry.board == DeckBoard.MAIN }.sumOf { it.entry.quantity }
-        val commanderCount = cards.filter { it.entry.board == DeckBoard.COMMANDER }.sumOf { it.entry.quantity }
-        val sideboardCount = cards.filter { it.entry.board == DeckBoard.SIDEBOARD }.sumOf { it.entry.quantity }
-        val maybeboardCount = cards.filter { it.entry.board == DeckBoard.MAYBEBOARD }.sumOf { it.entry.quantity }
+        val mainCount = cards.filter { it.entry.board == DeckBoard.MAIN }.sumOf { it.entry.totalQuantity }
+        val commanderCount = cards.filter { it.entry.board == DeckBoard.COMMANDER }.sumOf { it.entry.totalQuantity }
+        val sideboardCount = cards.filter { it.entry.board == DeckBoard.SIDEBOARD }.sumOf { it.entry.totalQuantity }
+        val maybeboardCount = cards.filter { it.entry.board == DeckBoard.MAYBEBOARD }.sumOf { it.entry.totalQuantity }
 
         val curve = (0..7).associateWith { 0 }.toMutableMap()
         val pips = ManaColor.entries.associateWith { 0 }.toMutableMap()
@@ -302,7 +322,7 @@ object DeckStatsCalculator {
         var cmcSum = 0.0
 
         playable.forEach { card ->
-            val qty = card.entry.quantity
+            val qty = card.entry.totalQuantity
             if (card.isLand) {
                 landCount += qty
                 // Count each color in the land's color identity as a mana source
@@ -367,6 +387,6 @@ object DeckStatsCalculator {
     fun buildShuffledLibrary(cards: List<DeckCardView>): List<DeckCardView> =
         cards
             .filter { it.entry.board == DeckBoard.MAIN }
-            .flatMap { card -> List(card.entry.quantity) { card } }
+            .flatMap { card -> List(card.entry.totalQuantity) { card } }
             .shuffled()
 }

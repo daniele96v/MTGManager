@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class AppThemeMode(val dbKey: String, val labelIt: String) {
     DARK("dark", "Scuro"),
+    OLED("oled", "Nero OLED"),
     LIGHT("light", "Chiaro"),
     SYSTEM("system", "Sistema");
 
