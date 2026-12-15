@@ -175,6 +175,8 @@ class AppStateHolder(
     private var deckSearchJob: Job? = null
     private var scannerMatchJob: Job? = null
     private var lastScannerQueryKey: String? = null
+    private var lastAutoQueuedScryfallId: String? = null
+    private var lastAutoQueuedItemId: String? = null
     private var autoCloudSyncJob: Job? = null
 
     init {
@@ -1003,6 +1005,8 @@ class AppStateHolder(
             ScannerTargetMode.COLLECTION
         }
         lastScannerQueryKey = null
+        lastAutoQueuedScryfallId = null
+        lastAutoQueuedItemId = null
         _uiState.update {
             it.copy(
                 // Preserve any previously saved staging session in memory!
@@ -1024,6 +1028,8 @@ class AppStateHolder(
     fun keepScannerSessionInMemoryAndClose() {
         scannerMatchJob?.cancel()
         lastScannerQueryKey = null
+        lastAutoQueuedScryfallId = null
+        lastAutoQueuedItemId = null
         val keptCount = _uiState.value.cardScanner.totalStagedCards
         _uiState.update {
             it.copy(
@@ -1049,6 +1055,8 @@ class AppStateHolder(
     fun discardScannerSessionAndClose() {
         scannerMatchJob?.cancel()
         lastScannerQueryKey = null
+        lastAutoQueuedScryfallId = null
+        lastAutoQueuedItemId = null
         _uiState.update {
             it.copy(
                 cardScanner = CardScannerState(isOpen = false),
@@ -1079,6 +1087,8 @@ class AppStateHolder(
     fun clearScannedCard() {
         scannerMatchJob?.cancel()
         lastScannerQueryKey = null
+        lastAutoQueuedScryfallId = null
+        lastAutoQueuedItemId = null
         _uiState.update {
             it.copy(
                 cardScanner = it.cardScanner.copy(
@@ -1127,12 +1137,53 @@ class AppStateHolder(
             _uiState.update { state ->
                 if (!state.cardScanner.isOpen) return@update state
                 if (matched != null) {
-                    state.copy(
-                        cardScanner = state.cardScanner.copy(
-                            matchedCard = matched,
-                            isMatching = false,
-                        ),
-                    )
+                    val shouldAutoQueue = matched.scryfallId != lastAutoQueuedScryfallId
+                    if (shouldAutoQueue) {
+                        lastAutoQueuedScryfallId = matched.scryfallId
+                        val currentList = state.cardScanner.stagedItems
+                        val existingIdx = currentList.indexOfFirst {
+                            it.card.scryfallId == matched.scryfallId &&
+                                it.finish == CardFinish.NONFOIL &&
+                                it.board == DeckBoard.MAIN
+                        }
+                        val (updatedItems, itemId) = if (existingIdx >= 0) {
+                            val existing = currentList[existingIdx]
+                            currentList.mapIndexed { idx, item ->
+                                if (idx == existingIdx) item.copy(quantity = item.quantity + 1, isSelected = true) else item
+                            } to existing.id
+                        } else {
+                            scannerItemCounter++
+                            val newId = "scan-$scannerItemCounter-${matched.scryfallId}"
+                            (
+                                listOf(
+                                    ScannedSessionItem(
+                                        id = newId,
+                                        card = matched,
+                                        quantity = 1,
+                                        finish = CardFinish.NONFOIL,
+                                        board = DeckBoard.MAIN,
+                                        isSelected = true,
+                                    ),
+                                ) + currentList
+                                ) to newId
+                        }
+                        lastAutoQueuedItemId = itemId
+                        state.copy(
+                            cardScanner = state.cardScanner.copy(
+                                matchedCard = matched,
+                                isMatching = false,
+                                stagedItems = updatedItems,
+                                lastAddedLabel = "✓ Aggiunta in coda: ${matched.name} (${matched.setCode})",
+                            ),
+                        )
+                    } else {
+                        state.copy(
+                            cardScanner = state.cardScanner.copy(
+                                matchedCard = matched,
+                                isMatching = false,
+                            ),
+                        )
+                    }
                 } else {
                     state.copy(
                         cardScanner = state.cardScanner.copy(
@@ -1156,8 +1207,23 @@ class AppStateHolder(
                 displayCurrency = s.displayCurrency,
             )
             if (detail != null) {
-                _uiState.update {
-                    it.copy(cardScanner = it.cardScanner.copy(matchedCard = detail))
+                lastAutoQueuedScryfallId = detail.scryfallId
+                val activeItemId = lastAutoQueuedItemId
+                _uiState.update { state ->
+                    val updatedQueue = if (activeItemId != null) {
+                        state.cardScanner.stagedItems.map { item ->
+                            if (item.id == activeItemId) item.copy(card = detail) else item
+                        }
+                    } else {
+                        state.cardScanner.stagedItems
+                    }
+                    state.copy(
+                        cardScanner = state.cardScanner.copy(
+                            matchedCard = detail,
+                            stagedItems = updatedQueue,
+                            lastAddedLabel = "Edizione aggiornata: ${detail.name} (${detail.setCode})",
+                        ),
+                    )
                 }
             }
         }

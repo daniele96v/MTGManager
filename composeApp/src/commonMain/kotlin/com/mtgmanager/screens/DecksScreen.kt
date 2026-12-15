@@ -265,27 +265,26 @@ fun DecksScreen(
                 }
 
                 Column(modifier = Modifier.fillMaxSize()) {
-                    // Deck Header
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    // Responsive Deck Header (1 row on Desktop, 2 clean rows on Mobile so title never wraps vertically)
+                    val deckTitleContent: @Composable (Modifier) -> Unit = { titleMod ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = titleMod) {
                             if (!widthClass.supportsMasterDetail) {
                                 IconButton(onClick = { onSelectDeck(null) }) {
                                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Indietro")
                                 }
                             }
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    SelectionContainer {
-                                        Text(effectiveDeck.deck.name, style = MaterialTheme.typography.titleLarge)
+                                    SelectionContainer(modifier = Modifier.weight(1f, fill = false)) {
+                                        Text(
+                                            text = effectiveDeck.deck.name,
+                                            style = MaterialTheme.typography.titleLarge,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
                                     ColorIdentityRow(colorIdentityMask = effectiveDeck.deck.colorIdentityMask, pipSize = 16.dp)
                                 }
@@ -293,11 +292,19 @@ fun DecksScreen(
                                     text = "${effectiveDeck.deck.format.displayName} · ${stats.mainCount + stats.commanderCount}/${effectiveDeck.deck.format.minDeckSize} carte · ${MoneyFormatter.format(stats.estimatedValue, currency)}",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
+                    }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val deckActionsContent: @Composable (Modifier) -> Unit = { actionsMod ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = actionsMod,
+                        ) {
                             if (hasCameraScanner) {
                                 IconButton(onClick = onOpenScanner) {
                                     Icon(
@@ -335,6 +342,34 @@ fun DecksScreen(
                             IconButton(onClick = { onDeleteDeck(effectiveDeck.deck.id) }) {
                                 Icon(Icons.Outlined.DeleteOutline, contentDescription = "Elimina mazzo", tint = MaterialTheme.colorScheme.error)
                             }
+                        }
+                    }
+
+                    if (widthClass.supportsMasterDetail) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                        ) {
+                            deckTitleContent(Modifier.weight(1f))
+                            deckActionsContent(Modifier)
+                        }
+                    } else {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                        ) {
+                            deckTitleContent(Modifier.fillMaxWidth())
+                            deckActionsContent(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 4.dp),
+                            )
                         }
                     }
 

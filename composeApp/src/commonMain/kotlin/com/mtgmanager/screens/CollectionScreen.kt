@@ -2,6 +2,7 @@ package com.mtgmanager.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -239,31 +241,41 @@ fun CollectionScreen(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
+                    val binderTitleContent: @Composable (Modifier) -> Unit = { titleMod ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f),
+                            modifier = titleMod,
                         ) {
                             if (!widthClass.supportsMasterDetail) {
                                 IconButton(onClick = { onSelectBinder(null) }) {
                                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Indietro")
                                 }
                             }
-                            Column {
-                                Text(effectiveBinder.binder.name, style = MaterialTheme.typography.titleLarge)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = effectiveBinder.binder.name,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                                 Text(
                                     text = "${effectiveBinder.totalCards} carte · ${MoneyFormatter.format(effectiveBinder.totalValue, effectiveBinder.currency)}" +
                                         if (!effectiveBinder.binder.includeInTotalValue) " (escluso dal totale)" else "",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    }
+
+                    val binderActionsContent: @Composable (Modifier) -> Unit = { actionsMod ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = actionsMod,
+                        ) {
                             if (hasCameraScanner) {
                                 IconButton(onClick = onOpenScanner) {
                                     Icon(
@@ -293,6 +305,29 @@ fun CollectionScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+
+                    if (widthClass.supportsMasterDetail) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            binderTitleContent(Modifier.weight(1f))
+                            binderActionsContent(Modifier)
+                        }
+                    } else {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            binderTitleContent(Modifier.fillMaxWidth())
+                            binderActionsContent(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                            )
                         }
                     }
 

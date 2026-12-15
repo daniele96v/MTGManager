@@ -214,9 +214,9 @@ actual fun CardScannerOverlay(
     var defaultFinish by remember { mutableStateOf(CardFinish.NONFOIL) }
     var defaultBoard by remember { mutableStateOf(DeckBoard.MAIN) }
 
-    LaunchedEffect(scannerState.matchedCard?.scryfallId) {
-        if (scannerState.matchedCard != null) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    LaunchedEffect(scannerState.totalStagedCards) {
+        if (scannerState.totalStagedCards > 0) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         }
     }
 
@@ -686,24 +686,24 @@ private fun LiveMatchStageCard(
             ) {
                 OutlinedButton(
                     onClick = onClearMatch,
-                    modifier = Modifier.weight(0.38f),
+                    modifier = Modifier.weight(0.45f),
                 ) {
                     Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Salta")
+                    Text("Prossima")
                 }
 
                 Button(
                     onClick = onStageClick,
-                    modifier = Modifier.weight(0.62f),
+                    modifier = Modifier.weight(0.55f),
                 ) {
                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         if (alreadyInQueueCount > 0) {
-                            "+1 in coda (x$alreadyInQueueCount)"
+                            "+1 copia (x$alreadyInQueueCount)"
                         } else {
-                            "+ Metti in coda"
+                            "+1 in coda"
                         },
                     )
                 }

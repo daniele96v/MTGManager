@@ -845,7 +845,8 @@ class CatalogRepository(
                         if (words[1].length >= 4) {
                             add("${words[0]}* ${words[1].take(3)}*")
                         }
-                    } else if (words.size == 1 && words[0].length >= 5) {
+                        add("${words[0].take(4)}*")
+                    } else if (words.size == 1 && words[0].length >= 4) {
                         add("${words[0].take(4)}*")
                     }
                 }.distinct()
