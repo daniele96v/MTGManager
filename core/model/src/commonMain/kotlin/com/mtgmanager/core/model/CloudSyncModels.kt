@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class SupabaseConfig(
     val projectUrl: String = DEFAULT_SUPABASE_URL,
-    val publishableKey: String = "",
+    val publishableKey: String = DEFAULT_PUBLISHABLE_KEY,
 ) {
     val normalizedUrl: String
         get() = projectUrl.trim().trimEnd('/')
@@ -13,8 +13,14 @@ data class SupabaseConfig(
     val isConfigured: Boolean
         get() = normalizedUrl.startsWith("https://") && publishableKey.trim().length >= 20
 
+    fun withDefaultsIfBlank(): SupabaseConfig = copy(
+        projectUrl = projectUrl.ifBlank { DEFAULT_SUPABASE_URL },
+        publishableKey = publishableKey.ifBlank { DEFAULT_PUBLISHABLE_KEY },
+    )
+
     companion object {
         const val DEFAULT_SUPABASE_URL: String = "https://culhncyoalwsurwjpokl.supabase.co"
+        const val DEFAULT_PUBLISHABLE_KEY: String = "sb_publishable_l_8dgN_FxwoWjbUOxjJYmw_dafAMo8_"
     }
 }
 

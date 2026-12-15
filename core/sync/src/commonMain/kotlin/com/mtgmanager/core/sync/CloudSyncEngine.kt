@@ -49,7 +49,9 @@ class CloudSyncEngine(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val syncMutex = Mutex()
-    private val initialPersisted = sessionStore.load()
+    private val initialPersisted = sessionStore.load().let {
+        it.copy(config = it.config.withDefaultsIfBlank())
+    }
     private var currentSession: AuthSession? = initialPersisted.session
 
     private val _status = MutableStateFlow(
