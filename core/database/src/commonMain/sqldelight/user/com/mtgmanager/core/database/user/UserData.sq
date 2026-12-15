@@ -458,3 +458,102 @@ dismissLegalityAlert:
 UPDATE deck_legality_alerts
 SET dismissed_at = ?
 WHERE id = ?;
+
+-- ============================================================================
+-- Fase 6: Cloud Sync Outbox, Cursor State & Full-Table Snapshots
+-- ============================================================================
+
+selectAllBindersRaw:
+SELECT * FROM binders;
+
+selectAllCollectionEntriesRaw:
+SELECT * FROM collection_entries;
+
+selectAllDecksRaw:
+SELECT * FROM decks;
+
+selectAllDeckCardsRaw:
+SELECT * FROM deck_cards;
+
+selectAllValuationSnapshotsRaw:
+SELECT * FROM valuation_snapshots;
+
+selectValuationSnapshotById:
+SELECT * FROM valuation_snapshots WHERE id = ?;
+
+upsertValuationSnapshotRaw:
+INSERT INTO valuation_snapshots(
+    id, scope_type, scope_id, snapshot_date, provider, currency,
+    total_value, card_count, priced_card_count, created_at, updated_at, deleted_at, updated_by_device
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(id) DO UPDATE SET
+    scope_type = excluded.scope_type,
+    scope_id = excluded.scope_id,
+    snapshot_date = excluded.snapshot_date,
+    provider = excluded.provider,
+    currency = excluded.currency,
+    total_value = excluded.total_value,
+    card_count = excluded.card_count,
+    priced_card_count = excluded.priced_card_count,
+    updated_at = excluded.updated_at,
+    deleted_at = excluded.deleted_at,
+    updated_by_device = excluded.updated_by_device;
+
+deleteOutboxBySeqId:
+DELETE FROM sync_outbox WHERE seq_id = ?;
+
+updateOutboxError:
+UPDATE sync_outbox
+SET retry_count = retry_count + 1, last_error = ?
+WHERE seq_id = ?;
+
+clearOutbox:
+DELETE FROM sync_outbox;
+
+selectSyncState:
+SELECT * FROM sync_state WHERE entity_type = ?;
+
+selectAllSyncStates:
+SELECT * FROM sync_state;
+
+upsertSyncState:
+INSERT INTO sync_state(entity_type, last_server_sync_at, last_push_at, synced_user_id)
+VALUES (?, ?, ?, ?)
+ON CONFLICT(entity_type) DO UPDATE SET
+    last_server_sync_at = excluded.last_server_sync_at,
+    last_push_at = excluded.last_push_at,
+    synced_user_id = excluded.synced_user_id;
+
+clearAllSyncStates:
+DELETE FROM sync_state;
+
+countActiveCollectionEntries:
+SELECT COUNT(*) FROM collection_entries WHERE deleted_at IS NULL;
+
+countActiveDecks:
+SELECT COUNT(*) FROM decks WHERE deleted_at IS NULL;
+
+countActiveCustomBinders:
+SELECT COUNT(*) FROM binders WHERE deleted_at IS NULL AND type = 'custom';
+
+deleteAllDeckCards:
+DELETE FROM deck_cards;
+
+deleteAllDecks:
+DELETE FROM decks;
+
+deleteAllCollectionEntries:
+DELETE FROM collection_entries;
+
+deleteAllValuationSnapshots:
+DELETE FROM valuation_snapshots;
+
+deleteAllBinders:
+DELETE FROM binders;
+
+deleteAllLegalitySnapshots:
+DELETE FROM deck_legality_snapshots;
+
+deleteAllLegalityAlerts:
+DELETE FROM deck_legality_alerts;

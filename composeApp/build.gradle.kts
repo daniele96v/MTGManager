@@ -83,8 +83,8 @@ android {
         applicationId = "com.mtgmanager"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 4
-        versionName = "0.6.0-scanner"
+        versionCode = 5
+        versionName = "0.7.0-cloud-sync"
     }
 
     packaging {

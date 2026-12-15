@@ -1,0 +1,796 @@
+package com.mtgmanager.core.sync
+
+import com.mtgmanager.core.database.repository.CloudSyncLocalStore
+import com.mtgmanager.core.database.repository.UserSettingsRepository
+import com.mtgmanager.core.database.user.Binders
+import com.mtgmanager.core.database.user.Collection_entries
+import com.mtgmanager.core.database.user.Deck_cards
+import com.mtgmanager.core.database.user.Decks
+import com.mtgmanager.core.database.user.Valuation_snapshots
+import com.mtgmanager.core.model.AuthSession
+import com.mtgmanager.core.model.CloudSyncStatus
+import com.mtgmanager.core.model.LocalMigrationChoice
+import com.mtgmanager.core.model.SupabaseConfig
+import com.mtgmanager.core.model.SyncConnectionState
+import com.mtgmanager.core.model.currentEpochMillis
+import com.mtgmanager.core.network.supabase.RemoteBinderDto
+import com.mtgmanager.core.network.supabase.RemoteCollectionEntryDto
+import com.mtgmanager.core.network.supabase.RemoteDeckCardDto
+import com.mtgmanager.core.network.supabase.RemoteDeckDto
+import com.mtgmanager.core.network.supabase.RemoteUserSettingsDto
+import com.mtgmanager.core.network.supabase.RemoteValuationSnapshotDto
+import com.mtgmanager.core.network.supabase.SupabaseHttpException
+import com.mtgmanager.core.network.supabase.SupabaseRestClient
+import com.mtgmanager.core.network.supabase.SupabaseSignUpOutcome
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+
+/**
+ * Bidirectional offline-first Cloud Sync Engine for Supabase (Android <-> PC):
+ * - Email/Password Auth + automatic JWT refresh
+ * - First-login local-to-cloud migration (Merge or Cloud-only)
+ * - FK-ordered Outbox push + paginated delta pull (`server_updated_at`)
+ * - Deterministic LWW merge via [CloudSyncLocalStore]
+ */
+class CloudSyncEngine(
+    private val supabaseClient: SupabaseRestClient,
+    private val localStore: CloudSyncLocalStore,
+    private val userSettingsRepository: UserSettingsRepository,
+    private val sessionStore: CloudSessionStore,
+    private val onRemoteDataApplied: (suspend () -> Unit)? = null,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
+    private val syncMutex = Mutex()
+    private val initialPersisted = sessionStore.load()
+    private var currentSession: AuthSession? = initialPersisted.session
+
+    private val _status = MutableStateFlow(
+        CloudSyncStatus(
+            connectionState = if (initialPersisted.session != null) {
+                SyncConnectionState.SYNCED
+            } else {
+                SyncConnectionState.LOCAL_ONLY
+            },
+            config = initialPersisted.config,
+            userEmail = initialPersisted.session?.email,
+            userId = initialPersisted.session?.userId,
+            isSignedIn = initialPersisted.session != null,
+            lastSyncedAt = initialPersisted.lastSyncedAt,
+        ),
+    )
+    val status: StateFlow<CloudSyncStatus> = _status.asStateFlow()
+
+    fun saveSupabaseConfig(projectUrl: String, publishableKey: String) {
+        val cleaned = SupabaseConfig(
+            projectUrl = projectUrl.trim().trimEnd('/'),
+            publishableKey = publishableKey.trim(),
+        )
+        val persisted = sessionStore.load().copy(config = cleaned)
+        sessionStore.save(persisted)
+        _status.update {
+            it.copy(
+                config = cleaned,
+                lastError = null,
+                lastSummary = if (cleaned.isConfigured) "Configurazione Supabase salvata." else null,
+            )
+        }
+    }
+
+    suspend fun signUp(email: String, password: String): Result<String> = withContext(ioDispatcher) {
+        val config = _status.value.config
+        if (!config.isConfigured) {
+            return@withContext Result.failure(IllegalStateException("Inserisci prima l'URL e la Publishable Key di Supabase."))
+        }
+        _status.update { it.copy(isAuthBusy = true, lastError = null, lastSummary = null) }
+        try {
+            when (val outcome = supabaseClient.signUp(config, email, password)) {
+                is SupabaseSignUpOutcome.ConfirmationEmailRequired -> {
+                    val msg = "Account creato! Conferma l'email inviata a ${outcome.email} e poi accedi."
+                    _status.update { it.copy(isAuthBusy = false, lastSummary = msg) }
+                    Result.success(msg)
+                }
+
+                is SupabaseSignUpOutcome.SignedIn -> {
+                    handleAuthenticatedSession(outcome.session)
+                    Result.success("Account creato e connesso come ${outcome.session.email}")
+                }
+            }
+        } catch (t: Throwable) {
+            val msg = t.message ?: "Registrazione fallita"
+            _status.update { it.copy(isAuthBusy = false, lastError = msg) }
+            Result.failure(t)
+        }
+    }
+
+    suspend fun signIn(email: String, password: String): Result<String> = withContext(ioDispatcher) {
+        val config = _status.value.config
+        if (!config.isConfigured) {
+            return@withContext Result.failure(IllegalStateException("Inserisci prima l'URL e la Publishable Key di Supabase."))
+        }
+        _status.update { it.copy(isAuthBusy = true, lastError = null, lastSummary = null) }
+        try {
+            val session = supabaseClient.signIn(config, email, password)
+            handleAuthenticatedSession(session)
+            Result.success("Connesso come ${session.email}")
+        } catch (t: Throwable) {
+            val msg = t.message ?: "Accesso fallito"
+            _status.update { it.copy(isAuthBusy = false, lastError = msg) }
+            Result.failure(t)
+        }
+    }
+
+    private suspend fun handleAuthenticatedSession(session: AuthSession) {
+        currentSession = session
+        sessionStore.save(
+            sessionStore.load().copy(
+                config = _status.value.config,
+                session = session,
+            ),
+        )
+
+        val previousUserId = localStore.getLastSyncedUserId()
+        val inspection = localStore.inspectLocalUserData()
+        val needsMigrationChoice = previousUserId != session.userId && inspection.hasMeaningfulData
+
+        if (needsMigrationChoice) {
+            _status.update {
+                it.copy(
+                    isAuthBusy = false,
+                    isSignedIn = true,
+                    userEmail = session.email,
+                    userId = session.userId,
+                    connectionState = SyncConnectionState.SYNCED,
+                    pendingMigrationPrompt = true,
+                    localDataSummary = inspection.summaryIt(),
+                    lastError = null,
+                )
+            }
+        } else {
+            // Fresh device (e.g., new phone) or same user re-logging in: sync immediately!
+            if (previousUserId != session.userId) {
+                localStore.clearAllSyncCursors()
+                localStore.enqueueAllLocalDataForUpload()
+            }
+            _status.update {
+                it.copy(
+                    isAuthBusy = false,
+                    isSignedIn = true,
+                    userEmail = session.email,
+                    userId = session.userId,
+                    pendingMigrationPrompt = false,
+                    localDataSummary = null,
+                    lastError = null,
+                )
+            }
+            syncNow(forceFullUpload = false)
+        }
+    }
+
+    suspend fun completeMigration(choice: LocalMigrationChoice) = withContext(ioDispatcher) {
+        _status.update {
+            it.copy(
+                pendingMigrationPrompt = false,
+                localDataSummary = null,
+                lastError = null,
+            )
+        }
+        when (choice) {
+            LocalMigrationChoice.MERGE_LOCAL_AND_CLOUD -> {
+                localStore.clearAllSyncCursors()
+                localStore.enqueueAllLocalDataForUpload()
+                syncNow(forceFullUpload = false)
+            }
+
+            LocalMigrationChoice.KEEP_CLOUD_ONLY -> {
+                localStore.clearAllLocalUserDataForCloudReset()
+                syncNow(forceFullUpload = false)
+                // Re-ensure standard binders exist if cloud account was completely empty
+                userSettingsRepository.ensureInitialized()
+            }
+        }
+    }
+
+    suspend fun signOut() = withContext(ioDispatcher) {
+        val session = currentSession
+        val config = _status.value.config
+        if (session != null && config.isConfigured) {
+            supabaseClient.signOut(config, session.accessToken)
+        }
+        currentSession = null
+        localStore.clearAllSyncCursors()
+        sessionStore.save(
+            sessionStore.load().copy(
+                config = config,
+                session = null,
+                lastSyncedAt = null,
+            ),
+        )
+        _status.update {
+            it.copy(
+                connectionState = SyncConnectionState.LOCAL_ONLY,
+                userEmail = null,
+                userId = null,
+                isSignedIn = false,
+                isSyncing = false,
+                pendingMigrationPrompt = false,
+                localDataSummary = null,
+                lastSyncedAt = null,
+                lastSummary = "Disconnesso. I dati locali rimangono salvati sul dispositivo.",
+                lastError = null,
+            )
+        }
+    }
+
+    /**
+     * Executes a full Push (Outbox -> Supabase) followed by Pull (Supabase delta -> SQLite LWW).
+     */
+    suspend fun syncNow(forceFullUpload: Boolean = false): Result<String> = withContext(ioDispatcher) {
+        val config = _status.value.config
+        if (!config.isConfigured || currentSession == null) {
+            return@withContext Result.failure(IllegalStateException("Cloud Sync non connesso."))
+        }
+        if (_status.value.pendingMigrationPrompt) {
+            return@withContext Result.success("In attesa di conferma migrazione dati locali.")
+        }
+
+        syncMutex.withLock {
+            _status.update {
+                it.copy(
+                    isSyncing = true,
+                    connectionState = SyncConnectionState.SYNCING,
+                    lastError = null,
+                )
+            }
+
+            try {
+                if (forceFullUpload) {
+                    localStore.clearAllSyncCursors()
+                    localStore.enqueueAllLocalDataForUpload()
+                }
+
+                var session = ensureFreshSession(config)
+                val (pushedCount, pulledCount) = try {
+                    runPushAndPull(config, session)
+                } catch (e: SupabaseHttpException) {
+                    if (e.statusCode == 401) {
+                        session = forceRefreshSession(config, session)
+                        runPushAndPull(config, session)
+                    } else {
+                        throw e
+                    }
+                }
+
+                val completedAt = currentEpochMillis()
+                sessionStore.save(
+                    sessionStore.load().copy(
+                        config = config,
+                        session = session,
+                        lastSyncedAt = completedAt,
+                    ),
+                )
+
+                if (pulledCount > 0) {
+                    onRemoteDataApplied?.invoke()
+                }
+
+                val summary = "Sync completato · ↑ $pushedCount inviati · ↓ $pulledCount ricevuti"
+                _status.update {
+                    it.copy(
+                        isSyncing = false,
+                        connectionState = SyncConnectionState.SYNCED,
+                        lastSyncedAt = completedAt,
+                        lastSummary = summary,
+                        lastError = null,
+                    )
+                }
+                Result.success(summary)
+            } catch (t: Throwable) {
+                val isNetwork = t !is SupabaseHttpException
+                val message = t.message ?: "Errore di sincronizzazione"
+                _status.update {
+                    it.copy(
+                        isSyncing = false,
+                        connectionState = if (isNetwork) SyncConnectionState.OFFLINE_PENDING else SyncConnectionState.ERROR,
+                        lastError = message,
+                    )
+                }
+                Result.failure(t)
+            }
+        }
+    }
+
+    private suspend fun ensureFreshSession(config: SupabaseConfig): AuthSession {
+        val session = currentSession ?: throw IllegalStateException("Sessione assente")
+        return if (session.isExpiringSoon(currentEpochMillis())) {
+            forceRefreshSession(config, session)
+        } else {
+            session
+        }
+    }
+
+    private suspend fun forceRefreshSession(config: SupabaseConfig, current: AuthSession): AuthSession {
+        val refreshed = supabaseClient.refreshSession(
+            config = config,
+            refreshToken = current.refreshToken,
+            fallbackEmail = current.email,
+        )
+        currentSession = refreshed
+        sessionStore.save(sessionStore.load().copy(session = refreshed))
+        return refreshed
+    }
+
+    private suspend fun runPushAndPull(
+        config: SupabaseConfig,
+        session: AuthSession,
+    ): Pair<Int, Int> {
+        val pushed = pushOutbox(config, session)
+        val pulled = pullAllDeltas(config, session)
+        return pushed to pulled
+    }
+
+    private suspend fun pushOutbox(
+        config: SupabaseConfig,
+        session: AuthSession,
+    ): Int {
+        var totalPushed = 0
+        val outbox = localStore.getPendingOutboxBatch(limit = 2000L)
+        if (outbox.isEmpty()) return 0
+
+        val byType = outbox.groupBy { it.entity_type }
+        val userId = session.userId
+
+        // 1. user_settings
+        byType[CloudSyncLocalStore.ENTITY_USER_SETTINGS]?.let { items ->
+            val row = localStore.getSettingsRow()
+            if (row != null) {
+                val dto = RemoteUserSettingsDto(
+                    userId = userId,
+                    priceProvider = row.price_provider,
+                    priceMetric = row.price_metric,
+                    displayCurrency = row.display_currency,
+                    themeMode = row.theme_mode,
+                    preferredLanguage = row.preferred_language,
+                    autoUpdateWifiOnly = row.auto_update_wifi_only != 0L,
+                    legalityAlertsEnabled = row.legality_alerts_enabled != 0L,
+                    updatedAt = row.updated_at,
+                    updatedByDevice = row.updated_by_device,
+                )
+                supabaseClient.upsertJsonRows(
+                    config = config,
+                    accessToken = session.accessToken,
+                    table = CloudSyncLocalStore.ENTITY_USER_SETTINGS,
+                    onConflict = "user_id",
+                    payloadJson = supabaseClient.json.encodeToString(listOf(dto)),
+                )
+                totalPushed += 1
+            }
+            localStore.deleteOutboxSeqIds(items.map { it.seq_id })
+        }
+
+        // Pre-fetch child entries so parent binders/decks are always guaranteed to exist on Supabase before FK insert
+        val pendingEntryItems = byType[CloudSyncLocalStore.ENTITY_COLLECTION_ENTRIES].orEmpty()
+        val entryRows = localStore.getCollectionEntriesByIds(pendingEntryItems.map { it.entity_id }.toSet())
+
+        val pendingDeckCardItems = byType[CloudSyncLocalStore.ENTITY_DECK_CARDS].orEmpty()
+        val deckCardRows = localStore.getDeckCardsByIds(pendingDeckCardItems.map { it.entity_id }.toSet())
+
+        // 2. binders (explicit outbox + parent binders of pending collection entries)
+        val pendingBinderItems = byType[CloudSyncLocalStore.ENTITY_BINDERS].orEmpty()
+        val binderIdsToPush = buildSet {
+            pendingBinderItems.forEach { add(it.entity_id) }
+            entryRows.forEach { add(it.binder_id) }
+        }
+        if (binderIdsToPush.isNotEmpty()) {
+            val binders = localStore.getBindersByIds(binderIdsToPush)
+            binders.chunked(200).forEach { batch ->
+                val dtos = batch.map { it.toRemoteDto(userId) }
+                supabaseClient.upsertJsonRows(
+                    config = config,
+                    accessToken = session.accessToken,
+                    table = CloudSyncLocalStore.ENTITY_BINDERS,
+                    onConflict = "user_id,id",
+                    payloadJson = supabaseClient.json.encodeToString(dtos),
+                )
+                totalPushed += dtos.size
+            }
+            if (pendingBinderItems.isNotEmpty()) {
+                localStore.deleteOutboxSeqIds(pendingBinderItems.map { it.seq_id })
+            }
+        }
+
+        // 3. collection_entries
+        if (pendingEntryItems.isNotEmpty()) {
+            entryRows.chunked(200).forEach { batch ->
+                val dtos = batch.map { it.toRemoteDto(userId) }
+                supabaseClient.upsertJsonRows(
+                    config = config,
+                    accessToken = session.accessToken,
+                    table = CloudSyncLocalStore.ENTITY_COLLECTION_ENTRIES,
+                    onConflict = "user_id,id",
+                    payloadJson = supabaseClient.json.encodeToString(dtos),
+                )
+                totalPushed += dtos.size
+            }
+            localStore.deleteOutboxSeqIds(pendingEntryItems.map { it.seq_id })
+        }
+
+        // 4. decks (explicit outbox + parent decks of pending deck_cards)
+        val pendingDeckItems = byType[CloudSyncLocalStore.ENTITY_DECKS].orEmpty()
+        val deckIdsToPush = buildSet {
+            pendingDeckItems.forEach { add(it.entity_id) }
+            deckCardRows.forEach { add(it.deck_id) }
+        }
+        if (deckIdsToPush.isNotEmpty()) {
+            val decks = localStore.getDecksByIds(deckIdsToPush)
+            decks.chunked(200).forEach { batch ->
+                val dtos = batch.map { it.toRemoteDto(userId) }
+                supabaseClient.upsertJsonRows(
+                    config = config,
+                    accessToken = session.accessToken,
+                    table = CloudSyncLocalStore.ENTITY_DECKS,
+                    onConflict = "user_id,id",
+                    payloadJson = supabaseClient.json.encodeToString(dtos),
+                )
+                totalPushed += dtos.size
+            }
+            if (pendingDeckItems.isNotEmpty()) {
+                localStore.deleteOutboxSeqIds(pendingDeckItems.map { it.seq_id })
+            }
+        }
+
+        // 5. deck_cards
+        if (pendingDeckCardItems.isNotEmpty()) {
+            deckCardRows.chunked(200).forEach { batch ->
+                val dtos = batch.map { it.toRemoteDto(userId) }
+                supabaseClient.upsertJsonRows(
+                    config = config,
+                    accessToken = session.accessToken,
+                    table = CloudSyncLocalStore.ENTITY_DECK_CARDS,
+                    onConflict = "user_id,id",
+                    payloadJson = supabaseClient.json.encodeToString(dtos),
+                )
+                totalPushed += dtos.size
+            }
+            localStore.deleteOutboxSeqIds(pendingDeckCardItems.map { it.seq_id })
+        }
+
+        // 6. valuation_snapshots
+        byType[CloudSyncLocalStore.ENTITY_VALUATION_SNAPSHOTS]?.let { items ->
+            val snaps = localStore.getValuationSnapshotsByIds(items.map { it.entity_id }.toSet())
+            snaps.chunked(200).forEach { batch ->
+                val dtos = batch.map { it.toRemoteDto(userId) }
+                supabaseClient.upsertJsonRows(
+                    config = config,
+                    accessToken = session.accessToken,
+                    table = CloudSyncLocalStore.ENTITY_VALUATION_SNAPSHOTS,
+                    onConflict = "user_id,id",
+                    payloadJson = supabaseClient.json.encodeToString(dtos),
+                )
+                totalPushed += dtos.size
+            }
+            localStore.deleteOutboxSeqIds(items.map { it.seq_id })
+        }
+
+        return totalPushed
+    }
+
+    private suspend fun pullAllDeltas(
+        config: SupabaseConfig,
+        session: AuthSession,
+    ): Int {
+        var totalApplied = 0
+        val now = currentEpochMillis()
+
+        // 1. user_settings
+        totalApplied += pullEntityPages(
+            config = config,
+            session = session,
+            entityType = CloudSyncLocalStore.ENTITY_USER_SETTINGS,
+            now = now,
+        ) { rawJson ->
+            val rows = supabaseClient.json.decodeFromString<List<RemoteUserSettingsDto>>(rawJson)
+            var applied = 0
+            rows.forEach { dto ->
+                if (localStore.applyRemoteSettings(
+                        priceProvider = dto.priceProvider,
+                        priceMetric = dto.priceMetric,
+                        displayCurrency = dto.displayCurrency,
+                        themeMode = dto.themeMode,
+                        preferredLanguage = dto.preferredLanguage,
+                        autoUpdateWifiOnly = dto.autoUpdateWifiOnly,
+                        legalityAlertsEnabled = dto.legalityAlertsEnabled,
+                        updatedAt = dto.updatedAt,
+                        updatedByDevice = dto.updatedByDevice,
+                    )
+                ) {
+                    applied++
+                }
+            }
+            Triple(rows.size, applied, rows.mapNotNull { it.serverUpdatedAt }.maxOrNull())
+        }
+
+        // 2. binders
+        totalApplied += pullEntityPages(
+            config = config,
+            session = session,
+            entityType = CloudSyncLocalStore.ENTITY_BINDERS,
+            now = now,
+        ) { rawJson ->
+            val rows = supabaseClient.json.decodeFromString<List<RemoteBinderDto>>(rawJson)
+            val applied = localStore.applyRemoteBinders(rows.map { it.toLocalEntity() })
+            Triple(rows.size, applied, rows.mapNotNull { it.serverUpdatedAt }.maxOrNull())
+        }
+
+        // 3. collection_entries
+        totalApplied += pullEntityPages(
+            config = config,
+            session = session,
+            entityType = CloudSyncLocalStore.ENTITY_COLLECTION_ENTRIES,
+            now = now,
+        ) { rawJson ->
+            val rows = supabaseClient.json.decodeFromString<List<RemoteCollectionEntryDto>>(rawJson)
+            val applied = localStore.applyRemoteCollectionEntries(rows.map { it.toLocalEntity() })
+            Triple(rows.size, applied, rows.mapNotNull { it.serverUpdatedAt }.maxOrNull())
+        }
+
+        // 4. decks
+        totalApplied += pullEntityPages(
+            config = config,
+            session = session,
+            entityType = CloudSyncLocalStore.ENTITY_DECKS,
+            now = now,
+        ) { rawJson ->
+            val rows = supabaseClient.json.decodeFromString<List<RemoteDeckDto>>(rawJson)
+            val applied = localStore.applyRemoteDecks(rows.map { it.toLocalEntity() })
+            Triple(rows.size, applied, rows.mapNotNull { it.serverUpdatedAt }.maxOrNull())
+        }
+
+        // 5. deck_cards
+        totalApplied += pullEntityPages(
+            config = config,
+            session = session,
+            entityType = CloudSyncLocalStore.ENTITY_DECK_CARDS,
+            now = now,
+        ) { rawJson ->
+            val rows = supabaseClient.json.decodeFromString<List<RemoteDeckCardDto>>(rawJson)
+            val applied = localStore.applyRemoteDeckCards(rows.map { it.toLocalEntity() })
+            Triple(rows.size, applied, rows.mapNotNull { it.serverUpdatedAt }.maxOrNull())
+        }
+
+        // 6. valuation_snapshots
+        totalApplied += pullEntityPages(
+            config = config,
+            session = session,
+            entityType = CloudSyncLocalStore.ENTITY_VALUATION_SNAPSHOTS,
+            now = now,
+        ) { rawJson ->
+            val rows = supabaseClient.json.decodeFromString<List<RemoteValuationSnapshotDto>>(rawJson)
+            val applied = localStore.applyRemoteValuationSnapshots(rows.map { it.toLocalEntity() })
+            Triple(rows.size, applied, rows.mapNotNull { it.serverUpdatedAt }.maxOrNull())
+        }
+
+        return totalApplied
+    }
+
+    private suspend fun pullEntityPages(
+        config: SupabaseConfig,
+        session: AuthSession,
+        entityType: String,
+        now: Long,
+        decoderAndApplier: suspend (String) -> Triple<Int, Int, String?>,
+    ): Int {
+        val cursor = localStore.getSyncCursor(entityType)
+        val since = if (cursor?.syncedUserId == session.userId) cursor.lastServerSyncAt else null
+        var maxServerTs = since
+        var offset = 0
+        var appliedTotal = 0
+        val pageSize = 500
+
+        while (true) {
+            val rawJson = supabaseClient.fetchDeltaJson(
+                config = config,
+                accessToken = session.accessToken,
+                table = entityType,
+                sinceServerUpdatedAt = since,
+                limit = pageSize,
+                offset = offset,
+            )
+            val (fetched, applied, pageMaxTs) = decoderAndApplier(rawJson)
+            appliedTotal += applied
+            if (pageMaxTs != null && (maxServerTs == null || pageMaxTs > maxServerTs)) {
+                maxServerTs = pageMaxTs
+            }
+            if (fetched < pageSize) break
+            offset += pageSize
+        }
+
+        localStore.saveSyncCursor(
+            entityType = entityType,
+            lastServerSyncAt = maxServerTs,
+            lastPushAt = now,
+            syncedUserId = session.userId,
+        )
+        return appliedTotal
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity <-> DTO mappers
+    // -------------------------------------------------------------------------
+
+    private fun Binders.toRemoteDto(userId: String) = RemoteBinderDto(
+        userId = userId,
+        id = id,
+        name = name,
+        type = type,
+        description = description,
+        colorHex = color_hex,
+        iconName = icon_name,
+        sortOrder = sort_order.toInt(),
+        includeInTotalValue = include_in_total_value != 0L,
+        createdAt = created_at,
+        updatedAt = updated_at,
+        deletedAt = deleted_at,
+        updatedByDevice = updated_by_device,
+    )
+
+    private fun RemoteBinderDto.toLocalEntity() = Binders(
+        id = id,
+        name = name,
+        type = type,
+        description = description,
+        color_hex = colorHex,
+        icon_name = iconName,
+        sort_order = sortOrder.toLong(),
+        include_in_total_value = if (includeInTotalValue) 1L else 0L,
+        created_at = createdAt,
+        updated_at = updatedAt,
+        deleted_at = deletedAt,
+        updated_by_device = updatedByDevice,
+    )
+
+    private fun Collection_entries.toRemoteDto(userId: String) = RemoteCollectionEntryDto(
+        userId = userId,
+        id = id,
+        binderId = binder_id,
+        scryfallId = scryfall_id,
+        oracleId = oracle_id,
+        quantity = quantity.toInt(),
+        finish = finish,
+        condition = condition,
+        language = language,
+        isAltered = is_altered != 0L,
+        isSigned = is_signed != 0L,
+        isMisprint = is_misprint != 0L,
+        purchasePrice = purchase_price,
+        purchaseCurrency = purchase_currency,
+        purchasedAt = purchased_at,
+        notes = notes,
+        createdAt = created_at,
+        updatedAt = updated_at,
+        deletedAt = deleted_at,
+        updatedByDevice = updated_by_device,
+    )
+
+    private fun RemoteCollectionEntryDto.toLocalEntity() = Collection_entries(
+        id = id,
+        binder_id = binderId,
+        scryfall_id = scryfallId,
+        oracle_id = oracleId,
+        quantity = quantity.toLong(),
+        finish = finish,
+        condition = condition,
+        language = language,
+        is_altered = if (isAltered) 1L else 0L,
+        is_signed = if (isSigned) 1L else 0L,
+        is_misprint = if (isMisprint) 1L else 0L,
+        purchase_price = purchasePrice,
+        purchase_currency = purchaseCurrency,
+        purchased_at = purchasedAt,
+        notes = notes,
+        created_at = createdAt,
+        updated_at = updatedAt,
+        deleted_at = deletedAt,
+        updated_by_device = updatedByDevice,
+    )
+
+    private fun Decks.toRemoteDto(userId: String) = RemoteDeckDto(
+        userId = userId,
+        id = id,
+        name = name,
+        format = format,
+        description = description,
+        coverScryfallId = cover_scryfall_id,
+        colorIdentityMask = color_identity_mask.toInt(),
+        createdAt = created_at,
+        updatedAt = updated_at,
+        deletedAt = deleted_at,
+        updatedByDevice = updated_by_device,
+    )
+
+    private fun RemoteDeckDto.toLocalEntity() = Decks(
+        id = id,
+        name = name,
+        format = format,
+        description = description,
+        cover_scryfall_id = coverScryfallId,
+        color_identity_mask = colorIdentityMask.toLong(),
+        created_at = createdAt,
+        updated_at = updatedAt,
+        deleted_at = deletedAt,
+        updated_by_device = updatedByDevice,
+    )
+
+    private fun Deck_cards.toRemoteDto(userId: String) = RemoteDeckCardDto(
+        userId = userId,
+        id = id,
+        deckId = deck_id,
+        scryfallId = scryfall_id,
+        oracleId = oracle_id,
+        board = board,
+        quantity = quantity.toInt(),
+        finish = finish,
+        categoryTag = category_tag,
+        isProxy = is_proxy != 0L,
+        createdAt = created_at,
+        updatedAt = updated_at,
+        deletedAt = deleted_at,
+        updatedByDevice = updated_by_device,
+    )
+
+    private fun RemoteDeckCardDto.toLocalEntity() = Deck_cards(
+        id = id,
+        deck_id = deckId,
+        scryfall_id = scryfallId,
+        oracle_id = oracleId,
+        board = board,
+        quantity = quantity.toLong(),
+        finish = finish,
+        category_tag = categoryTag,
+        is_proxy = if (isProxy) 1L else 0L,
+        created_at = createdAt,
+        updated_at = updatedAt,
+        deleted_at = deletedAt,
+        updated_by_device = updatedByDevice,
+    )
+
+    private fun Valuation_snapshots.toRemoteDto(userId: String) = RemoteValuationSnapshotDto(
+        userId = userId,
+        id = id,
+        scopeType = scope_type,
+        scopeId = scope_id.orEmpty(),
+        snapshotDate = snapshot_date,
+        provider = provider,
+        currency = currency,
+        totalValue = total_value,
+        cardCount = card_count.toInt(),
+        pricedCardCount = priced_card_count.toInt(),
+        createdAt = created_at,
+        updatedAt = updated_at,
+        deletedAt = deleted_at,
+        updatedByDevice = updated_by_device,
+    )
+
+    private fun RemoteValuationSnapshotDto.toLocalEntity() = Valuation_snapshots(
+        id = id,
+        scope_type = scopeType,
+        scope_id = scopeId.ifBlank { null },
+        snapshot_date = snapshotDate,
+        provider = provider,
+        currency = currency,
+        total_value = totalValue,
+        card_count = cardCount.toLong(),
+        priced_card_count = pricedCardCount.toLong(),
+        created_at = createdAt,
+        updated_at = updatedAt,
+        deleted_at = deletedAt,
+        updated_by_device = updatedByDevice,
+    )
+}

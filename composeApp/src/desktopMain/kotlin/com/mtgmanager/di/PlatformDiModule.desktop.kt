@@ -8,7 +8,9 @@ import com.mtgmanager.core.network.ScryfallApiClient
 import com.mtgmanager.core.network.ScryfallRateLimiter
 import com.mtgmanager.core.network.StreamDownloadClient
 import com.mtgmanager.core.sync.BackgroundSyncScheduler
+import com.mtgmanager.core.sync.CloudSessionStore
 import com.mtgmanager.core.sync.DesktopBackgroundSyncScheduler
+import com.mtgmanager.core.sync.DesktopCloudSessionStore
 import com.mtgmanager.core.sync.MtgJsonMultiStorePriceSource
 import com.mtgmanager.core.sync.PriceSource
 import com.mtgmanager.core.sync.ScryfallCatalogPriceSource
@@ -39,4 +41,5 @@ actual fun platformDiModule(): Module = module {
     }
 
     single<BackgroundSyncScheduler> { DesktopBackgroundSyncScheduler(get(), get()) }
+    single<CloudSessionStore> { DesktopCloudSessionStore() }
 }

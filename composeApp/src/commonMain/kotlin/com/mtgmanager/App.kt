@@ -41,6 +41,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import coil3.compose.setSingletonImageLoaderFactory
 import com.mtgmanager.core.model.AppDestination
+import com.mtgmanager.core.model.LocalMigrationChoice
 import com.mtgmanager.core.ui.adaptive.AdaptiveAppScaffold
 import com.mtgmanager.core.ui.components.ColorIdentityRow
 import com.mtgmanager.core.ui.theme.MtgManagerTheme
@@ -210,6 +211,11 @@ fun MtgManagerApp(
                         onLegalityAlertsChanged = stateHolder::toggleLegalityAlerts,
                         onSyncAllClick = { stateHolder.syncCatalogAndPrices(forceRefresh = false) },
                         onSyncPricesOnlyClick = { stateHolder.syncPricesOnly(forceRefresh = false) },
+                        onSaveSupabaseConfig = stateHolder::saveSupabaseConfig,
+                        onSignInCloud = stateHolder::signInCloud,
+                        onSignUpCloud = stateHolder::signUpCloud,
+                        onSignOutCloud = stateHolder::signOutCloud,
+                        onSyncCloudNow = stateHolder::syncCloudNow,
                     )
                 }
             }
@@ -380,6 +386,44 @@ fun MtgManagerApp(
                 },
                 onUpdateCollectionEntry = stateHolder::updateCollectionEntry,
                 onDismiss = stateHolder::closeCardInspector,
+            )
+        }
+
+        if (uiState.cloudSyncStatus.pendingMigrationPrompt) {
+            AlertDialog(
+                onDismissRequest = {
+                    stateHolder.completeCloudMigration(LocalMigrationChoice.MERGE_LOCAL_AND_CLOUD)
+                },
+                title = { Text("Dati locali trovati su questo dispositivo") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Su questo dispositivo sono già salvati dei dati locali (${uiState.cloudSyncStatus.localDataSummary ?: "collezione e mazzi"}).",
+                        )
+                        Text(
+                            text = "Vuoi unirli al tuo account cloud (consigliato per non perdere nulla) oppure sostituirli con i soli dati presenti sul cloud?",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            stateHolder.completeCloudMigration(LocalMigrationChoice.MERGE_LOCAL_AND_CLOUD)
+                        },
+                    ) {
+                        Text("Unisci locale + Cloud")
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            stateHolder.completeCloudMigration(LocalMigrationChoice.KEEP_CLOUD_ONLY)
+                        },
+                    ) {
+                        Text("Usa solo Cloud")
+                    }
+                },
             )
         }
 

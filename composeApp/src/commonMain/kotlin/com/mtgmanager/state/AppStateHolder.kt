@@ -17,6 +17,7 @@ import com.mtgmanager.core.model.CatalogCardSummary
 import com.mtgmanager.core.model.CatalogSearchFilter
 import com.mtgmanager.core.model.CatalogStats
 import com.mtgmanager.core.model.CatalogSyncProgress
+import com.mtgmanager.core.model.CloudSyncStatus
 import com.mtgmanager.core.model.CollectionEntryRecord
 import com.mtgmanager.core.model.CollectionEntryView
 import com.mtgmanager.core.model.CollectionOverview
@@ -27,6 +28,7 @@ import com.mtgmanager.core.model.DeckCardView
 import com.mtgmanager.core.model.DeckLegalityAlertModel
 import com.mtgmanager.core.model.DeckSummary
 import com.mtgmanager.core.model.ImportResolutionReport
+import com.mtgmanager.core.model.LocalMigrationChoice
 import com.mtgmanager.core.model.ManaColor
 import com.mtgmanager.core.model.MtgFormat
 import com.mtgmanager.core.model.PriceMetric
@@ -36,6 +38,7 @@ import com.mtgmanager.core.model.SyncConnectionState
 import com.mtgmanager.core.model.ValuationSnapshotRecord
 import com.mtgmanager.core.sync.BackgroundSyncScheduler
 import com.mtgmanager.core.sync.CatalogAndPriceSyncOrchestrator
+import com.mtgmanager.core.sync.CloudSyncEngine
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -116,6 +119,8 @@ data class AppUiState(
     val cardInspector: CardInspectorState? = null,
     // Android Camera Card Scanner Overlay
     val cardScanner: CardScannerState = CardScannerState(),
+    // Fase 6: Cloud Auth & Sync (Supabase)
+    val cloudSyncStatus: CloudSyncStatus = CloudSyncStatus(),
 ) {
     val searchQuery: String
         get() = catalogFilter.query
@@ -128,6 +133,7 @@ class AppStateHolder(
     private val deckRepository: DeckRepository? = null,
     private val syncOrchestrator: CatalogAndPriceSyncOrchestrator? = null,
     private val backgroundSyncScheduler: BackgroundSyncScheduler? = null,
+    private val cloudSyncEngine: CloudSyncEngine? = null,
 ) {
     private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
         throwable.printStackTrace()
@@ -152,6 +158,7 @@ class AppStateHolder(
     private var deckSearchJob: Job? = null
     private var scannerMatchJob: Job? = null
     private var lastScannerQueryKey: String? = null
+    private var autoCloudSyncJob: Job? = null
 
     init {
         if (userSettingsRepository != null) {
@@ -182,12 +189,36 @@ class AppStateHolder(
             scope.launch {
                 userSettingsRepository.observePendingOutboxCount().collectLatest { count ->
                     _uiState.update { it.copy(pendingOutboxCount = count) }
+                    if (count > 0L) {
+                        scheduleDebouncedCloudSync()
+                    }
                 }
             }
 
             scope.launch {
                 userSettingsRepository.observeUnreadLegalityAlertsCount().collectLatest { count ->
                     _uiState.update { it.copy(legalityAlertCount = count.toInt()) }
+                }
+            }
+        }
+
+        if (cloudSyncEngine != null) {
+            scope.launch {
+                cloudSyncEngine.status.collectLatest { cloudStatus ->
+                    _uiState.update {
+                        it.copy(
+                            cloudSyncStatus = cloudStatus,
+                            syncState = cloudStatus.connectionState,
+                        )
+                    }
+                }
+            }
+
+            // Automatic startup sync if already logged in
+            scope.launch(Dispatchers.IO) {
+                if (cloudSyncEngine.status.value.isSignedIn && !cloudSyncEngine.status.value.pendingMigrationPrompt) {
+                    delay(1200L)
+                    cloudSyncEngine.syncNow(forceFullUpload = false)
                 }
             }
         }
@@ -1118,6 +1149,67 @@ class AppStateHolder(
                         lastAddedLabel = "+1 ${card.name} (${card.setCode}) → $deckName",
                     ),
                 )
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Fase 6: Supabase Auth & Multi-Device Cloud Sync
+    // -------------------------------------------------------------------------
+
+    fun saveSupabaseConfig(projectUrl: String, publishableKey: String) {
+        cloudSyncEngine?.saveSupabaseConfig(projectUrl, publishableKey)
+    }
+
+    fun signInCloud(email: String, password: String) {
+        val engine = cloudSyncEngine ?: return
+        scope.launch(Dispatchers.IO) {
+            val result = engine.signIn(email, password)
+            result.onSuccess { msg -> showBannerMessage(msg) }
+        }
+    }
+
+    fun signUpCloud(email: String, password: String) {
+        val engine = cloudSyncEngine ?: return
+        scope.launch(Dispatchers.IO) {
+            val result = engine.signUp(email, password)
+            result.onSuccess { msg -> showBannerMessage(msg) }
+        }
+    }
+
+    fun completeCloudMigration(choice: LocalMigrationChoice) {
+        val engine = cloudSyncEngine ?: return
+        scope.launch(Dispatchers.IO) {
+            engine.completeMigration(choice)
+            restartPriceSensitiveObservers()
+        }
+    }
+
+    fun signOutCloud() {
+        val engine = cloudSyncEngine ?: return
+        scope.launch(Dispatchers.IO) {
+            engine.signOut()
+        }
+    }
+
+    fun syncCloudNow(forceFullUpload: Boolean = false) {
+        val engine = cloudSyncEngine ?: return
+        scope.launch(Dispatchers.IO) {
+            val result = engine.syncNow(forceFullUpload = forceFullUpload)
+            result.onSuccess { summary -> showBannerMessage(summary) }
+        }
+    }
+
+    private fun scheduleDebouncedCloudSync() {
+        val engine = cloudSyncEngine ?: return
+        val status = engine.status.value
+        if (!status.isSignedIn || status.pendingMigrationPrompt || status.isSyncing) return
+        autoCloudSyncJob?.cancel()
+        autoCloudSyncJob = scope.launch(Dispatchers.IO) {
+            delay(2500L)
+            val live = engine.status.value
+            if (live.isSignedIn && !live.pendingMigrationPrompt && !live.isSyncing) {
+                engine.syncNow(forceFullUpload = false)
             }
         }
     }

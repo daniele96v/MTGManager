@@ -15,22 +15,41 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.mtgmanager.core.model.AppThemeMode
 import com.mtgmanager.core.model.Currency
@@ -58,9 +77,22 @@ fun SettingsSkeletonScreen(
     onLegalityAlertsChanged: (Boolean) -> Unit,
     onSyncAllClick: () -> Unit,
     onSyncPricesOnlyClick: () -> Unit,
+    onSaveSupabaseConfig: (projectUrl: String, publishableKey: String) -> Unit = { _, _ -> },
+    onSignInCloud: (email: String, password: String) -> Unit = { _, _ -> },
+    onSignUpCloud: (email: String, password: String) -> Unit = { _, _ -> },
+    onSignOutCloud: () -> Unit = {},
+    onSyncCloudNow: (forceFullUpload: Boolean) -> Unit = {},
 ) {
     val stats = uiState.catalogStats
     val syncProgress = uiState.catalogSyncProgress
+    val cloud = uiState.cloudSyncStatus
+
+    var supabaseUrlInput by remember(cloud.config.projectUrl) { mutableStateOf(cloud.config.projectUrl) }
+    var supabaseKeyInput by remember(cloud.config.publishableKey) { mutableStateOf(cloud.config.publishableKey) }
+    var showServerConfig by remember(cloud.config.isConfigured) { mutableStateOf(!cloud.config.isConfigured) }
+    var emailInput by remember { mutableStateOf("") }
+    var passwordInput by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -73,6 +105,217 @@ fun SettingsSkeletonScreen(
             text = "Impostazioni",
             style = MaterialTheme.typography.headlineMedium,
         )
+
+        // Cloud Auth & Multi-Device Sync (Fase 6 — Supabase)
+        SettingsCard(title = "Account & Sincronizzazione Cloud (PC ↔ Cellulare)") {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SyncStatusChip(state = uiState.syncState)
+                MetricPill(label = "In coda Outbox", value = uiState.pendingOutboxCount.toString())
+                if (cloud.isSignedIn) {
+                    MetricPill(label = "Ultimo Sync", value = formatTimestamp(cloud.lastSyncedAt))
+                }
+            }
+
+            // Expandable Supabase Server Configuration (URL + Publishable/Anon Key)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = if (cloud.config.isConfigured) {
+                        "Server Supabase configurato (${cloud.config.normalizedUrl.removePrefix("https://")})"
+                    } else {
+                        "Configura URL e chiave pubblica Supabase"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (cloud.config.isConfigured) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { showServerConfig = !showServerConfig }) {
+                    Icon(Icons.Outlined.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.size(4.dp))
+                    Text(if (showServerConfig) "Nascondi" else "Modifica")
+                }
+            }
+
+            if (showServerConfig) {
+                OutlinedTextField(
+                    value = supabaseUrlInput,
+                    onValueChange = { supabaseUrlInput = it },
+                    label = { Text("Supabase Project URL") },
+                    placeholder = { Text("https://xxxxx.supabase.co") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = supabaseKeyInput,
+                    onValueChange = { supabaseKeyInput = it },
+                    label = { Text("Publishable / Anon Key (chiave pubblica)") },
+                    placeholder = { Text("sb_publishable_... oppure eyJ...") },
+                    leadingIcon = { Icon(Icons.Outlined.Key, contentDescription = null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(
+                    onClick = {
+                        onSaveSupabaseConfig(supabaseUrlInput, supabaseKeyInput)
+                        if (supabaseUrlInput.trim().startsWith("https://") && supabaseKeyInput.trim().length >= 20) {
+                            showServerConfig = false
+                        }
+                    },
+                    enabled = supabaseUrlInput.trim().startsWith("https://") && supabaseKeyInput.trim().length >= 20,
+                ) {
+                    Icon(Icons.Outlined.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text("Salva configurazione server")
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            if (cloud.isSignedIn) {
+                Text(
+                    text = "Account connesso: ${cloud.userEmail ?: cloud.userId ?: "Utente"}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "Collezione, raccoglitori, mazzi e impostazioni si sincronizzano automaticamente ad ogni modifica e all'avvio.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                if (cloud.isSyncing) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+
+                cloud.lastSummary?.let { summary ->
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                cloud.lastError?.let { error ->
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = { onSyncCloudNow(false) },
+                        enabled = !cloud.isSyncing,
+                    ) {
+                        Icon(Icons.Outlined.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text("Sincronizza ora")
+                    }
+                    OutlinedButton(
+                        onClick = { onSyncCloudNow(true) },
+                        enabled = !cloud.isSyncing,
+                    ) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text("Forza sync completo")
+                    }
+                    OutlinedButton(
+                        onClick = onSignOutCloud,
+                        enabled = !cloud.isSyncing,
+                    ) {
+                        Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text("Esci")
+                    }
+                }
+            } else {
+                Text(
+                    text = "Accedi o crea un account per sincronizzare automaticamente PC e smartphone.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = emailInput,
+                    onValueChange = { emailInput = it },
+                    label = { Text("Email") },
+                    leadingIcon = { Icon(Icons.Outlined.MailOutline, contentDescription = null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = passwordInput,
+                    onValueChange = { passwordInput = it },
+                    label = { Text("Password (min. 6 caratteri)") },
+                    leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
+                    trailingIcon = {
+                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                            Icon(
+                                imageVector = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                contentDescription = if (passwordVisible) "Nascondi password" else "Mostra password",
+                            )
+                        }
+                    },
+                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                cloud.lastSummary?.let { summary ->
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                cloud.lastError?.let { error ->
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+
+                val canAuth = cloud.config.isConfigured &&
+                    emailInput.trim().contains("@") &&
+                    passwordInput.length >= 6 &&
+                    !cloud.isAuthBusy
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = { onSignInCloud(emailInput, passwordInput) },
+                        enabled = canAuth,
+                    ) {
+                        if (cloud.isAuthBusy) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(modifier = Modifier.size(8.dp))
+                        }
+                        Text("Accedi")
+                    }
+                    OutlinedButton(
+                        onClick = { onSignUpCloud(emailInput, passwordInput) },
+                        enabled = canAuth,
+                    ) {
+                        Text("Registrati")
+                    }
+                }
+            }
+        }
 
         // Catalog & Multi-Store Prices Sync Engine (Fase 2)
         SettingsCard(title = "Catalogo Offline & Motore Prezzi (Scryfall + MTGJSON)") {
@@ -240,21 +483,10 @@ fun SettingsSkeletonScreen(
             )
         }
 
-        // Cloud Sync & Platform info
-        SettingsCard(title = "Sincronizzazione Cloud & Piattaforma") {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SyncStatusChip(state = uiState.syncState)
-                Text(
-                    text = "Modifiche in Outbox: ${uiState.pendingOutboxCount}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        // Platform info
+        SettingsCard(title = "Informazioni Piattaforma") {
             Text(
-                text = "Database locali SQLite attivi (catalog.db + user_data.db). Sync cloud Supabase nella Fase 6.",
+                text = "Database locali SQLite offline-first attivi (catalog.db + user_data.db).",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -265,7 +497,7 @@ fun SettingsSkeletonScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = "Scanner fotocamera disponibile: ${if (platformInfo.hasCameraScanner) "Sì (Fase 7)" else "No (Desktop)"}",
+                text = "Scanner fotocamera disponibile: ${if (platformInfo.hasCameraScanner) "Sì (CameraX + ML Kit offline)" else "No (Desktop)"}",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

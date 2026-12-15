@@ -3,11 +3,14 @@ package com.mtgmanager.di
 import com.mtgmanager.core.database.DatabaseBundle
 import com.mtgmanager.core.database.DatabaseDriverFactory
 import com.mtgmanager.core.database.repository.CatalogRepository
+import com.mtgmanager.core.database.repository.CloudSyncLocalStore
 import com.mtgmanager.core.database.repository.CollectionRepository
 import com.mtgmanager.core.database.repository.DeckRepository
 import com.mtgmanager.core.database.repository.UserSettingsRepository
 import com.mtgmanager.core.network.FxRatesApiClient
+import com.mtgmanager.core.network.supabase.SupabaseRestClient
 import com.mtgmanager.core.sync.CatalogAndPriceSyncOrchestrator
+import com.mtgmanager.core.sync.CloudSyncEngine
 import com.mtgmanager.core.sync.PriceSource
 import com.mtgmanager.core.sync.SupabasePriceDeltaSource
 import com.mtgmanager.state.AppStateHolder
@@ -43,7 +46,22 @@ val sharedAppModule: Module = module {
         )
     }
     single { FxRatesApiClient(get()) }
+    single { SupabaseRestClient(get()) }
+    single { CloudSyncLocalStore(userDb = get()) }
     single { SupabasePriceDeltaSource() }
+
+    single {
+        val deckRepo: DeckRepository = get()
+        CloudSyncEngine(
+            supabaseClient = get(),
+            localStore = get(),
+            userSettingsRepository = get(),
+            sessionStore = get(),
+            onRemoteDataApplied = {
+                runCatching { deckRepo.reconcileAllDecksLegality() }
+            },
+        )
+    }
 
     single {
         val settingsRepo: UserSettingsRepository = get()
@@ -77,6 +95,7 @@ val sharedAppModule: Module = module {
             deckRepository = get(),
             syncOrchestrator = get(),
             backgroundSyncScheduler = get(),
+            cloudSyncEngine = get(),
         )
     }
 }
