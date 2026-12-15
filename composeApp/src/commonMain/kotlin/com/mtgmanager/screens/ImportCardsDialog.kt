@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -60,24 +61,28 @@ enum class ImportTargetKind(val labelIt: String) {
 fun ManualImportInputDialog(
     isDesktop: Boolean,
     onSubmitText: (fileName: String, content: String) -> Unit,
+    onSubmitUrl: (url: String) -> Unit = { url -> onSubmitText("url.txt", url) },
     onDismiss: () -> Unit,
 ) {
+    var deckUrl by remember { mutableStateOf("") }
     var pastedText by remember { mutableStateOf("") }
     val coroutineScope = rememberCoroutineScope()
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Importa Carte (TXT / CSV)") },
+        title = { Text("Importa Carte (TXT / CSV / URL)") },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
             ) {
                 Text(
                     text = if (isDesktop) {
-                        "Seleziona un file .txt/.csv con Esplora File, trascinalo direttamente sulla finestra dell'app oppure incolla qui la lista (Arena, Moxfield, Archidekt, ManaBox)."
+                        "Scegli un file .txt/.csv, trascinalo sulla finestra, incolla un link pubblico Archidekt/Moxfield oppure incolla la lista qui sotto."
                     } else {
-                        "Scegli un file .txt/.csv dal telefono oppure incolla qui una lista carte (formato TXT o CSV ManaBox/Moxfield)."
+                        "Scegli un file .txt/.csv, incolla un link pubblico Archidekt/Moxfield oppure incolla qui una lista carte."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -100,6 +105,32 @@ fun ManualImportInputDialog(
                     Text("Scegli file .txt / .csv…")
                 }
 
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    OutlinedTextField(
+                        value = deckUrl,
+                        onValueChange = { deckUrl = it },
+                        label = { Text("URL Archidekt / Moxfield") },
+                        placeholder = { Text("https://archidekt.com/decks/…") },
+                        leadingIcon = { Icon(Icons.Outlined.Link, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Button(
+                        enabled = deckUrl.trim().startsWith("http", ignoreCase = true),
+                        onClick = {
+                            onSubmitUrl(deckUrl.trim())
+                            onDismiss()
+                        },
+                    ) {
+                        Text("Scarica")
+                    }
+                }
+
                 OutlinedTextField(
                     value = pastedText,
                     onValueChange = { pastedText = it },
@@ -109,8 +140,8 @@ fun ManualImportInputDialog(
                             "Commander\n1 Atraxa, Grand Unifier (ONE)\n\nMainboard\n4 Lightning Bolt (2X2) 117",
                         )
                     },
-                    minLines = 6,
-                    maxLines = 12,
+                    minLines = 5,
+                    maxLines = 10,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -121,9 +152,13 @@ fun ManualImportInputDialog(
         },
         confirmButton = {
             Button(
-                enabled = pastedText.isNotBlank(),
+                enabled = pastedText.isNotBlank() || deckUrl.trim().startsWith("http", ignoreCase = true),
                 onClick = {
-                    onSubmitText("lista_incollata.txt", pastedText)
+                    if (pastedText.isNotBlank()) {
+                        onSubmitText("lista_incollata.txt", pastedText)
+                    } else {
+                        onSubmitUrl(deckUrl.trim())
+                    }
                     onDismiss()
                 },
             ) {

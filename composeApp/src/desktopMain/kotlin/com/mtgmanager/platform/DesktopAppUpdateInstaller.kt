@@ -28,7 +28,7 @@ class DesktopAppUpdateInstaller(
     }.getOrDefault(false)
 
     companion object {
-        const val CURRENT_VERSION_CODE = 26
-        const val CURRENT_VERSION_NAME = "1.7.3"
+        const val CURRENT_VERSION_CODE = 27
+        const val CURRENT_VERSION_NAME = "1.8.0"
     }
 }

@@ -224,6 +224,10 @@ fun MtgManagerApp(
                         },
                         onInspectDeckCard = stateHolder::openDeckCardInspector,
                         onCopyCardName = copyCardName,
+                        onCopyRule0Summary = { summary ->
+                            copyToClipboard(summary)
+                            stateHolder.showBannerMessage("Scheda Rule 0 copiata negli appunti!")
+                        },
                         onOpenBuildCollectionDeck = stateHolder::openBuildCollectionDeckPlan,
                         onOpenReconcileCollectionDeck = stateHolder::openCollectionDeckDiff,
                         onOpenDisassembleCollectionDeck = stateHolder::openDisassembleCollectionDeck,
@@ -415,6 +419,7 @@ fun MtgManagerApp(
             ManualImportInputDialog(
                 isDesktop = platformInfo.isDesktop,
                 onSubmitText = stateHolder::prepareImportFromText,
+                onSubmitUrl = stateHolder::importDeckFromUrl,
                 onDismiss = { stateHolder.setManualImportOpen(false) },
             )
         }

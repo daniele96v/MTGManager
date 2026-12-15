@@ -1,4 +1,4 @@
-# Guida Completa a MTGManager (v1.7.0)
+# Guida Completa a MTGManager (v1.8.0)
 
 **MTGManager** è un'applicazione multipiattaforma per **Android** e **PC (Windows, macOS, Linux)** pensata per gestire la tua collezione di *Magic: The Gathering*, i raccoglitori, i mazzi (con focus avanzato su **Commander / EDH**), i prezzi multi-negozio e la sincronizzazione automatica tra dispositivi con architettura **Offline-First**.
 
@@ -120,6 +120,12 @@ Sia in **Collezione** che nei **Mazzi** è disponibile una barra compatta con tr
 
 ## 6. Commander: Bracket WotC, Combo & Suggerimenti EDHREC
 
+### Report Commander Salt, Manabase Ipergeometrica & Scheda Rule 0 *(Tab "Report")*
+- **Power Level (`1.0 – 10.0`) & Grafico Radar a 6 Assi**: valuta *Manabase*, *Velocità*, *Consistenza*, *Interazione*, *Sinergia* e *Chiusura*, con stima del turno di minaccia, punti di forza e suggerimenti pratici di miglioramento.
+- **Salt Score, 11 Salt Families & 22 Salt Personalities**: misura quanto il mazzo può risultare frustrante al tavolo (indipendentemente dalla potenza), identifica la carta più "salty" (*Loudest Card*) e raggruppa le carte per famiglia (*Land Denial*, *Stax & Tasse*, *Turni Extra*, *Furto*, *Hand Hate*, *Counter*, *Combo/Lock*, *Board Wipe*, *Veleno*, *Caos*, *Fast Mana*).
+- **Analisi Matematica Manabase (Ipergeometrica)**: 3 voti su 100 (*Supporto Colori*, *Qualità Terre*, *Castabilità On-Time ≥ 60%*), probabilità esatta di **Land Drop T1 → T6**, supporto per colore e lista delle carte a **rischio Color Screw** con le fonti mancanti consigliate.
+- **Scheda Rule 0 copiabile**: pulsante *"Copia Rule 0"* con 1 clic per condividere il riepilogo pre-partita su WhatsApp/Discord.
+
 ### Sistema Commander Bracket (Regole WotC 14 Dicembre 2026)
 L'app analizza automaticamente ogni mazzo Commander e mostra il **Bracket stimato (1–5)** sia nella lista mazzi sia nell'intestazione del mazzo, con finestra di dettaglio completa:
 - **Bracket 1 – Exhibition** (tematico/showcase, zero Game Changers, zero MLD, zero turni extra concatenati, zero combo a 2 carte).
@@ -203,9 +209,9 @@ L'app analizza automaticamente ogni mazzo Commander e mostra il **Bracket stimat
 
 ## 12. Import / Export, Drag & Drop & Backup Locale
 
-- **Importazione liste carte (TXT / CSV)**:
+- **Importazione liste carte (TXT / CSV / URL)**:
   - Compatibile con i formati **ManaBox**, **Moxfield**, **Archidekt**, **MTG Arena** e testo semplice (`4 Lightning Bolt (LEA)`).
-  - Supporto selezione file da Esplora File/Telefono, incolla manuale del testo e **Drag & Drop** diretto sulla finestra dell'app su PC.
+  - Supporto **importazione diretta da URL pubblico** Archidekt / Moxfield, selezione file da Esplora File/Telefono, incolla manuale del testo e **Drag & Drop** diretto sulla finestra dell'app su PC.
   - Anteprima con report di risoluzione prima di importare in un **Mazzo** o in un **Raccoglitore** (esistente o nuovo).
 - **Esportazione**:
   - Esporta qualsiasi raccoglitore o mazzo in formato CSV/TXT compatibile con i principali tool MTG.

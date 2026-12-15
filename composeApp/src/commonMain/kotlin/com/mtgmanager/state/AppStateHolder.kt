@@ -55,6 +55,7 @@ import com.mtgmanager.core.model.ValuationSnapshotRecord
 import com.mtgmanager.core.model.currentEpochMillis
 import com.mtgmanager.core.network.AppUpdateClient
 import com.mtgmanager.core.network.CommanderSpellbookClient
+import com.mtgmanager.core.network.DeckUrlImportClient
 import com.mtgmanager.core.network.EdhrecCommanderClient
 import com.mtgmanager.core.network.ScryfallLocalizedLookupClient
 import com.mtgmanager.core.sync.BackgroundSyncScheduler
@@ -213,6 +214,7 @@ class AppStateHolder(
     private val appUpdateClient: AppUpdateClient? = null,
     private val appUpdateInstaller: AppUpdateInstaller? = null,
     private val scanSessionStore: ScanSessionStore? = null,
+    private val deckUrlImportClient: DeckUrlImportClient? = null,
 ) {
     private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
         throwable.printStackTrace()
@@ -1072,6 +1074,12 @@ class AppStateHolder(
     }
 
     fun prepareImportFromText(fileName: String, content: String) {
+        val trimmed = content.trim()
+        val urlClient = deckUrlImportClient
+        if (urlClient != null && !trimmed.contains('\n') && urlClient.isSupportedDeckUrl(trimmed)) {
+            importDeckFromUrl(trimmed)
+            return
+        }
         val repo = catalogRepository ?: return
         scope.launch(Dispatchers.IO) {
             _uiState.update { it.copy(isImportProcessing = true, importStatusBanner = null) }
@@ -1087,6 +1095,39 @@ class AppStateHolder(
                     pendingImportReport = report,
                 )
             }
+        }
+    }
+
+    fun importDeckFromUrl(rawUrl: String) {
+        val urlClient = deckUrlImportClient ?: return
+        val repo = catalogRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            _uiState.update { it.copy(isImportProcessing = true, importStatusBanner = null) }
+            urlClient.fetchDeckFromUrl(rawUrl).fold(
+                onSuccess = { payload ->
+                    val fileName = "${payload.deckName}.txt"
+                    val parsed = CardListImportParser.parse(payload.deckListText, fileName)
+                    val report = repo.resolveImportedLines(
+                        fileName = fileName,
+                        detectedFormat = parsed.detectedFormat,
+                        lines = parsed.items,
+                    )
+                    _uiState.update {
+                        it.copy(
+                            isImportProcessing = false,
+                            pendingImportReport = report,
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isImportProcessing = false,
+                            importStatusBanner = "Errore import URL: ${err.message ?: "Impossibile scaricare il mazzo"}",
+                        )
+                    }
+                },
+            )
         }
     }
 

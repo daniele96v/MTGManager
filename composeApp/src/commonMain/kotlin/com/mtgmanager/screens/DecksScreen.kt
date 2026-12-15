@@ -95,6 +95,7 @@ import com.mtgmanager.core.model.DeckBoard
 import com.mtgmanager.core.model.DeckCardView
 import com.mtgmanager.core.model.DeckGroupByOption
 import com.mtgmanager.core.model.DeckLegalityAlertModel
+import com.mtgmanager.core.model.DeckPowerProfileAnalyzer
 import com.mtgmanager.core.model.DeckRecord
 import com.mtgmanager.core.model.DeckRoleAnalysis
 import com.mtgmanager.core.model.DeckRoleAnalyzer
@@ -129,6 +130,7 @@ import kotlin.math.roundToInt
 
 private enum class DeckDetailTab(val labelIt: String) {
     LIST("Carte"),
+    REPORT("Report"),
     EDHREC("EDHREC"),
     COMBOS("Combo"),
     STATS("Statistiche"),
@@ -168,6 +170,7 @@ fun DecksScreen(
     onExportSelectedDeck: () -> Unit,
     onInspectDeckCard: (deckCardId: String, scryfallId: String) -> Unit,
     onCopyCardName: (String) -> Unit,
+    onCopyRule0Summary: (String) -> Unit = onCopyCardName,
     onOpenBuildCollectionDeck: (deckId: String) -> Unit = {},
     onOpenReconcileCollectionDeck: (deckId: String) -> Unit = {},
     onOpenDisassembleCollectionDeck: (deckId: String) -> Unit = {},
@@ -335,6 +338,26 @@ fun DecksScreen(
                 val edhrecProfile = edhrecCommanderProfiles[effectiveDeck.deck.id]
                 val edhrecRecommendations = edhrecRecommendationsByDeck[effectiveDeck.deck.id].orEmpty()
                 val isEdhrecLoading = effectiveDeck.deck.id in edhrecLoadingIds
+                val powerProfile = remember(
+                    effectiveDeck.deck.id,
+                    effectiveDeck.deck.name,
+                    effectiveDeck.deck.format,
+                    selectedDeckCards,
+                    stats,
+                    roleAnalysis,
+                    deckAnalysis,
+                    edhrecProfile,
+                ) {
+                    DeckPowerProfileAnalyzer.analyze(
+                        deckName = effectiveDeck.deck.name,
+                        format = effectiveDeck.deck.format,
+                        cards = selectedDeckCards,
+                        stats = stats,
+                        roleAnalysis = roleAnalysis,
+                        bracketAnalysis = deckAnalysis,
+                        edhrecProfile = edhrecProfile,
+                    )
+                }
                 val commanderCard = remember(selectedDeckCards) {
                     selectedDeckCards.firstOrNull { it.entry.board == DeckBoard.COMMANDER }
                 }
@@ -658,6 +681,17 @@ fun DecksScreen(
                             },
                         )
 
+                        DeckDetailTab.REPORT -> DeckSaltAndReportTab(
+                            format = effectiveDeck.deck.format,
+                            bracket = displayedBracket,
+                            profile = powerProfile,
+                            onCopyRule0Summary = onCopyRule0Summary,
+                            onInspectDeckCard = onInspectDeckCard,
+                            onOpenBracketDetails = {
+                                if (deckAnalysis != null) showBracketBreakdownDialog = true
+                            },
+                        )
+
                         DeckDetailTab.EDHREC -> EdhrecSuggestionsTab(
                             hasCommander = hasCommander,
                             commanderName = commanderCard?.cardName,
@@ -787,6 +821,7 @@ private fun DeckCardListTab(
     onMoveBoard: (String, DeckBoard) -> Unit,
     onInspectDeckCard: (deckCardId: String, scryfallId: String) -> Unit,
     onCopyCardName: (String) -> Unit,
+    onCopyRule0Summary: (String) -> Unit = onCopyCardName,
     onOpenAddCard: () -> Unit,
 ) {
     val ext = MtgTheme.extendedColors
