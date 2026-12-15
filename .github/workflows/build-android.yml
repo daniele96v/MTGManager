@@ -34,10 +34,32 @@ jobs:
           chmod +x gradlew
           ./gradlew :core:model:desktopTest :core:database:desktopTest :core:network:desktopTest :composeApp:desktopTest :composeApp:assembleDebug --no-daemon --stacktrace
 
-      - name: Copy APK with clean filename
+      - name: Copy APK & generate version.json manifest
         run: |
           mkdir -p dist
           cp composeApp/build/outputs/apk/debug/composeApp-debug.apk dist/MTGManager-debug.apk
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          gradle = open("composeApp/build.gradle.kts", encoding="utf-8").read()
+          vc = int(re.search(r"versionCode\s*=\s*(\d+)", gradle).group(1))
+          vn = re.search(r'versionName\s*=\s*"([^"]+)"', gradle).group(1)
+          commit = os.environ.get("GITHUB_SHA", "")[:7]
+          subject = subprocess.check_output(["git", "log", "-1", "--pretty=%s"], text=True).strip()
+          repo = os.environ.get("PUBLIC_RELEASES_REPO", "daniele96v/MTGManager-releases")
+          tag = os.environ.get("RELEASE_TAG", "latest-android")
+          manifest = {
+              "versionCode": vc,
+              "versionName": vn,
+              "apkUrl": f"https://github.com/{repo}/releases/download/{tag}/MTGManager-debug.apk",
+              "msiUrl": f"https://github.com/{repo}/releases/download/{tag}/MTGManager-Windows-x64.msi",
+              "releasePageUrl": f"https://github.com/{repo}/releases/tag/{tag}",
+              "commit": commit,
+              "notes": subject,
+          }
+          with open("dist/version.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2, ensure_ascii=False)
+          print("Generated dist/version.json:", manifest)
+          PY
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
@@ -56,12 +78,12 @@ jobs:
           if [ -n "$RELEASES_TOKEN" ]; then
             export GH_TOKEN="$RELEASES_TOKEN"
             TARGET_REPO="$PUBLIC_RELEASES_REPO"
-            echo "Publishing Android APK to public releases repo: $TARGET_REPO"
+            echo "Publishing Android APK & version.json to public releases repo: $TARGET_REPO"
             if gh release view "$RELEASE_TAG" --repo "$TARGET_REPO" >/dev/null 2>&1; then
               gh release edit "$RELEASE_TAG" --repo "$TARGET_REPO" --title "MTGManager (Latest Android & Windows)" --notes "$NOTES"
-              gh release upload "$RELEASE_TAG" dist/MTGManager-debug.apk --repo "$TARGET_REPO" --clobber
+              gh release upload "$RELEASE_TAG" dist/MTGManager-debug.apk dist/version.json --repo "$TARGET_REPO" --clobber
             else
-              gh release create "$RELEASE_TAG" dist/MTGManager-debug.apk \
+              gh release create "$RELEASE_TAG" dist/MTGManager-debug.apk dist/version.json \
                 --repo "$TARGET_REPO" \
                 --title "MTGManager (Latest Android & Windows)" \
                 --notes "$NOTES" \
@@ -72,9 +94,9 @@ jobs:
             echo "RELEASES_TOKEN not configured yet; publishing to private repo release instead."
             if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
               gh release edit "$RELEASE_TAG" --title "MTGManager (Latest Android & Windows)" --notes "$NOTES" --target "$GITHUB_SHA"
-              gh release upload "$RELEASE_TAG" dist/MTGManager-debug.apk --clobber
+              gh release upload "$RELEASE_TAG" dist/MTGManager-debug.apk dist/version.json --clobber
             else
-              gh release create "$RELEASE_TAG" dist/MTGManager-debug.apk \
+              gh release create "$RELEASE_TAG" dist/MTGManager-debug.apk dist/version.json \
                 --title "MTGManager (Latest Android & Windows)" \
                 --notes "$NOTES" \
                 --prerelease

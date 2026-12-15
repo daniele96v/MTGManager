@@ -86,6 +86,7 @@ fun SettingsSkeletonScreen(
     onSyncCloudNow: (forceFullUpload: Boolean) -> Unit = {},
     onExportLocalBackup: () -> Unit = {},
     onRestoreLocalBackup: () -> Unit = {},
+    onCheckForUpdatesClick: () -> Unit = {},
 ) {
     val stats = uiState.catalogStats
     val syncProgress = uiState.catalogSyncProgress
@@ -512,12 +513,51 @@ fun SettingsSkeletonScreen(
         }
 
         // Platform info
-        SettingsCard(title = "Informazioni Piattaforma") {
+        SettingsCard(title = "Informazioni Piattaforma & Aggiornamenti") {
+            val update = uiState.appUpdate
             Text(
-                text = "Database locali SQLite offline-first attivi (catalog.db + user_data.db).",
+                text = buildString {
+                    append("Versione installata: v${update.currentVersionName.ifBlank { "1.4.0" }}")
+                    if (update.currentVersionCode > 0) append(" (build ${update.currentVersionCode})")
+                },
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = if (!platformInfo.isDesktop) {
+                    "All'avvio su Android l'app controlla automaticamente se è disponibile una nuova versione."
+                } else {
+                    "Database locali SQLite offline-first attivi (catalog.db + user_data.db)."
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            update.statusMessage?.takeIf { it.isNotBlank() }?.let { msg ->
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            update.errorMessage?.takeIf { it.isNotBlank() }?.let { err ->
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            OutlinedButton(
+                enabled = !update.isChecking && !update.isDownloading,
+                onClick = onCheckForUpdatesClick,
+            ) {
+                if (update.isChecking) {
+                    CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                } else {
+                    Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
+                Spacer(modifier = Modifier.size(6.dp))
+                Text("Controlla aggiornamenti")
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Text(
                 text = "Ambiente: ${platformInfo.name}",

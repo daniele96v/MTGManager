@@ -17,9 +17,11 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -256,6 +258,7 @@ fun MtgManagerApp(
                                 }
                             }
                         },
+                        onCheckForUpdatesClick = { stateHolder.checkForAppUpdates(silent = false) },
                     )
                 }
             }
@@ -569,6 +572,111 @@ fun MtgManagerApp(
                         },
                     ) {
                         Text("Usa solo Cloud")
+                    }
+                },
+            )
+        }
+
+        // Automatic / Manual App Update Available Dialog
+        val updateState = uiState.appUpdate
+        val availableUpdate = updateState.availableUpdate
+        if (updateState.isDialogVisible && availableUpdate != null) {
+            AlertDialog(
+                onDismissRequest = {
+                    if (!updateState.isDownloading) stateHolder.dismissAppUpdateDialog()
+                },
+                title = {
+                    Text("Aggiornamento disponibile (v${availableUpdate.versionName})")
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = buildString {
+                                append("È disponibile una nuova versione di MTGManager")
+                                if (updateState.currentVersionName.isNotBlank()) {
+                                    append(" (installata: v${updateState.currentVersionName} → nuova: v${availableUpdate.versionName}).")
+                                } else {
+                                    append(".")
+                                }
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        availableUpdate.notes?.takeIf { it.isNotBlank() }?.let { notes ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = notes,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.padding(10.dp),
+                                )
+                            }
+                        }
+                        if (updateState.isDownloading) {
+                            val prog = updateState.downloadProgress
+                            if (prog != null) {
+                                val pct = (prog * 100f).toInt().coerceIn(0, 100)
+                                LinearProgressIndicator(
+                                    progress = { prog },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Text(
+                                    text = "Download APK in corso… $pct%",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            } else {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                Text(
+                                    text = "Download APK in corso…",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        } else {
+                            updateState.statusMessage?.takeIf { it.isNotBlank() }?.let { msg ->
+                                Text(
+                                    text = msg,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            updateState.errorMessage?.takeIf { it.isNotBlank() }?.let { err ->
+                                Text(
+                                    text = err,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        enabled = !updateState.isDownloading,
+                        onClick = stateHolder::startAppUpdateInstall,
+                    ) {
+                        Text(if (platformInfo.isDesktop) "Scarica aggiornamento" else "Aggiorna ora")
+                    }
+                },
+                dismissButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (!platformInfo.isDesktop) {
+                            TextButton(
+                                enabled = !updateState.isDownloading,
+                                onClick = stateHolder::openAppUpdateInBrowser,
+                            ) {
+                                Text("Browser")
+                            }
+                        }
+                        TextButton(
+                            enabled = !updateState.isDownloading,
+                            onClick = stateHolder::dismissAppUpdateDialog,
+                        ) {
+                            Text("Più tardi")
+                        }
                     }
                 },
             )

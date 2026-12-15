@@ -8,6 +8,8 @@ import com.mtgmanager.core.database.repository.UserSettingsRepository
 import com.mtgmanager.core.model.AddToCollectionRequest
 import com.mtgmanager.core.model.AppDestination
 import com.mtgmanager.core.model.AppThemeMode
+import com.mtgmanager.core.model.AppUpdateUiState
+import com.mtgmanager.core.model.AppVersionComparator
 import com.mtgmanager.core.model.BinderType
 import com.mtgmanager.core.model.BuildCollectionDeckPlan
 import com.mtgmanager.core.model.CardFinish
@@ -50,12 +52,15 @@ import com.mtgmanager.core.model.SetRecord
 import com.mtgmanager.core.model.SyncConnectionState
 import com.mtgmanager.core.model.ValuationSnapshotRecord
 import com.mtgmanager.core.model.currentEpochMillis
+import com.mtgmanager.core.network.AppUpdateClient
 import com.mtgmanager.core.network.CommanderSpellbookClient
 import com.mtgmanager.core.network.EdhrecCommanderClient
 import com.mtgmanager.core.network.ScryfallLocalizedLookupClient
 import com.mtgmanager.core.sync.BackgroundSyncScheduler
 import com.mtgmanager.core.sync.CatalogAndPriceSyncOrchestrator
 import com.mtgmanager.core.sync.CloudSyncEngine
+import com.mtgmanager.platform.AppInstallLaunchResult
+import com.mtgmanager.platform.AppUpdateInstaller
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -176,6 +181,8 @@ data class AppUiState(
     // EDHREC Commander Profile & Type Averages (per deckId)
     val edhrecCommanderProfiles: Map<String, EdhrecCommanderProfile> = emptyMap(),
     val edhrecLoadingIds: Set<String> = emptySet(),
+    // Automatic Startup App Update Check (Android) & Manual Check
+    val appUpdate: AppUpdateUiState = AppUpdateUiState(),
 ) {
     val searchQuery: String
         get() = catalogFilter.query
@@ -193,6 +200,8 @@ class AppStateHolder(
     private val scryfallLocalizedLookupClient: ScryfallLocalizedLookupClient? = null,
     private val commanderSpellbookClient: CommanderSpellbookClient? = null,
     private val edhrecCommanderClient: EdhrecCommanderClient? = null,
+    private val appUpdateClient: AppUpdateClient? = null,
+    private val appUpdateInstaller: AppUpdateInstaller? = null,
 ) {
     private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
         throwable.printStackTrace()
@@ -327,6 +336,181 @@ class AppStateHolder(
                 }
             }
         }
+
+        if (appUpdateInstaller != null) {
+            _uiState.update {
+                it.copy(
+                    appUpdate = it.appUpdate.copy(
+                        currentVersionCode = appUpdateInstaller.currentVersionCode,
+                        currentVersionName = appUpdateInstaller.currentVersionName,
+                    ),
+                )
+            }
+            if (appUpdateInstaller.autoCheckOnStartup && appUpdateClient != null) {
+                scope.launch(Dispatchers.IO) {
+                    delay(1500L)
+                    checkForAppUpdates(silent = true)
+                }
+            }
+        }
+    }
+
+    fun checkForAppUpdates(silent: Boolean = false) {
+        val client = appUpdateClient ?: return
+        val installer = appUpdateInstaller ?: return
+        if (_uiState.value.appUpdate.isChecking || _uiState.value.appUpdate.isDownloading) return
+
+        _uiState.update {
+            it.copy(
+                appUpdate = it.appUpdate.copy(
+                    isChecking = true,
+                    errorMessage = null,
+                    statusMessage = if (silent) it.appUpdate.statusMessage else "Controllo aggiornamenti in corso…",
+                ),
+            )
+        }
+
+        scope.launch(Dispatchers.IO) {
+            client.fetchLatestManifest().fold(
+                onSuccess = { remote ->
+                    val newer = AppVersionComparator.isRemoteNewer(
+                        currentVersionCode = installer.currentVersionCode,
+                        currentVersionName = installer.currentVersionName,
+                        remote = remote,
+                    )
+                    _uiState.update { state ->
+                        state.copy(
+                            appUpdate = state.appUpdate.copy(
+                                isChecking = false,
+                                availableUpdate = if (newer) remote else null,
+                                isDialogVisible = if (newer) true else false,
+                                statusMessage = if (newer) {
+                                    "Disponibile v${remote.versionName} (build ${remote.versionCode})"
+                                } else if (!silent) {
+                                    "App già aggiornata (v${installer.currentVersionName})"
+                                } else {
+                                    null
+                                },
+                                errorMessage = null,
+                            ),
+                            importStatusBanner = if (!newer && !silent) {
+                                "Hai già l'ultima versione di MTGManager (v${installer.currentVersionName})"
+                            } else {
+                                state.importStatusBanner
+                            },
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update { state ->
+                        state.copy(
+                            appUpdate = state.appUpdate.copy(
+                                isChecking = false,
+                                statusMessage = null,
+                                errorMessage = if (silent) null else (err.message ?: "Impossibile verificare aggiornamenti"),
+                            ),
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun dismissAppUpdateDialog() {
+        _uiState.update {
+            it.copy(
+                appUpdate = it.appUpdate.copy(
+                    isDialogVisible = false,
+                    errorMessage = null,
+                ),
+            )
+        }
+    }
+
+    fun startAppUpdateInstall() {
+        val installer = appUpdateInstaller ?: return
+        val remote = _uiState.value.appUpdate.availableUpdate ?: return
+
+        if (!installer.supportsInAppInstall) {
+            val targetUrl = remote.msiUrl ?: remote.releasePageUrl
+            installer.openDownloadUrl(targetUrl)
+            dismissAppUpdateDialog()
+            return
+        }
+
+        if (_uiState.value.appUpdate.isDownloading) return
+        _uiState.update {
+            it.copy(
+                appUpdate = it.appUpdate.copy(
+                    isDownloading = true,
+                    downloadProgress = 0f,
+                    errorMessage = null,
+                    statusMessage = "Download aggiornamento v${remote.versionName}…",
+                ),
+            )
+        }
+
+        scope.launch(Dispatchers.IO) {
+            val result = installer.downloadAndInstallApk(
+                apkUrl = remote.apkUrl,
+                expectedVersionCode = remote.versionCode,
+                onProgress = { fraction ->
+                    _uiState.update { state ->
+                        state.copy(
+                            appUpdate = state.appUpdate.copy(downloadProgress = fraction),
+                        )
+                    }
+                },
+            )
+            result.fold(
+                onSuccess = { outcome ->
+                    when (outcome) {
+                        AppInstallLaunchResult.InstallerOpened -> {
+                            _uiState.update { state ->
+                                state.copy(
+                                    appUpdate = state.appUpdate.copy(
+                                        isDownloading = false,
+                                        isDialogVisible = false,
+                                        statusMessage = "Installer aperto per v${remote.versionName}",
+                                    ),
+                                )
+                            }
+                        }
+
+                        AppInstallLaunchResult.NeedsInstallPermission -> {
+                            _uiState.update { state ->
+                                state.copy(
+                                    appUpdate = state.appUpdate.copy(
+                                        isDownloading = false,
+                                        downloadProgress = 1f,
+                                        statusMessage = "Abilita 'Consenti da questa fonte' per MTGManager e tocca di nuovo 'Aggiorna ora'.",
+                                        errorMessage = null,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update { state ->
+                        state.copy(
+                            appUpdate = state.appUpdate.copy(
+                                isDownloading = false,
+                                downloadProgress = null,
+                                errorMessage = err.message ?: "Errore durante il download dell'aggiornamento",
+                            ),
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun openAppUpdateInBrowser() {
+        val installer = appUpdateInstaller ?: return
+        val remote = _uiState.value.appUpdate.availableUpdate ?: return
+        val url = if (installer.supportsInAppInstall) remote.apkUrl else (remote.msiUrl ?: remote.releasePageUrl)
+        installer.openDownloadUrl(url)
     }
 
     fun selectDestination(destination: AppDestination) {

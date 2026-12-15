@@ -14,6 +14,8 @@ import com.mtgmanager.core.sync.DesktopCloudSessionStore
 import com.mtgmanager.core.sync.MtgJsonMultiStorePriceSource
 import com.mtgmanager.core.sync.PriceSource
 import com.mtgmanager.core.sync.ScryfallCatalogPriceSource
+import com.mtgmanager.platform.AppUpdateInstaller
+import com.mtgmanager.platform.DesktopAppUpdateInstaller
 import org.koin.core.module.Module
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
@@ -42,4 +44,5 @@ actual fun platformDiModule(): Module = module {
 
     single<BackgroundSyncScheduler> { DesktopBackgroundSyncScheduler(get(), get()) }
     single<CloudSessionStore> { DesktopCloudSessionStore() }
+    single<AppUpdateInstaller> { DesktopAppUpdateInstaller() }
 }

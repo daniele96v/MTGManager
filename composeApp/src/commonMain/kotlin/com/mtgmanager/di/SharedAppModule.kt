@@ -8,6 +8,7 @@ import com.mtgmanager.core.database.repository.CollectionRepository
 import com.mtgmanager.core.database.repository.DeckRepository
 import com.mtgmanager.core.database.repository.LocalBackupRepository
 import com.mtgmanager.core.database.repository.UserSettingsRepository
+import com.mtgmanager.core.network.AppUpdateClient
 import com.mtgmanager.core.network.CommanderSpellbookClient
 import com.mtgmanager.core.network.EdhrecCommanderClient
 import com.mtgmanager.core.network.FxRatesApiClient
@@ -53,6 +54,7 @@ val sharedAppModule: Module = module {
     single { ScryfallLocalizedLookupClient(get(), get()) }
     single { CommanderSpellbookClient(get()) }
     single { EdhrecCommanderClient(get()) }
+    single { AppUpdateClient(get()) }
     single { SupabaseRestClient(get()) }
     single { CloudSyncLocalStore(userDb = get()) }
     single { LocalBackupRepository(userDb = get(), cloudSyncLocalStore = get()) }
@@ -118,6 +120,8 @@ val sharedAppModule: Module = module {
             scryfallLocalizedLookupClient = get(),
             commanderSpellbookClient = get(),
             edhrecCommanderClient = get(),
+            appUpdateClient = get(),
+            appUpdateInstaller = get(),
         )
     }
 }
