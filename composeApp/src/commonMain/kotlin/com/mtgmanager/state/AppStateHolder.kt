@@ -540,8 +540,12 @@ class AppStateHolder(
         _uiState.update { it.copy(currentDestination = destination) }
     }
 
-    /** Re-tapping an active bottom-nav destination pops back to its root list (ManaBox UX). */
+    /** Re-tapping an active destination pops back to its root list (and guarantees navigation if not active). */
     fun onDestinationReselected(destination: AppDestination) {
+        if (_uiState.value.currentDestination != destination) {
+            selectDestination(destination)
+            return
+        }
         when (destination) {
             AppDestination.CATALOG -> selectCard(null)
             AppDestination.COLLECTION -> selectBinder(null)

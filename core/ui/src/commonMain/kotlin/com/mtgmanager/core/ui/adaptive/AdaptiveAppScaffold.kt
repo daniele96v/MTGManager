@@ -80,14 +80,6 @@ fun AdaptiveAppScaffold(
     onQuickSearchClick: () -> Unit,
     content: @Composable (WindowWidthClass) -> Unit,
 ) {
-    fun handleDestinationClick(destination: AppDestination) {
-        if (destination == currentDestination) {
-            onDestinationReselected(destination)
-        } else {
-            onDestinationSelected(destination)
-        }
-    }
-
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val widthClass = WindowWidthClass.fromWidth(maxWidth)
 
@@ -108,9 +100,16 @@ fun AdaptiveAppScaffold(
                                 ) {
                                     AppDestination.entries.forEach { destination ->
                                         val badgeCount = if (destination == AppDestination.DECKS) legalityAlertCount else 0
+                                        val isSelected = destination == currentDestination
                                         NavigationBarItem(
-                                            selected = destination == currentDestination,
-                                            onClick = { handleDestinationClick(destination) },
+                                            selected = isSelected,
+                                            onClick = {
+                                                if (isSelected) {
+                                                    onDestinationReselected(destination)
+                                                } else {
+                                                    onDestinationSelected(destination)
+                                                }
+                                            },
                                             icon = {
                                                 DestinationIconWithBadge(
                                                     icon = destination.icon(),
@@ -156,9 +155,16 @@ fun AdaptiveAppScaffold(
                             ) {
                                 AppDestination.entries.forEach { destination ->
                                     val badgeCount = if (destination == AppDestination.DECKS) legalityAlertCount else 0
+                                    val isSelected = destination == currentDestination
                                     NavigationRailItem(
-                                        selected = destination == currentDestination,
-                                        onClick = { handleDestinationClick(destination) },
+                                        selected = isSelected,
+                                        onClick = {
+                                            if (isSelected) {
+                                                onDestinationReselected(destination)
+                                            } else {
+                                                onDestinationSelected(destination)
+                                            }
+                                        },
                                         icon = {
                                             DestinationIconWithBadge(
                                                 icon = destination.icon(),
@@ -187,7 +193,8 @@ fun AdaptiveAppScaffold(
                         Row(modifier = Modifier.fillMaxSize()) {
                             DesktopSidebar(
                                 currentDestination = currentDestination,
-                                onDestinationSelected = ::handleDestinationClick,
+                                onDestinationSelected = onDestinationSelected,
+                                onDestinationReselected = onDestinationReselected,
                                 legalityAlertCount = legalityAlertCount,
                                 syncState = syncState,
                                 activeStore = activeStore,
@@ -211,6 +218,7 @@ fun AdaptiveAppScaffold(
 private fun DesktopSidebar(
     currentDestination: AppDestination,
     onDestinationSelected: (AppDestination) -> Unit,
+    onDestinationReselected: (AppDestination) -> Unit,
     legalityAlertCount: Int,
     syncState: SyncConnectionState,
     activeStore: PriceStore,
@@ -301,10 +309,17 @@ private fun DesktopSidebar(
 
             AppDestination.entries.forEach { destination ->
                 val badgeCount = if (destination == AppDestination.DECKS) legalityAlertCount else 0
+                val isSelected = destination == currentDestination
                 NavigationDrawerItem(
                     label = { Text(destination.labelIt) },
-                    selected = destination == currentDestination,
-                    onClick = { onDestinationSelected(destination) },
+                    selected = isSelected,
+                    onClick = {
+                        if (isSelected) {
+                            onDestinationReselected(destination)
+                        } else {
+                            onDestinationSelected(destination)
+                        }
+                    },
                     icon = {
                         Icon(
                             imageVector = destination.icon(),
