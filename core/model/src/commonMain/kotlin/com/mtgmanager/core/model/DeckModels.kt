@@ -72,6 +72,7 @@ data class DeckCardView(
     val manaCost: String?,
     val cmc: Double,
     val typeLine: String,
+    val oracleText: String? = null,
     val colorsMask: Int,
     val colorIdentityMask: Int,
     val setCode: String,

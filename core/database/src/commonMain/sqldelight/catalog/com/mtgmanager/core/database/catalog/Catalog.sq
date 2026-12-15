@@ -517,6 +517,10 @@ SELECT
     c.mana_cost,
     c.cmc,
     c.type_line,
+    COALESCE(
+        NULLIF(c.oracle_text, ''),
+        (SELECT GROUP_CONCAT(COALESCE(f.oracle_text, ''), ' // ') FROM card_faces f WHERE f.scryfall_id = c.scryfall_id)
+    ) AS oracle_text,
     c.rarity,
     c.colors_mask,
     c.color_identity_mask,

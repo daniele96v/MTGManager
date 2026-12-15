@@ -686,7 +686,7 @@ object OfflineCommanderBracketEstimator {
             .sorted()
 
         val nonlandTutors = distinctByNorm.values
-            .filter { CommanderBracketKnowledge.isNonlandTutor(it.cardName) }
+            .filter { CommanderBracketKnowledge.isNonlandTutor(it.cardName, it.oracleText) }
             .map { it.cardName }
             .sorted()
 

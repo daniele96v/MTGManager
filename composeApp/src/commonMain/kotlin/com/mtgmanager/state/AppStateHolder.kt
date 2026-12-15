@@ -31,8 +31,10 @@ import com.mtgmanager.core.model.DeckBoard
 import com.mtgmanager.core.model.DeckCardView
 import com.mtgmanager.core.model.DeckInCollectionGuardException
 import com.mtgmanager.core.model.DeckLegalityAlertModel
+import com.mtgmanager.core.model.DeckRoleAnalyzer
 import com.mtgmanager.core.model.DeckSummary
 import com.mtgmanager.core.model.DisassembleDeckMode
+import com.mtgmanager.core.model.EdhrecCommanderProfile
 import com.mtgmanager.core.model.ImportResolutionReport
 import com.mtgmanager.core.model.LocalBackupArchive
 import com.mtgmanager.core.model.LocalBackupCodec
@@ -49,6 +51,7 @@ import com.mtgmanager.core.model.SyncConnectionState
 import com.mtgmanager.core.model.ValuationSnapshotRecord
 import com.mtgmanager.core.model.currentEpochMillis
 import com.mtgmanager.core.network.CommanderSpellbookClient
+import com.mtgmanager.core.network.EdhrecCommanderClient
 import com.mtgmanager.core.network.ScryfallLocalizedLookupClient
 import com.mtgmanager.core.sync.BackgroundSyncScheduler
 import com.mtgmanager.core.sync.CatalogAndPriceSyncOrchestrator
@@ -170,6 +173,9 @@ data class AppUiState(
     // Commander Bracket & Spellbook Combo Analysis (per deckId)
     val deckBracketAnalyses: Map<String, CommanderDeckAnalysis> = emptyMap(),
     val deckAnalysisLoadingIds: Set<String> = emptySet(),
+    // EDHREC Commander Profile & Type Averages (per deckId)
+    val edhrecCommanderProfiles: Map<String, EdhrecCommanderProfile> = emptyMap(),
+    val edhrecLoadingIds: Set<String> = emptySet(),
 ) {
     val searchQuery: String
         get() = catalogFilter.query
@@ -186,6 +192,7 @@ class AppStateHolder(
     private val localBackupRepository: LocalBackupRepository? = null,
     private val scryfallLocalizedLookupClient: ScryfallLocalizedLookupClient? = null,
     private val commanderSpellbookClient: CommanderSpellbookClient? = null,
+    private val edhrecCommanderClient: EdhrecCommanderClient? = null,
 ) {
     private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
         throwable.printStackTrace()
@@ -211,6 +218,8 @@ class AppStateHolder(
     private var deckSearchJob: Job? = null
     private var deckAnalysisJob: Job? = null
     private val deckOnlineAnalysisFingerprints = mutableMapOf<String, String>()
+    private var edhrecProfileJob: Job? = null
+    private val edhrecCommanderSlugCache = mutableMapOf<String, EdhrecCommanderProfile>()
     private var scannerMatchJob: Job? = null
     private var lastScannerQueryKey: String? = null
     private var lastAutoQueuedScryfallId: String? = null
@@ -1155,7 +1164,66 @@ class AppStateHolder(
                 .collectLatest { cards ->
                     _uiState.update { it.copy(selectedDeckCards = cards) }
                     analyzeDeckBracketAndCombos(deckId = deckId, cards = cards, forceOnline = false)
+                    loadEdhrecCommanderProfileIfNeeded(deckId = deckId, format = format, cards = cards, force = false)
                 }
+        }
+    }
+
+    fun refreshSelectedDeckEdhrecProfile() {
+        val state = _uiState.value
+        val deckSummary = state.deckSummaries.firstOrNull { it.deck.id == state.selectedDeckId }
+            ?: state.deckSummaries.firstOrNull()
+            ?: return
+        loadEdhrecCommanderProfileIfNeeded(
+            deckId = deckSummary.deck.id,
+            format = deckSummary.deck.format,
+            cards = state.selectedDeckCards,
+            force = true,
+        )
+    }
+
+    private fun loadEdhrecCommanderProfileIfNeeded(
+        deckId: String,
+        format: MtgFormat,
+        cards: List<DeckCardView>,
+        force: Boolean,
+    ) {
+        val client = edhrecCommanderClient ?: return
+        if (!format.usesCommander) return
+        val commanderName = cards.firstOrNull { it.entry.board == DeckBoard.COMMANDER }?.cardName
+            ?: return
+        val slug = DeckRoleAnalyzer.toEdhrecSlug(commanderName)
+        if (slug.isBlank()) return
+
+        val cached = edhrecCommanderSlugCache[slug]
+        if (!force && cached != null) {
+            if (_uiState.value.edhrecCommanderProfiles[deckId]?.slug != cached.slug) {
+                _uiState.update { state ->
+                    state.copy(edhrecCommanderProfiles = state.edhrecCommanderProfiles + (deckId to cached))
+                }
+            }
+            return
+        }
+
+        edhrecProfileJob?.cancel()
+        edhrecProfileJob = scope.launch(Dispatchers.IO) {
+            _uiState.update { it.copy(edhrecLoadingIds = it.edhrecLoadingIds + deckId) }
+            client.fetchCommanderProfile(commanderName).fold(
+                onSuccess = { profile ->
+                    edhrecCommanderSlugCache[slug] = profile
+                    _uiState.update { state ->
+                        state.copy(
+                            edhrecCommanderProfiles = state.edhrecCommanderProfiles + (deckId to profile),
+                            edhrecLoadingIds = state.edhrecLoadingIds - deckId,
+                        )
+                    }
+                },
+                onFailure = {
+                    _uiState.update { state ->
+                        state.copy(edhrecLoadingIds = state.edhrecLoadingIds - deckId)
+                    }
+                },
+            )
         }
     }
 

@@ -275,7 +275,7 @@ class CommanderSpellbookClient(
             .sorted()
 
         val nonlandTutors = cards
-            .filter { CommanderBracketKnowledge.isNonlandTutor(it.cardName) }
+            .filter { CommanderBracketKnowledge.isNonlandTutor(it.cardName, it.oracleText) }
             .map { it.cardName }
             .distinct()
             .sorted()

@@ -92,10 +92,13 @@ import com.mtgmanager.core.model.DeckBoard
 import com.mtgmanager.core.model.DeckCardView
 import com.mtgmanager.core.model.DeckLegalityAlertModel
 import com.mtgmanager.core.model.DeckRecord
+import com.mtgmanager.core.model.DeckRoleAnalysis
+import com.mtgmanager.core.model.DeckRoleAnalyzer
 import com.mtgmanager.core.model.DeckRuleValidator
 import com.mtgmanager.core.model.DeckStatsCalculator
 import com.mtgmanager.core.model.DeckSummary
 import com.mtgmanager.core.model.DeckValidationIssue
+import com.mtgmanager.core.model.EdhrecCommanderProfile
 import com.mtgmanager.core.model.LegalityStatus
 import com.mtgmanager.core.model.MoneyFormatter
 import com.mtgmanager.core.model.MtgFormat
@@ -142,6 +145,9 @@ fun DecksScreen(
     deckBracketAnalyses: Map<String, CommanderDeckAnalysis> = emptyMap(),
     deckAnalysisLoadingIds: Set<String> = emptySet(),
     onRefreshDeckBracketAndCombos: () -> Unit = {},
+    edhrecCommanderProfiles: Map<String, EdhrecCommanderProfile> = emptyMap(),
+    edhrecLoadingIds: Set<String> = emptySet(),
+    onRefreshEdhrecProfile: () -> Unit = {},
     onSelectDeck: (String?) -> Unit,
     onSaveDeck: (id: String?, name: String, format: MtgFormat, description: String?) -> Unit,
     onDeleteDeck: (String) -> Unit,
@@ -299,6 +305,14 @@ fun DecksScreen(
                 }
                 val stats = remember(selectedDeckCards, currency) {
                     DeckStatsCalculator.calculate(selectedDeckCards, currency)
+                }
+                val roleAnalysis = remember(effectiveDeck.deck.format, selectedDeckCards) {
+                    DeckRoleAnalyzer.analyze(effectiveDeck.deck.format, selectedDeckCards)
+                }
+                val edhrecProfile = edhrecCommanderProfiles[effectiveDeck.deck.id]
+                val isEdhrecLoading = effectiveDeck.deck.id in edhrecLoadingIds
+                val hasCommander = remember(selectedDeckCards) {
+                    selectedDeckCards.any { it.entry.board == DeckBoard.COMMANDER }
                 }
 
                 Column(modifier = Modifier.fillMaxSize()) {
@@ -605,7 +619,13 @@ fun DecksScreen(
 
                         DeckDetailTab.STATS -> DeckStatsTab(
                             stats = stats,
+                            roleAnalysis = roleAnalysis,
+                            edhrecProfile = edhrecProfile,
+                            isEdhrecLoading = isEdhrecLoading,
+                            hasCommander = hasCommander,
                             activeStore = activeStore,
+                            onRefreshEdhrec = onRefreshEdhrecProfile,
+                            onInspectDeckCard = onInspectDeckCard,
                         )
 
                         DeckDetailTab.HAND -> OpeningHandSimulatorTab(
@@ -1220,7 +1240,13 @@ private fun DeckCardRow(
 @Composable
 private fun DeckStatsTab(
     stats: com.mtgmanager.core.model.DeckStats,
+    roleAnalysis: DeckRoleAnalysis,
+    edhrecProfile: EdhrecCommanderProfile?,
+    isEdhrecLoading: Boolean,
+    hasCommander: Boolean,
     activeStore: PriceStore,
+    onRefreshEdhrec: () -> Unit,
+    onInspectDeckCard: (deckCardId: String, scryfallId: String) -> Unit,
 ) {
     val avgCmcFormatted = ((stats.averageCmc * 100.0).roundToInt() / 100.0).toString()
 
@@ -1237,6 +1263,16 @@ private fun DeckStatsTab(
             StatSummaryBox("Terre / Magie", "${stats.landCount} / ${stats.nonLandCount}")
             StatSummaryBox("Side / Maybe", "${stats.sideboardCount} / ${stats.maybeboardCount}")
         }
+
+        // Functional Roles (Ramp, Draw, Removal, Wipes, Counter/Protection, Tutors, Recursion) + EDHREC Comparison
+        DeckRolesAndEdhrecSection(
+            roleAnalysis = roleAnalysis,
+            edhrecProfile = edhrecProfile,
+            isEdhrecLoading = isEdhrecLoading,
+            hasCommander = hasCommander,
+            onRefreshEdhrec = onRefreshEdhrec,
+            onInspectDeckCard = onInspectDeckCard,
+        )
 
         Surface(
             shape = RoundedCornerShape(14.dp),
@@ -1262,24 +1298,6 @@ private fun DeckStatsTab(
                     pipCounts = stats.colorPipCounts,
                     sourceCounts = stats.manaSourceCounts,
                 )
-            }
-        }
-
-        if (stats.typeBreakdown.isNotEmpty()) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Ripartizione per Tipo", style = MaterialTheme.typography.titleMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        stats.typeBreakdown.forEach { (type, count) ->
-                            FilterChip(selected = false, onClick = {}, label = { Text("$type: $count") })
-                        }
-                    }
-                }
             }
         }
     }
