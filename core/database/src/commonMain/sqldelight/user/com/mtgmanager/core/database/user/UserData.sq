@@ -251,12 +251,12 @@ WHERE id = ?;
 selectAllActiveEntries:
 SELECT * FROM collection_entries
 WHERE deleted_at IS NULL
-ORDER BY updated_at DESC;
+ORDER BY created_at DESC, id ASC;
 
 selectActiveEntriesByBinder:
 SELECT * FROM collection_entries
 WHERE binder_id = ? AND deleted_at IS NULL
-ORDER BY updated_at DESC;
+ORDER BY created_at DESC, id ASC;
 
 selectCollectionEntryById:
 SELECT * FROM collection_entries WHERE id = ?;

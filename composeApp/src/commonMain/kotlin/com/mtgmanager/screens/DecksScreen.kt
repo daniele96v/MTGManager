@@ -84,6 +84,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mtgmanager.core.model.CardSortAndGroupEngine
+import com.mtgmanager.core.model.CardSortOption
 import com.mtgmanager.core.model.CatalogCardSummary
 import com.mtgmanager.core.model.CommanderBracket
 import com.mtgmanager.core.model.CommanderBracketKnowledge
@@ -91,6 +93,7 @@ import com.mtgmanager.core.model.CommanderDeckAnalysis
 import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.DeckBoard
 import com.mtgmanager.core.model.DeckCardView
+import com.mtgmanager.core.model.DeckGroupByOption
 import com.mtgmanager.core.model.DeckLegalityAlertModel
 import com.mtgmanager.core.model.DeckRecord
 import com.mtgmanager.core.model.DeckRoleAnalysis
@@ -109,6 +112,8 @@ import com.mtgmanager.core.model.ValidationSeverity
 import com.mtgmanager.core.ui.adaptive.LocalWindowWidthClass
 import com.mtgmanager.core.ui.adaptive.MasterDetailLayout
 import com.mtgmanager.core.ui.components.CardGridSize
+import com.mtgmanager.core.ui.components.CardGroupBySelector
+import com.mtgmanager.core.ui.components.CardSortSelector
 import com.mtgmanager.core.ui.components.CardThumbnail
 import com.mtgmanager.core.ui.components.CardVisualGridTile
 import com.mtgmanager.core.ui.components.CollectionDeckStatusBadge
@@ -127,11 +132,6 @@ private enum class DeckDetailTab(val labelIt: String) {
     COMBOS("Combo"),
     STATS("Statistiche"),
     HAND("Mano"),
-}
-
-private enum class DeckGroupBy(val labelIt: String) {
-    TYPE("Tipo Carta"),
-    BOARD("Sezione"),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -201,10 +201,12 @@ fun DecksScreen(
         }
     }
 
-    // EDHREC-style visual grid toggle, card size, grouping, and inline deck filter
+    // EDHREC / ManaBox-style visual grid toggle, card size, grouping, sorting, and inline deck filter
     var isGridView by remember { mutableStateOf(true) }
     var gridSize by remember { mutableStateOf(CardGridSize.MEDIUM) }
-    var groupBy by remember { mutableStateOf(DeckGroupBy.TYPE) }
+    var groupBy by remember { mutableStateOf(DeckGroupByOption.TYPE) }
+    var sortBy by remember { mutableStateOf(CardSortOption.NAME) }
+    var sortAscending by remember { mutableStateOf(CardSortOption.NAME.defaultAscending) }
     var inDeckFilter by remember(effectiveDeck?.deck?.id) { mutableStateOf("") }
 
     MasterDetailLayout(
@@ -627,10 +629,16 @@ fun DecksScreen(
                             isGridView = isGridView,
                             gridSize = gridSize,
                             groupBy = groupBy,
+                            sortBy = sortBy,
+                            sortAscending = sortAscending,
                             inDeckFilter = inDeckFilter,
                             onToggleGridView = { isGridView = it },
                             onGridSizeChange = { gridSize = it },
                             onGroupByChange = { groupBy = it },
+                            onSortChange = { nextSort, nextAsc ->
+                                sortBy = nextSort
+                                sortAscending = nextAsc
+                            },
                             onInDeckFilterChange = { inDeckFilter = it },
                             onIncrement = { id -> onAdjustDeckCardQty(id, +1) },
                             onDecrement = { id -> onAdjustDeckCardQty(id, -1) },
@@ -752,53 +760,6 @@ fun DecksScreen(
     }
 }
 
-private fun groupDeckCards(
-    cards: List<DeckCardView>,
-    groupBy: DeckGroupBy,
-): List<Pair<String, List<DeckCardView>>> {
-    if (groupBy == DeckGroupBy.BOARD) {
-        return DeckBoard.entries
-            .map { board -> board.labelIt to cards.filter { it.entry.board == board } }
-            .filter { (_, list) -> list.isNotEmpty() }
-    }
-
-    // EDHREC-style grouping by Card Type (with Commanders & Sideboard/Maybeboard cleanly separated)
-    val order = listOf(
-        "Comandante",
-        "Creature",
-        "Planeswalker",
-        "Istantanei",
-        "Stregonerie",
-        "Artefatti",
-        "Incantesimi",
-        "Terre",
-        "Altro",
-        "Sideboard",
-        "Maybeboard",
-    )
-    val grouped = cards.groupBy { card ->
-        when (card.entry.board) {
-            DeckBoard.COMMANDER -> "Comandante"
-            DeckBoard.SIDEBOARD -> "Sideboard"
-            DeckBoard.MAYBEBOARD -> "Maybeboard"
-            else -> when {
-                card.typeLine.contains("Creature", ignoreCase = true) -> "Creature"
-                card.typeLine.contains("Planeswalker", ignoreCase = true) -> "Planeswalker"
-                card.typeLine.contains("Instant", ignoreCase = true) -> "Istantanei"
-                card.typeLine.contains("Sorcery", ignoreCase = true) -> "Stregonerie"
-                card.typeLine.contains("Artifact", ignoreCase = true) -> "Artefatti"
-                card.typeLine.contains("Enchantment", ignoreCase = true) -> "Incantesimi"
-                card.typeLine.contains("Land", ignoreCase = true) -> "Terre"
-                else -> "Altro"
-            }
-        }
-    }
-    return order.mapNotNull { key ->
-        val list = grouped[key]?.sortedBy { it.cardName } ?: return@mapNotNull null
-        if (list.isEmpty()) null else key to list
-    }
-}
-
 @Composable
 private fun DeckCardListTab(
     deck: DeckRecord,
@@ -806,11 +767,14 @@ private fun DeckCardListTab(
     issues: List<DeckValidationIssue>,
     isGridView: Boolean,
     gridSize: CardGridSize,
-    groupBy: DeckGroupBy,
+    groupBy: DeckGroupByOption,
+    sortBy: CardSortOption,
+    sortAscending: Boolean,
     inDeckFilter: String,
     onToggleGridView: (Boolean) -> Unit,
     onGridSizeChange: (CardGridSize) -> Unit,
-    onGroupByChange: (DeckGroupBy) -> Unit,
+    onGroupByChange: (DeckGroupByOption) -> Unit,
+    onSortChange: (CardSortOption, Boolean) -> Unit,
     onInDeckFilterChange: (String) -> Unit,
     onIncrement: (String) -> Unit,
     onDecrement: (String) -> Unit,
@@ -830,12 +794,17 @@ private fun DeckCardListTab(
             }
         }
     }
-    val sections = remember(filteredCards, groupBy) {
-        groupDeckCards(filteredCards, groupBy)
+    val sections = remember(filteredCards, groupBy, sortBy, sortAscending) {
+        CardSortAndGroupEngine.groupAndSortDeckCards(
+            cards = filteredCards,
+            groupBy = groupBy,
+            sortBy = sortBy,
+            ascending = sortAscending,
+        )
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // EDHREC / Archidekt-inspired toolbar: View (Grid/List) + Size (S/M/L) + GroupBy + Search in deck
+        // ManaBox / EDHREC-inspired toolbar: View (Grid/List) + Size (S/M/L) + Sort + GroupBy + Search in deck
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier.fillMaxWidth(),
@@ -865,15 +834,21 @@ private fun DeckCardListTab(
                     GridSizeSelector(selectedSize = gridSize, onSizeSelected = onGridSizeChange)
                 }
 
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(2.dp))
 
-                DeckGroupBy.entries.forEach { g ->
-                    FilterChip(
-                        selected = groupBy == g,
-                        onClick = { onGroupByChange(g) },
-                        label = { Text(g.labelIt) },
-                    )
-                }
+                CardSortSelector(
+                    sortBy = sortBy,
+                    ascending = sortAscending,
+                    onSortChange = onSortChange,
+                )
+
+                CardGroupBySelector(
+                    selected = groupBy,
+                    options = DeckGroupByOption.entries,
+                    labelFor = { it.labelIt },
+                    isHighlighted = groupBy != DeckGroupByOption.NONE,
+                    onSelect = onGroupByChange,
+                )
 
                 OutlinedTextField(
                     value = inDeckFilter,
@@ -927,7 +902,7 @@ private fun DeckCardListTab(
                 }
 
                 sections.forEach { (sectionTitle, list) ->
-                    val sectionCount = list.sumOf { it.entry.quantity }
+                    val sectionCount = list.sumOf { it.entry.totalQuantity }
                     item(
                         key = "grid-hdr-$sectionTitle",
                         span = { GridItemSpan(maxLineSpan) },
@@ -1007,7 +982,7 @@ private fun DeckCardListTab(
 
                 sections.forEach { (sectionTitle, list) ->
                     item(key = "list-hdr-$sectionTitle") {
-                        val sectionCount = list.sumOf { it.entry.quantity }
+                        val sectionCount = list.sumOf { it.entry.totalQuantity }
                         Text(
                             text = "$sectionTitle ($sectionCount)",
                             style = MaterialTheme.typography.titleMedium,

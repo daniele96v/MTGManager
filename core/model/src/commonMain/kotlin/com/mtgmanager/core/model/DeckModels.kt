@@ -73,6 +73,7 @@ data class DeckCardView(
     val cmc: Double,
     val typeLine: String,
     val oracleText: String? = null,
+    val rarity: CardRarity = CardRarity.COMMON,
     val colorsMask: Int,
     val colorIdentityMask: Int,
     val setCode: String,

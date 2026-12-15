@@ -5,6 +5,7 @@ import app.cash.sqldelight.coroutines.mapToList
 import com.mtgmanager.core.database.user.UserDatabase
 import com.mtgmanager.core.model.CardCondition
 import com.mtgmanager.core.model.CardFinish
+import com.mtgmanager.core.model.CardRarity
 import com.mtgmanager.core.model.CollectionEntryRecord
 import com.mtgmanager.core.model.CommanderBracket
 import com.mtgmanager.core.model.Currency
@@ -90,6 +91,7 @@ class DeckRepository(
                     colorIdentityMask = meta?.colorIdentityMask ?: 0,
                     setCode = meta?.setCode ?: "---",
                     collectorNumber = meta?.collectorNumber ?: "",
+                    rarity = meta?.rarity ?: CardRarity.COMMON,
                     imageUriSmall = meta?.imageUriSmall,
                     imageUriNormal = meta?.imageUriNormal,
                     unitPrice = meta?.priceForFinish(card.finish),
@@ -186,6 +188,7 @@ class DeckRepository(
                         colorIdentityMask = meta?.colorIdentityMask ?: 0,
                         setCode = meta?.setCode ?: "---",
                         collectorNumber = meta?.collectorNumber ?: "",
+                        rarity = meta?.rarity ?: CardRarity.COMMON,
                         imageUriSmall = meta?.imageUriSmall,
                         imageUriNormal = meta?.imageUriNormal,
                         unitPrice = meta?.priceForFinish(entry.finish),

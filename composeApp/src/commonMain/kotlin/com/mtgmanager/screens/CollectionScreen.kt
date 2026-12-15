@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -79,8 +80,11 @@ import com.mtgmanager.core.model.BinderSummary
 import com.mtgmanager.core.model.BinderType
 import com.mtgmanager.core.model.CardCondition
 import com.mtgmanager.core.model.CardFinish
+import com.mtgmanager.core.model.CardSortAndGroupEngine
+import com.mtgmanager.core.model.CardSortOption
 import com.mtgmanager.core.model.CollectionEntryRecord
 import com.mtgmanager.core.model.CollectionEntryView
+import com.mtgmanager.core.model.CollectionGroupBy
 import com.mtgmanager.core.model.CollectionOverview
 import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.MoneyFormatter
@@ -89,6 +93,8 @@ import com.mtgmanager.core.model.ValuationSnapshotRecord
 import com.mtgmanager.core.ui.adaptive.LocalWindowWidthClass
 import com.mtgmanager.core.ui.adaptive.MasterDetailLayout
 import com.mtgmanager.core.ui.components.CardGridSize
+import com.mtgmanager.core.ui.components.CardGroupBySelector
+import com.mtgmanager.core.ui.components.CardSortSelector
 import com.mtgmanager.core.ui.components.CardThumbnail
 import com.mtgmanager.core.ui.components.CardVisualGridTile
 import com.mtgmanager.core.ui.components.CollectionDeckStatusBadge
@@ -135,6 +141,9 @@ fun CollectionScreen(
     var isGridView by remember { mutableStateOf(true) }
     var gridSize by remember { mutableStateOf(CardGridSize.MEDIUM) }
     var showBinderChart by remember { mutableStateOf(false) }
+    var sortBy by remember { mutableStateOf(CardSortOption.DATE_ADDED) }
+    var sortAscending by remember { mutableStateOf(CardSortOption.DATE_ADDED.defaultAscending) }
+    var groupBy by remember { mutableStateOf(CollectionGroupBy.NONE) }
 
     LaunchedEffect(widthClass.supportsMasterDetail, selectedBinderId, effectiveBinder?.binder?.id) {
         if (widthClass.supportsMasterDetail && selectedBinderId == null && effectiveBinder != null) {
@@ -153,6 +162,15 @@ fun CollectionScreen(
                     it.entry.notes.orEmpty().lowercase().contains(q)
             }
         }
+    }
+
+    val groupedEntries = remember(filteredEntries, groupBy, sortBy, sortAscending) {
+        CardSortAndGroupEngine.groupAndSortCollectionEntries(
+            entries = filteredEntries,
+            groupBy = groupBy,
+            sortBy = sortBy,
+            ascending = sortAscending,
+        )
     }
 
     val regularBinders = remember(overview.binders) { overview.binders.filter { it.binder.isRegularBinder } }
@@ -532,6 +550,30 @@ fun CollectionScreen(
                         }
                     }
 
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                    ) {
+                        CardSortSelector(
+                            sortBy = sortBy,
+                            ascending = sortAscending,
+                            onSortChange = { nextSort, nextAsc ->
+                                sortBy = nextSort
+                                sortAscending = nextAsc
+                            },
+                        )
+                        CardGroupBySelector(
+                            selected = groupBy,
+                            options = CollectionGroupBy.entries,
+                            labelFor = { it.labelIt },
+                            isHighlighted = groupBy != CollectionGroupBy.NONE,
+                            onSelect = { groupBy = it },
+                        )
+                    }
+
                     if (filteredEntries.isEmpty()) {
                         Box(
                             contentAlignment = Alignment.Center,
@@ -564,25 +606,50 @@ fun CollectionScreen(
                             contentPadding = PaddingValues(bottom = 24.dp),
                             modifier = Modifier.weight(1f),
                         ) {
-                            items(filteredEntries, key = { it.entry.id }) { item ->
-                                CardVisualGridTile(
-                                    cardName = item.cardName,
-                                    imageUrl = item.imageUriNormal ?: item.imageUriSmall,
-                                    subtitle = listOfNotNull(
-                                        item.setCode,
-                                        item.entry.finish.label,
-                                        item.entry.condition.code,
-                                        item.sourceBinderName?.let { "da $it" },
-                                    ).joinToString(" · "),
-                                    priceAmount = item.totalPrice,
-                                    priceCurrency = item.priceCurrency,
-                                    quantity = item.entry.quantity,
-                                    proxyCount = if (item.entry.isProxy) item.entry.quantity else 0,
-                                    onCardClick = { onInspectCollectionCard(item.entry.id, item.entry.scryfallId) },
-                                    onCopyName = { onCopyCardName(item.cardName) },
-                                    onIncrement = { onAdjustQuantity(item.entry.id, +1) },
-                                    onDecrement = { onAdjustQuantity(item.entry.id, -1) },
-                                )
+                            groupedEntries.forEach { (sectionTitle, list) ->
+                                if (sectionTitle.isNotEmpty()) {
+                                    val sectionCount = list.sumOf { it.entry.quantity }
+                                    item(
+                                        key = "coll-grid-hdr-$sectionTitle",
+                                        span = { GridItemSpan(maxLineSpan) },
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+                                        ) {
+                                            Text(
+                                                text = "$sectionTitle ($sectionCount)",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                            HorizontalDivider(
+                                                color = MaterialTheme.colorScheme.outlineVariant,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
+                                    }
+                                }
+                                items(list, key = { it.entry.id }) { item ->
+                                    CardVisualGridTile(
+                                        cardName = item.cardName,
+                                        imageUrl = item.imageUriNormal ?: item.imageUriSmall,
+                                        subtitle = listOfNotNull(
+                                            item.setCode,
+                                            item.entry.finish.label,
+                                            item.entry.condition.code,
+                                            item.sourceBinderName?.let { "da $it" },
+                                        ).joinToString(" · "),
+                                        priceAmount = item.totalPrice,
+                                        priceCurrency = item.priceCurrency,
+                                        quantity = item.entry.quantity,
+                                        proxyCount = if (item.entry.isProxy) item.entry.quantity else 0,
+                                        onCardClick = { onInspectCollectionCard(item.entry.id, item.entry.scryfallId) },
+                                        onCopyName = { onCopyCardName(item.cardName) },
+                                        onIncrement = { onAdjustQuantity(item.entry.id, +1) },
+                                        onDecrement = { onAdjustQuantity(item.entry.id, -1) },
+                                    )
+                                }
                             }
                         }
                     } else {
@@ -591,15 +658,37 @@ fun CollectionScreen(
                             contentPadding = PaddingValues(bottom = 24.dp),
                             modifier = Modifier.weight(1f),
                         ) {
-                            items(filteredEntries, key = { it.entry.id }) { item ->
-                                CollectionEntryRow(
-                                    item = item,
-                                    onIncrement = { onAdjustQuantity(item.entry.id, +1) },
-                                    onDecrement = { onAdjustQuantity(item.entry.id, -1) },
-                                    onEdit = { editingEntry = item },
-                                    onOpenInCatalog = { onInspectCollectionCard(item.entry.id, item.entry.scryfallId) },
-                                    onCopyName = { onCopyCardName(item.cardName) },
-                                )
+                            groupedEntries.forEach { (sectionTitle, list) ->
+                                if (sectionTitle.isNotEmpty()) {
+                                    val sectionCount = list.sumOf { it.entry.quantity }
+                                    item(key = "coll-list-hdr-$sectionTitle") {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                                        ) {
+                                            Text(
+                                                text = "$sectionTitle ($sectionCount)",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                            HorizontalDivider(
+                                                color = MaterialTheme.colorScheme.outlineVariant,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
+                                    }
+                                }
+                                items(list, key = { it.entry.id }) { item ->
+                                    CollectionEntryRow(
+                                        item = item,
+                                        onIncrement = { onAdjustQuantity(item.entry.id, +1) },
+                                        onDecrement = { onAdjustQuantity(item.entry.id, -1) },
+                                        onEdit = { editingEntry = item },
+                                        onOpenInCatalog = { onInspectCollectionCard(item.entry.id, item.entry.scryfallId) },
+                                        onCopyName = { onCopyCardName(item.cardName) },
+                                    )
+                                }
                             }
                         }
                     }
