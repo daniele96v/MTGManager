@@ -64,6 +64,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -100,6 +101,7 @@ fun CollectionScreen(
     overview: CollectionOverview,
     selectedBinderId: String?,
     binderEntries: List<CollectionEntryView>,
+    totalValuationHistory: List<ValuationSnapshotRecord> = emptyList(),
     valuationHistory: List<ValuationSnapshotRecord>,
     activeStore: PriceStore,
     displayCurrency: Currency,
@@ -132,6 +134,13 @@ fun CollectionScreen(
     var binderSearch by remember(effectiveBinder?.binder?.id) { mutableStateOf("") }
     var isGridView by remember { mutableStateOf(true) }
     var gridSize by remember { mutableStateOf(CardGridSize.MEDIUM) }
+    var showBinderChart by remember { mutableStateOf(false) }
+
+    LaunchedEffect(widthClass.supportsMasterDetail, selectedBinderId, effectiveBinder?.binder?.id) {
+        if (widthClass.supportsMasterDetail && selectedBinderId == null && effectiveBinder != null) {
+            onSelectBinder(effectiveBinder.binder.id)
+        }
+    }
 
     val filteredEntries = remember(binderEntries, binderSearch) {
         if (binderSearch.isBlank()) {
@@ -229,14 +238,43 @@ fun CollectionScreen(
                                 thickness = 0.5.dp,
                                 color = MaterialTheme.colorScheme.outlineVariant,
                             )
-                            Text(
-                                text = if (selectedBinderId == null) "Andamento Collezione" else "Andamento Contenitore",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            val useBinderScope = showBinderChart && effectiveBinder != null
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = if (useBinderScope) {
+                                        "Andamento · ${effectiveBinder?.binder?.name ?: "Contenitore"}"
+                                    } else {
+                                        "Andamento Valore Totale"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (effectiveBinder != null) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        FilterChip(
+                                            selected = !showBinderChart,
+                                            onClick = { showBinderChart = false },
+                                            label = { Text("Totale", style = MaterialTheme.typography.labelSmall) },
+                                        )
+                                        FilterChip(
+                                            selected = showBinderChart,
+                                            onClick = { showBinderChart = true },
+                                            label = { Text("Contenitore", style = MaterialTheme.typography.labelSmall) },
+                                        )
+                                    }
+                                }
+                            }
                             ValueHistoryChart(
-                                snapshots = valuationHistory,
+                                snapshots = if (useBinderScope) valuationHistory else totalValuationHistory,
                                 currency = currency,
+                                currentValue = if (useBinderScope) effectiveBinder?.totalValue else overview.totalValue,
                             )
                         }
                     }

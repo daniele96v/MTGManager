@@ -140,6 +140,7 @@ fun MtgManagerApp(
                         overview = uiState.collectionOverview,
                         selectedBinderId = uiState.selectedBinderId,
                         binderEntries = uiState.selectedBinderEntries,
+                        totalValuationHistory = uiState.totalValuationHistory,
                         valuationHistory = uiState.valuationHistory,
                         activeStore = uiState.priceStore,
                         displayCurrency = uiState.displayCurrency,

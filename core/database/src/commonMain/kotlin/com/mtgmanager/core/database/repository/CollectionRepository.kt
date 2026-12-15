@@ -197,6 +197,11 @@ class CollectionRepository(
                     updatedByDevice = row.updated_by_device,
                 )
             }
+                // Deduplicate any legacy same-day rows (e.g. scope_id NULL duplicates from earlier SQLite schemas)
+                .groupBy { it.snapshotDate }
+                .values
+                .map { sameDay -> sameDay.maxBy { it.updatedAt } }
+                .sortedBy { it.snapshotDate }
         }
     }
 
@@ -690,14 +695,21 @@ class CollectionRepository(
 
         val binders = queries.selectActiveBinders().executeAsList().map { it.toModel() }
         val entries = queries.selectAllActiveEntries().executeAsList().map { it.toModel() }
-        if (entries.isEmpty()) return@withContext
+        val existingTodayByKey = queries.selectAllValuationSnapshotsRaw().executeAsList()
+            .filter { it.snapshot_date == today && it.provider == store.dbKey && it.deleted_at == null }
+            .associateBy { "${it.scope_type}:${it.scope_id ?: "all"}" }
+        if (entries.isEmpty() && existingTodayByKey.isEmpty()) return@withContext
 
-        val lookups = catalogRepository.getCardsMetadataByIds(
-            scryfallIds = entries.map { it.scryfallId },
-            store = store,
-            metric = metric,
-            displayCurrency = displayCurrency,
-        )
+        val lookups = if (entries.isEmpty()) {
+            emptyMap()
+        } else {
+            catalogRepository.getCardsMetadataByIds(
+                scryfallIds = entries.map { it.scryfallId },
+                store = store,
+                metric = metric,
+                displayCurrency = displayCurrency,
+            )
+        }
         val currency = if (store == PriceStore.CARDHOARDER) Currency.TIX else displayCurrency
         val byBinder = entries.groupBy { it.binderId }
 
@@ -726,8 +738,9 @@ class CollectionRepository(
                 totalCards += bCards
                 totalPriced += bPriced
             }
+            val existingSnap = existingTodayByKey["binder:${binder.id}"]
             snapshots += ValuationSnapshotRecord(
-                id = generateUuidV7(),
+                id = existingSnap?.id ?: generateUuidV7(),
                 scopeType = "binder",
                 scopeId = binder.id,
                 snapshotDate = today,
@@ -736,15 +749,16 @@ class CollectionRepository(
                 totalValue = bVal,
                 cardCount = bCards,
                 pricedCardCount = bPriced,
-                createdAt = now,
+                createdAt = existingSnap?.created_at ?: now,
                 updatedAt = now,
                 deletedAt = null,
                 updatedByDevice = deviceId,
             )
         }
 
+        val existingTotalSnap = existingTodayByKey["total:all"]
         snapshots += ValuationSnapshotRecord(
-            id = generateUuidV7(),
+            id = existingTotalSnap?.id ?: generateUuidV7(),
             scopeType = "total",
             scopeId = null,
             snapshotDate = today,
@@ -753,7 +767,7 @@ class CollectionRepository(
             totalValue = totalVal,
             cardCount = totalCards,
             pricedCardCount = totalPriced,
-            createdAt = now,
+            createdAt = existingTotalSnap?.created_at ?: now,
             updatedAt = now,
             deletedAt = null,
             updatedByDevice = deviceId,
@@ -777,7 +791,7 @@ class CollectionRepository(
                 )
                 queries.enqueueOutbox(
                     entity_type = "valuation_snapshots",
-                    entity_id = "${snap.scopeType}:${snap.scopeId ?: "all"}:${snap.snapshotDate}:${snap.provider.dbKey}",
+                    entity_id = snap.id,
                     operation = "UPSERT",
                     payload_json = json.encodeToString(snap),
                     client_updated_at = snap.updatedAt,

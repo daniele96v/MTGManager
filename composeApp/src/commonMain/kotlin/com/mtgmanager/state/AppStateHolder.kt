@@ -139,6 +139,7 @@ data class AppUiState(
     val collectionOverview: CollectionOverview = CollectionOverview(),
     val selectedBinderId: String? = null,
     val selectedBinderEntries: List<CollectionEntryView> = emptyList(),
+    val totalValuationHistory: List<ValuationSnapshotRecord> = emptyList(),
     val valuationHistory: List<ValuationSnapshotRecord> = emptyList(),
     // Fase 5: Deck Builder & Reactive Legality Alerts
     val deckSummaries: List<DeckSummary> = emptyList(),
@@ -203,6 +204,7 @@ class AppStateHolder(
     private var detailJob: Job? = null
     private var collectionOverviewJob: Job? = null
     private var binderEntriesJob: Job? = null
+    private var totalValuationHistoryJob: Job? = null
     private var valuationHistoryJob: Job? = null
     private var decksOverviewJob: Job? = null
     private var deckCardsJob: Job? = null
@@ -480,6 +482,8 @@ class AppStateHolder(
         val repo = collectionRepository ?: return
         scope.launch(Dispatchers.IO) {
             val saved = repo.createOrUpdateBinder(id, name, type, description, colorHex, includeInTotalValue)
+            val s = _uiState.value
+            repo.recordDailyValuationSnapshots(s.priceStore, s.priceMetric, s.displayCurrency)
             if (id == null) {
                 selectBinder(saved.id)
             }
@@ -491,6 +495,8 @@ class AppStateHolder(
         scope.launch(Dispatchers.IO) {
             try {
                 repo.deleteBinder(binderId)
+                val s = _uiState.value
+                repo.recordDailyValuationSnapshots(s.priceStore, s.priceMetric, s.displayCurrency)
                 if (_uiState.value.selectedBinderId == binderId) {
                     selectBinder(null)
                 }
@@ -1075,6 +1081,7 @@ class AppStateHolder(
                 }
             }
             observeSelectedBinderEntries(s.selectedBinderId)
+            observeTotalValuationHistory()
             observeValuationHistoryFor(s.selectedBinderId)
         }
 
@@ -1109,6 +1116,17 @@ class AppStateHolder(
                 .collectLatest { entries ->
                     _uiState.update { it.copy(selectedBinderEntries = entries) }
                 }
+        }
+    }
+
+    private fun observeTotalValuationHistory() {
+        totalValuationHistoryJob?.cancel()
+        val repo = collectionRepository ?: return
+        val s = _uiState.value
+        totalValuationHistoryJob = scope.launch {
+            repo.observeValuationHistory(null, s.priceStore).collectLatest { history ->
+                _uiState.update { it.copy(totalValuationHistory = history) }
+            }
         }
     }
 
@@ -1888,6 +1906,8 @@ class AppStateHolder(
                 )
                 totalCopies += item.quantity
             }
+            val s = _uiState.value
+            repo.recordDailyValuationSnapshots(s.priceStore, s.priceMetric, s.displayCurrency)
             refreshSelectedCardOwnedCount()
             val binderName = _uiState.value.collectionOverview.binders
                 .firstOrNull { it.binder.id == binderId }?.binder?.name ?: "Collezione"

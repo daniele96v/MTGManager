@@ -26,12 +26,37 @@ import com.mtgmanager.core.model.ValuationSnapshotRecord
 fun ValueHistoryChart(
     snapshots: List<ValuationSnapshotRecord>,
     currency: Currency,
+    currentValue: Double? = null,
     modifier: Modifier = Modifier,
 ) {
     val lineColor = MaterialTheme.colorScheme.primary
     val gridColor = MaterialTheme.colorScheme.outlineVariant
 
-    if (snapshots.isEmpty()) {
+    // Keep the latest point synchronized live with currentValue so edits reflect immediately (0ms lag)
+    val effectiveSnapshots = when {
+        snapshots.isEmpty() && currentValue != null && currentValue > 0.0 -> listOf(
+            ValuationSnapshotRecord(
+                id = "live-today",
+                scopeType = "total",
+                scopeId = null,
+                snapshotDate = "Oggi",
+                provider = com.mtgmanager.core.model.PriceStore.DEFAULT,
+                currency = currency,
+                totalValue = currentValue,
+                cardCount = 0,
+                pricedCardCount = 0,
+            ),
+        )
+
+        snapshots.isNotEmpty() && currentValue != null -> {
+            val last = snapshots.last()
+            snapshots.dropLast(1) + last.copy(totalValue = currentValue)
+        }
+
+        else -> snapshots
+    }
+
+    if (effectiveSnapshots.isEmpty()) {
         Text(
             text = "Nessuno storico ancora registrato: aggiungi carte alla collezione o aggiorna i prezzi per iniziare il grafico nel tempo.",
             style = MaterialTheme.typography.bodyMedium,
@@ -41,8 +66,9 @@ fun ValueHistoryChart(
         return
     }
 
-    val minVal = snapshots.minOf { it.totalValue }
-    val maxVal = snapshots.maxOf { it.totalValue }
+    val minVal = effectiveSnapshots.minOf { it.totalValue }
+    val maxVal = effectiveSnapshots.maxOf { it.totalValue }
+    val latestVal = effectiveSnapshots.last().totalValue
     val range = (maxVal - minVal).takeIf { it > 0.01 } ?: (maxVal.coerceAtLeast(1.0) * 0.2)
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -54,6 +80,11 @@ fun ValueHistoryChart(
                 text = "Min: ${MoneyFormatter.format(minVal, currency)}",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = "Attuale: ${MoneyFormatter.format(latestVal, currency)}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
                 text = "Max: ${MoneyFormatter.format(maxVal, currency)}",
@@ -69,8 +100,8 @@ fun ValueHistoryChart(
         ) {
             val w = size.width
             val h = size.height
-            val padTop = 10.dp.toPx()
-            val padBottom = 10.dp.toPx()
+            val padTop = 12.dp.toPx()
+            val padBottom = 12.dp.toPx()
             val usableH = (h - padTop - padBottom).coerceAtLeast(1f)
 
             // Subtle horizontal grid lines
@@ -84,14 +115,46 @@ fun ValueHistoryChart(
                 )
             }
 
-            val points = snapshots.mapIndexed { idx, snap ->
-                val x = if (snapshots.size == 1) w / 2f else (idx.toFloat() / (snapshots.size - 1)) * w
-                val normalized = ((snap.totalValue - minVal) / range).toFloat().coerceIn(0f, 1f)
-                val y = padTop + usableH * (1f - normalized)
-                Offset(x, y)
-            }
+            if (effectiveSnapshots.size == 1) {
+                val midY = padTop + usableH * 0.5f
+                val fillPath = Path().apply {
+                    moveTo(0f, midY)
+                    lineTo(w, midY)
+                    lineTo(w, h)
+                    lineTo(0f, h)
+                    close()
+                }
+                drawPath(
+                    path = fillPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(lineColor.copy(alpha = 0.20f), lineColor.copy(alpha = 0.0f)),
+                    ),
+                )
+                drawLine(
+                    color = lineColor.copy(alpha = 0.75f),
+                    start = Offset(0f, midY),
+                    end = Offset(w, midY),
+                    strokeWidth = 2.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+                drawCircle(
+                    color = lineColor.copy(alpha = 0.25f),
+                    radius = 9.dp.toPx(),
+                    center = Offset(w / 2f, midY),
+                )
+                drawCircle(
+                    color = lineColor,
+                    radius = 4.5.dp.toPx(),
+                    center = Offset(w / 2f, midY),
+                )
+            } else {
+                val points = effectiveSnapshots.mapIndexed { idx, snap ->
+                    val x = (idx.toFloat() / (effectiveSnapshots.size - 1)) * w
+                    val normalized = ((snap.totalValue - minVal) / range).toFloat().coerceIn(0f, 1f)
+                    val y = padTop + usableH * (1f - normalized)
+                    Offset(x, y)
+                }
 
-            if (points.size >= 2) {
                 val strokePath = Path().apply {
                     moveTo(points.first().x, points.first().y)
                     points.drop(1).forEach { pt -> lineTo(pt.x, pt.y) }
@@ -117,14 +180,21 @@ fun ValueHistoryChart(
                         join = StrokeJoin.Round,
                     ),
                 )
-            }
 
-            points.forEach { pt ->
-                drawCircle(
-                    color = lineColor,
-                    radius = 4.dp.toPx(),
-                    center = pt,
-                )
+                points.forEachIndexed { idx, pt ->
+                    if (idx == points.lastIndex) {
+                        drawCircle(
+                            color = lineColor.copy(alpha = 0.25f),
+                            radius = 8.dp.toPx(),
+                            center = pt,
+                        )
+                    }
+                    drawCircle(
+                        color = lineColor,
+                        radius = 4.dp.toPx(),
+                        center = pt,
+                    )
+                }
             }
         }
 
@@ -133,13 +203,13 @@ fun ValueHistoryChart(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                text = snapshots.first().snapshotDate,
+                text = effectiveSnapshots.first().snapshotDate,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (snapshots.size > 1) {
+            if (effectiveSnapshots.size > 1) {
                 Text(
-                    text = snapshots.last().snapshotDate,
+                    text = effectiveSnapshots.last().snapshotDate,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -58,12 +58,22 @@ val sharedAppModule: Module = module {
 
     single {
         val deckRepo: DeckRepository = get()
+        val collectionRepo: CollectionRepository = get()
+        val settingsRepo: UserSettingsRepository = get()
         CloudSyncEngine(
             supabaseClient = get(),
             localStore = get(),
-            userSettingsRepository = get(),
+            userSettingsRepository = settingsRepo,
             sessionStore = get(),
             onRemoteDataApplied = {
+                runCatching {
+                    val settings = settingsRepo.getCurrentSettings()
+                    collectionRepo.recordDailyValuationSnapshots(
+                        store = settings.priceProvider,
+                        metric = settings.priceMetric,
+                        displayCurrency = settings.displayCurrency,
+                    )
+                }
                 runCatching { deckRepo.reconcileAllDecksLegality() }
             },
         )
