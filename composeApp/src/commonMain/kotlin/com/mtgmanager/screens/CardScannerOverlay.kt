@@ -56,8 +56,6 @@ expect fun CardScannerOverlay(
     onToggleStagedFinish: (itemId: String) -> Unit,
     onCycleStagedBoard: (itemId: String) -> Unit,
     onChangeStagedPrinting: (itemId: String, scryfallId: String) -> Unit,
-    onExportSessionJson: () -> String,
-    onRestoreSessionJson: (String) -> Unit,
     onCommitToBinder: (binderId: String) -> Unit,
     onCommitToDeck: (deckId: String) -> Unit,
     onKeepInMemoryAndClose: () -> Unit,

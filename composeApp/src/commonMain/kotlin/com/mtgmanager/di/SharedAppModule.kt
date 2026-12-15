@@ -122,6 +122,7 @@ val sharedAppModule: Module = module {
             edhrecCommanderClient = get(),
             appUpdateClient = get(),
             appUpdateInstaller = get(),
+            scanSessionStore = get(),
         )
     }
 }

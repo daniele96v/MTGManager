@@ -62,6 +62,7 @@ import com.mtgmanager.core.sync.CatalogAndPriceSyncOrchestrator
 import com.mtgmanager.core.sync.CloudSyncEngine
 import com.mtgmanager.platform.AppInstallLaunchResult
 import com.mtgmanager.platform.AppUpdateInstaller
+import com.mtgmanager.platform.ScanSessionStore
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -74,7 +75,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 enum class CardInspectorOrigin { DECK_CARD, COLLECTION_ENTRY }
 
@@ -206,6 +210,7 @@ class AppStateHolder(
     private val edhrecCommanderClient: EdhrecCommanderClient? = null,
     private val appUpdateClient: AppUpdateClient? = null,
     private val appUpdateInstaller: AppUpdateInstaller? = null,
+    private val scanSessionStore: ScanSessionStore? = null,
 ) {
     private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
         throwable.printStackTrace()
@@ -235,6 +240,10 @@ class AppStateHolder(
     private var edhrecInFlightKey: Pair<String, String>? = null
     private val edhrecCommanderSlugCache = mutableMapOf<String, EdhrecCommanderProfile>()
     private var scannerMatchJob: Job? = null
+    private var scannerRestoreJob: Job? = null
+    private var hasRestoredScanSessionFromDisk = false
+    private val scanSessionPersistMutex = Mutex()
+    private var latestPersistedScanVersion = -1
     private var lastScannerQueryKey: String? = null
     private var lastAutoQueuedScryfallId: String? = null
     private var lastAutoQueuedItemId: String? = null
@@ -1668,7 +1677,7 @@ class AppStateHolder(
         lastScannerQueryKey = null
         lastAutoQueuedScryfallId = null
         lastAutoQueuedItemId = null
-        _uiState.update {
+        val updatedState = _uiState.updateAndGet {
             it.copy(
                 // Preserve any previously saved staging session in memory!
                 cardScanner = it.cardScanner.copy(
@@ -1683,15 +1692,32 @@ class AppStateHolder(
                 ),
             )
         }
+        // Restore persisted scan queue from disk AT MOST ONCE per app process lifetime
+        // (and only if no session is already active in memory).
+        if (!hasRestoredScanSessionFromDisk) {
+            hasRestoredScanSessionFromDisk = true
+            if (updatedState.cardScanner.stagedItems.isEmpty() && scanSessionStore != null) {
+                val startVersion = updatedState.cardScanner.sessionVersion
+                scannerRestoreJob?.cancel()
+                scannerRestoreJob = scope.launch(Dispatchers.IO) {
+                    val savedJson = scanSessionStore.readSessionJson()
+                    if (!savedJson.isNullOrBlank()) {
+                        restoreScannerSessionInternal(savedJson, expectedVersion = startVersion)
+                    }
+                }
+            }
+        }
     }
 
-    /** Closes scanner while keeping any staged cards in memory for later review. */
+    /** Closes scanner while keeping any staged cards in memory (and on disk) for later review. */
     fun keepScannerSessionInMemoryAndClose() {
         scannerMatchJob?.cancel()
         lastScannerQueryKey = null
         lastAutoQueuedScryfallId = null
         lastAutoQueuedItemId = null
-        val keptCount = _uiState.value.cardScanner.totalStagedCards
+        val currentScanner = _uiState.value.cardScanner
+        val keptCount = currentScanner.totalStagedCards
+        persistScannerItemsAsync(currentScanner.stagedItems, currentScanner.sessionVersion)
         _uiState.update {
             it.copy(
                 cardScanner = it.cardScanner.copy(
@@ -1712,13 +1738,16 @@ class AppStateHolder(
         }
     }
 
-    /** Clears all staged cards and closes the scanner session completely. */
+    /** Clears all staged cards (both in memory and on disk) and closes the scanner session completely. */
     fun discardScannerSessionAndClose() {
         scannerMatchJob?.cancel()
+        scannerRestoreJob?.cancel()
+        scannerRestoreJob = null
+        hasRestoredScanSessionFromDisk = true
         lastScannerQueryKey = null
         lastAutoQueuedScryfallId = null
         lastAutoQueuedItemId = null
-        _uiState.update {
+        val next = _uiState.updateAndGet {
             it.copy(
                 cardScanner = CardScannerState(
                     isOpen = false,
@@ -1728,22 +1757,37 @@ class AppStateHolder(
                 ),
                 importStatusBanner = "Sessione di scansione eliminata",
             )
-        }
+        }.cardScanner
+        persistScannerItemsAsync(emptyList(), next.sessionVersion)
     }
 
     fun setScannerReviewOpen(open: Boolean) {
+        if (open) {
+            scannerMatchJob?.cancel()
+        }
         _uiState.update {
             it.copy(
                 cardScanner = it.cardScanner.copy(
                     isReviewOpen = open,
-                    isPaused = if (open) true else false,
+                    isPaused = open,
+                    isMatching = if (open) false else it.cardScanner.isMatching,
                 ),
             )
         }
     }
 
     fun setScannerPaused(paused: Boolean) {
-        _uiState.update { it.copy(cardScanner = it.cardScanner.copy(isPaused = paused)) }
+        if (paused) {
+            scannerMatchJob?.cancel()
+        }
+        _uiState.update {
+            it.copy(
+                cardScanner = it.cardScanner.copy(
+                    isPaused = paused,
+                    isMatching = if (paused) false else it.cardScanner.isMatching,
+                ),
+            )
+        }
     }
 
     fun setScannerTargetMode(mode: ScannerTargetMode) {
@@ -1790,44 +1834,35 @@ class AppStateHolder(
     }
 
     fun selectAllStagedItems(selected: Boolean) {
-        _uiState.update { state ->
-            state.copy(
-                cardScanner = state.cardScanner.copy(
-                    stagedItems = state.cardScanner.stagedItems.map { it.copy(isSelected = selected) },
-                    sessionVersion = state.cardScanner.sessionVersion + 1,
-                ),
+        mutateScannerQueue { scanner ->
+            scanner.copy(
+                stagedItems = scanner.stagedItems.map { it.copy(isSelected = selected) },
             )
         }
     }
 
     fun bulkUpdateStagedFinish(finish: CardFinish) {
-        _uiState.update { state ->
-            state.copy(
-                cardScanner = state.cardScanner.copy(
-                    stagedItems = state.cardScanner.stagedItems.map { item ->
-                        if (item.isSelected) item.copy(finish = finish) else item
-                    },
-                    sessionVersion = state.cardScanner.sessionVersion + 1,
-                ),
+        mutateScannerQueue { scanner ->
+            scanner.copy(
+                stagedItems = scanner.stagedItems.map { item ->
+                    if (item.isSelected) item.copy(finish = finish) else item
+                },
             )
         }
     }
 
     fun bulkUpdateStagedBoard(board: DeckBoard) {
-        _uiState.update { state ->
-            state.copy(
-                cardScanner = state.cardScanner.copy(
-                    stagedItems = state.cardScanner.stagedItems.map { item ->
-                        if (item.isSelected) item.copy(board = board) else item
-                    },
-                    sessionVersion = state.cardScanner.sessionVersion + 1,
-                ),
+        mutateScannerQueue { scanner ->
+            scanner.copy(
+                stagedItems = scanner.stagedItems.map { item ->
+                    if (item.isSelected) item.copy(board = board) else item
+                },
             )
         }
     }
 
-    fun exportScannerSessionJson(): String {
-        val dtos = _uiState.value.cardScanner.stagedItems.map { item ->
+    private fun encodeScannerItems(items: List<ScannedSessionItem>): String {
+        val dtos = items.map { item ->
             PersistedScanSessionItemDto(
                 id = item.id,
                 scryfallId = item.card.scryfallId,
@@ -1840,40 +1875,95 @@ class AppStateHolder(
         return PersistedScanSessionCodec.encode(dtos)
     }
 
+    private fun persistScannerItemsAsync(items: List<ScannedSessionItem>, version: Int) {
+        val store = scanSessionStore ?: return
+        scope.launch(Dispatchers.IO) {
+            persistScannerItemsBlocking(store, items, version)
+        }
+    }
+
+    private suspend fun persistScannerItemsBlocking(
+        store: ScanSessionStore,
+        items: List<ScannedSessionItem>,
+        version: Int,
+    ) {
+        scanSessionPersistMutex.withLock {
+            if (version < latestPersistedScanVersion) return@withLock
+            latestPersistedScanVersion = version
+            if (items.isEmpty()) {
+                store.clearSession()
+            } else {
+                store.writeSessionJson(encodeScannerItems(items))
+            }
+        }
+    }
+
+    private fun mutateScannerQueue(transform: (CardScannerState) -> CardScannerState): CardScannerState {
+        scannerRestoreJob?.cancel()
+        scannerRestoreJob = null
+        hasRestoredScanSessionFromDisk = true
+        val next = _uiState.updateAndGet { state ->
+            val updated = transform(state.cardScanner)
+            state.copy(
+                cardScanner = updated.copy(
+                    sessionVersion = state.cardScanner.sessionVersion + 1,
+                ),
+            )
+        }.cardScanner
+        persistScannerItemsAsync(next.stagedItems, next.sessionVersion)
+        return next
+    }
+
+    fun exportScannerSessionJson(): String = encodeScannerItems(_uiState.value.cardScanner.stagedItems)
+
     fun restoreScannerSessionFromJson(rawJson: String) {
         if (_uiState.value.cardScanner.stagedItems.isNotEmpty()) return
+        val expectedVersion = _uiState.value.cardScanner.sessionVersion
+        scannerRestoreJob?.cancel()
+        scannerRestoreJob = scope.launch(Dispatchers.IO) {
+            restoreScannerSessionInternal(rawJson, expectedVersion)
+        }
+    }
+
+    private suspend fun restoreScannerSessionInternal(rawJson: String, expectedVersion: Int) {
         val dtos = PersistedScanSessionCodec.decode(rawJson)
-        if (dtos.isEmpty()) return
+        if (dtos.isEmpty()) {
+            scanSessionStore?.let { persistScannerItemsBlocking(it, emptyList(), expectedVersion) }
+            return
+        }
         val repo = catalogRepository ?: return
-        scope.launch(Dispatchers.IO) {
-            val s = _uiState.value
-            val restored = dtos.mapNotNull { dto ->
-                val detail = repo.getCardDetail(
-                    scryfallId = dto.scryfallId,
-                    store = s.priceStore,
-                    metric = s.priceMetric,
-                    displayCurrency = s.displayCurrency,
-                ) ?: return@mapNotNull null
-                ScannedSessionItem(
-                    id = dto.id,
-                    card = detail,
-                    quantity = dto.quantity.coerceAtLeast(1),
-                    finish = CardFinish.fromDbKey(dto.finish),
-                    board = DeckBoard.fromDbKey(dto.board),
-                    isSelected = dto.isSelected,
-                )
+        val s = _uiState.value
+        val restored = dtos.mapNotNull { dto ->
+            val detail = repo.getCardDetail(
+                scryfallId = dto.scryfallId,
+                store = s.priceStore,
+                metric = s.priceMetric,
+                displayCurrency = s.displayCurrency,
+            ) ?: return@mapNotNull null
+            ScannedSessionItem(
+                id = dto.id,
+                card = detail,
+                quantity = dto.quantity.coerceAtLeast(1),
+                finish = CardFinish.fromDbKey(dto.finish),
+                board = DeckBoard.fromDbKey(dto.board),
+                isSelected = dto.isSelected,
+            )
+        }
+        if (restored.isEmpty()) {
+            scanSessionStore?.let { persistScannerItemsBlocking(it, emptyList(), expectedVersion) }
+            return
+        }
+        _uiState.update { state ->
+            // Abort restore if the queue was mutated (new scan, discard, or commit) while disk IO was in flight.
+            if (state.cardScanner.stagedItems.isNotEmpty() || state.cardScanner.sessionVersion != expectedVersion) {
+                return@update state
             }
-            if (restored.isNotEmpty()) {
-                _uiState.update { state ->
-                    if (state.cardScanner.stagedItems.isNotEmpty()) return@update state
-                    state.copy(
-                        cardScanner = state.cardScanner.copy(
-                            stagedItems = restored,
-                            lastAddedLabel = "Ripristinate ${restored.sumOf { it.quantity }} carte dalla sessione precedente",
-                        ),
-                    )
-                }
-            }
+            state.copy(
+                cardScanner = state.cardScanner.copy(
+                    stagedItems = restored,
+                    lastAddedLabel = "Ripristinate ${restored.sumOf { it.quantity }} carte dalla sessione precedente",
+                ),
+            )
         }
     }
 
@@ -1978,15 +2068,20 @@ class AppStateHolder(
                 0
             }
 
-            _uiState.update { state ->
-                if (!state.cardScanner.isOpen) return@update state
+            var didQueueChange = false
+            val afterUpdate = _uiState.updateAndGet { state ->
+                val sc = state.cardScanner
+                if (!sc.isOpen || sc.isPaused || sc.isReviewOpen || sc.isCommitting) return@updateAndGet state
                 if (matched != null) {
                     val shouldAutoQueue = matched.scryfallId != lastAutoQueuedScryfallId
-                    val activeFinish = state.cardScanner.defaultFinish
-                    val activeBoard = state.cardScanner.defaultBoard
+                    val activeFinish = sc.defaultFinish
+                    val activeBoard = sc.defaultBoard
                     if (shouldAutoQueue) {
+                        scannerRestoreJob?.cancel()
+                        scannerRestoreJob = null
+                        hasRestoredScanSessionFromDisk = true
                         lastAutoQueuedScryfallId = matched.scryfallId
-                        val currentList = state.cardScanner.stagedItems
+                        val currentList = sc.stagedItems
                         val existingIdx = currentList.indexOfFirst {
                             it.card.scryfallId == matched.scryfallId &&
                                 it.finish == activeFinish &&
@@ -2014,20 +2109,21 @@ class AppStateHolder(
                                 ) to newId
                         }
                         lastAutoQueuedItemId = itemId
+                        didQueueChange = true
                         state.copy(
-                            cardScanner = state.cardScanner.copy(
+                            cardScanner = sc.copy(
                                 matchedCard = matched,
                                 matchedCardOwnedCount = ownedCount,
                                 isCardLockedInFrame = true,
                                 isMatching = false,
                                 stagedItems = updatedItems,
-                                sessionVersion = state.cardScanner.sessionVersion + 1,
+                                sessionVersion = sc.sessionVersion + 1,
                                 lastAddedLabel = "✓ Aggiunta in coda: ${matched.name} (${matched.setCode})",
                             ),
                         )
                     } else {
                         state.copy(
-                            cardScanner = state.cardScanner.copy(
+                            cardScanner = sc.copy(
                                 matchedCard = matched,
                                 matchedCardOwnedCount = ownedCount,
                                 isCardLockedInFrame = true,
@@ -2037,11 +2133,16 @@ class AppStateHolder(
                     }
                 } else {
                     state.copy(
-                        cardScanner = state.cardScanner.copy(
+                        cardScanner = sc.copy(
                             isCardLockedInFrame = false,
                             isMatching = false,
                         ),
                     )
+                }
+            }.cardScanner
+            if (didQueueChange) {
+                scanSessionStore?.let { store ->
+                    persistScannerItemsBlocking(store, afterUpdate.stagedItems, afterUpdate.sessionVersion)
                 }
             }
         }
@@ -2061,7 +2162,7 @@ class AppStateHolder(
             if (detail != null) {
                 lastAutoQueuedScryfallId = detail.scryfallId
                 val activeItemId = lastAutoQueuedItemId
-                _uiState.update { state ->
+                val afterUpdate = _uiState.updateAndGet { state ->
                     val updatedQueue = if (activeItemId != null) {
                         state.cardScanner.stagedItems.map { item ->
                             if (item.id == activeItemId) item.copy(card = detail) else item
@@ -2073,9 +2174,13 @@ class AppStateHolder(
                         cardScanner = state.cardScanner.copy(
                             matchedCard = detail,
                             stagedItems = updatedQueue,
+                            sessionVersion = state.cardScanner.sessionVersion + 1,
                             lastAddedLabel = "Edizione aggiornata: ${detail.name} (${detail.setCode})",
                         ),
                     )
+                }.cardScanner
+                scanSessionStore?.let { store ->
+                    persistScannerItemsBlocking(store, afterUpdate.stagedItems, afterUpdate.sessionVersion)
                 }
             }
         }
@@ -2087,8 +2192,8 @@ class AppStateHolder(
         board: DeckBoard = DeckBoard.MAIN,
     ) {
         val card = _uiState.value.cardScanner.matchedCard ?: return
-        _uiState.update { state ->
-            val currentList = state.cardScanner.stagedItems
+        mutateScannerQueue { scanner ->
+            val currentList = scanner.stagedItems
             val existingIdx = currentList.indexOfFirst {
                 it.card.scryfallId == card.scryfallId && it.finish == finish && it.board == board
             }
@@ -2109,95 +2214,81 @@ class AppStateHolder(
                     ),
                 ) + currentList
             }
-            state.copy(
-                cardScanner = state.cardScanner.copy(
-                    stagedItems = updated,
-                    sessionVersion = state.cardScanner.sessionVersion + 1,
-                    lastAddedLabel = "+1 ${card.name} (${card.setCode}) salvata in coda",
-                ),
+            scanner.copy(
+                stagedItems = updated,
+                lastAddedLabel = "+1 ${card.name} (${card.setCode}) salvata in coda",
             )
         }
     }
 
     fun toggleStagedItemSelected(itemId: String) {
-        _uiState.update { state ->
-            state.copy(
-                cardScanner = state.cardScanner.copy(
-                    stagedItems = state.cardScanner.stagedItems.map { item ->
-                        if (item.id == itemId) item.copy(isSelected = !item.isSelected) else item
-                    },
-                    sessionVersion = state.cardScanner.sessionVersion + 1,
-                ),
+        mutateScannerQueue { scanner ->
+            scanner.copy(
+                stagedItems = scanner.stagedItems.map { item ->
+                    if (item.id == itemId) item.copy(isSelected = !item.isSelected) else item
+                },
             )
         }
     }
 
     fun adjustStagedItemQuantity(itemId: String, delta: Int) {
-        _uiState.update { state ->
-            val updated = state.cardScanner.stagedItems.mapNotNull { item ->
+        mutateScannerQueue { scanner ->
+            val updated = scanner.stagedItems.mapNotNull { item ->
                 if (item.id != itemId) {
                     item
                 } else {
                     val nextQty = item.quantity + delta
-                    if (nextQty <= 0) null else item.copy(quantity = nextQty)
+                    if (nextQty <= 0) {
+                        if (lastAutoQueuedItemId == itemId) lastAutoQueuedItemId = null
+                        null
+                    } else {
+                        item.copy(quantity = nextQty)
+                    }
                 }
             }
-            state.copy(
-                cardScanner = state.cardScanner.copy(
-                    stagedItems = updated,
-                    sessionVersion = state.cardScanner.sessionVersion + 1,
-                ),
-            )
+            scanner.copy(stagedItems = updated)
         }
     }
 
     fun removeStagedItem(itemId: String) {
-        _uiState.update { state ->
-            state.copy(
-                cardScanner = state.cardScanner.copy(
-                    stagedItems = state.cardScanner.stagedItems.filterNot { it.id == itemId },
-                    sessionVersion = state.cardScanner.sessionVersion + 1,
-                ),
+        if (lastAutoQueuedItemId == itemId) lastAutoQueuedItemId = null
+        mutateScannerQueue { scanner ->
+            scanner.copy(
+                stagedItems = scanner.stagedItems.filterNot { it.id == itemId },
             )
         }
     }
 
     fun toggleStagedItemFinish(itemId: String) {
-        _uiState.update { state ->
-            state.copy(
-                cardScanner = state.cardScanner.copy(
-                    stagedItems = state.cardScanner.stagedItems.map { item ->
-                        if (item.id == itemId) {
-                            item.copy(finish = if (item.finish == CardFinish.FOIL) CardFinish.NONFOIL else CardFinish.FOIL)
-                        } else {
-                            item
-                        }
-                    },
-                    sessionVersion = state.cardScanner.sessionVersion + 1,
-                ),
+        mutateScannerQueue { scanner ->
+            scanner.copy(
+                stagedItems = scanner.stagedItems.map { item ->
+                    if (item.id == itemId) {
+                        item.copy(finish = if (item.finish == CardFinish.FOIL) CardFinish.NONFOIL else CardFinish.FOIL)
+                    } else {
+                        item
+                    }
+                },
             )
         }
     }
 
     fun cycleStagedItemBoard(itemId: String) {
-        _uiState.update { state ->
-            state.copy(
-                cardScanner = state.cardScanner.copy(
-                    stagedItems = state.cardScanner.stagedItems.map { item ->
-                        if (item.id == itemId) {
-                            val next = when (item.board) {
-                                DeckBoard.MAIN -> DeckBoard.SIDEBOARD
-                                DeckBoard.SIDEBOARD -> DeckBoard.COMMANDER
-                                DeckBoard.COMMANDER -> DeckBoard.MAYBEBOARD
-                                DeckBoard.MAYBEBOARD, DeckBoard.COMPANION -> DeckBoard.MAIN
-                            }
-                            item.copy(board = next)
-                        } else {
-                            item
+        mutateScannerQueue { scanner ->
+            scanner.copy(
+                stagedItems = scanner.stagedItems.map { item ->
+                    if (item.id == itemId) {
+                        val next = when (item.board) {
+                            DeckBoard.MAIN -> DeckBoard.SIDEBOARD
+                            DeckBoard.SIDEBOARD -> DeckBoard.COMMANDER
+                            DeckBoard.COMMANDER -> DeckBoard.MAYBEBOARD
+                            DeckBoard.MAYBEBOARD, DeckBoard.COMPANION -> DeckBoard.MAIN
                         }
-                    },
-                    sessionVersion = state.cardScanner.sessionVersion + 1,
-                ),
+                        item.copy(board = next)
+                    } else {
+                        item
+                    }
+                },
             )
         }
     }
@@ -2212,14 +2303,11 @@ class AppStateHolder(
                 metric = s.priceMetric,
                 displayCurrency = s.displayCurrency,
             ) ?: return@launch
-            _uiState.update { state ->
-                state.copy(
-                    cardScanner = state.cardScanner.copy(
-                        stagedItems = state.cardScanner.stagedItems.map { item ->
-                            if (item.id == itemId) item.copy(card = detail) else item
-                        },
-                        sessionVersion = state.cardScanner.sessionVersion + 1,
-                    ),
+            mutateScannerQueue { scanner ->
+                scanner.copy(
+                    stagedItems = scanner.stagedItems.map { item ->
+                        if (item.id == itemId) item.copy(card = detail) else item
+                    },
                 )
             }
         }
@@ -2227,9 +2315,20 @@ class AppStateHolder(
 
     fun commitStagedSessionToBinder(binderId: String) {
         val repo = collectionRepository ?: return
-        val selected = _uiState.value.cardScanner.stagedItems.filter { it.isSelected }
+        val currentScanner = _uiState.value.cardScanner
+        if (currentScanner.isCommitting) return
+        val selected = currentScanner.stagedItems.filter { it.isSelected }
         if (selected.isEmpty()) return
 
+        scannerMatchJob?.cancel()
+        scannerRestoreJob?.cancel()
+        scannerRestoreJob = null
+        hasRestoredScanSessionFromDisk = true
+        lastScannerQueryKey = null
+        lastAutoQueuedScryfallId = null
+        lastAutoQueuedItemId = null
+
+        val committedIds = selected.map { it.id }.toSet()
         _uiState.update { it.copy(cardScanner = it.cardScanner.copy(isCommitting = true)) }
         scope.launch(Dispatchers.IO) {
             var totalCopies = 0
@@ -2250,15 +2349,21 @@ class AppStateHolder(
             refreshSelectedCardOwnedCount()
             val binderName = _uiState.value.collectionOverview.binders
                 .firstOrNull { it.binder.id == binderId }?.binder?.name ?: "Collezione"
-            val remaining = _uiState.value.cardScanner.stagedItems.filterNot { it.isSelected }
+            val nextVersion = _uiState.value.cardScanner.sessionVersion + 1
+            val remaining = _uiState.value.cardScanner.stagedItems.filterNot { it.id in committedIds }
+            // Persist/delete scan_session.json BEFORE closing the overlay so even an instant app kill never resurrects committed cards.
+            scanSessionStore?.let { store ->
+                persistScannerItemsBlocking(store, remaining, nextVersion)
+            }
             _uiState.update { state ->
+                val finalRemaining = state.cardScanner.stagedItems.filterNot { it.id in committedIds }
                 state.copy(
                     cardScanner = state.cardScanner.copy(
-                        isOpen = remaining.isNotEmpty(),
-                        isReviewOpen = remaining.isNotEmpty(),
+                        isOpen = finalRemaining.isNotEmpty(),
+                        isReviewOpen = finalRemaining.isNotEmpty(),
                         isCommitting = false,
-                        stagedItems = remaining,
-                        sessionVersion = state.cardScanner.sessionVersion + 1,
+                        stagedItems = finalRemaining,
+                        sessionVersion = maxOf(state.cardScanner.sessionVersion + 1, nextVersion),
                         matchedCard = null,
                         lastAddedLabel = null,
                     ),
@@ -2270,9 +2375,20 @@ class AppStateHolder(
 
     fun commitStagedSessionToDeck(deckId: String) {
         val repo = deckRepository ?: return
-        val selected = _uiState.value.cardScanner.stagedItems.filter { it.isSelected }
+        val currentScanner = _uiState.value.cardScanner
+        if (currentScanner.isCommitting) return
+        val selected = currentScanner.stagedItems.filter { it.isSelected }
         if (selected.isEmpty()) return
 
+        scannerMatchJob?.cancel()
+        scannerRestoreJob?.cancel()
+        scannerRestoreJob = null
+        hasRestoredScanSessionFromDisk = true
+        lastScannerQueryKey = null
+        lastAutoQueuedScryfallId = null
+        lastAutoQueuedItemId = null
+
+        val committedIds = selected.map { it.id }.toSet()
         _uiState.update { it.copy(cardScanner = it.cardScanner.copy(isCommitting = true)) }
         scope.launch(Dispatchers.IO) {
             var totalCopies = 0
@@ -2288,15 +2404,21 @@ class AppStateHolder(
             }
             val deckName = _uiState.value.deckSummaries
                 .firstOrNull { it.deck.id == deckId }?.deck?.name ?: "Mazzo"
-            val remaining = _uiState.value.cardScanner.stagedItems.filterNot { it.isSelected }
+            val nextVersion = _uiState.value.cardScanner.sessionVersion + 1
+            val remaining = _uiState.value.cardScanner.stagedItems.filterNot { it.id in committedIds }
+            // Persist/delete scan_session.json BEFORE closing the overlay so even an instant app kill never resurrects committed cards.
+            scanSessionStore?.let { store ->
+                persistScannerItemsBlocking(store, remaining, nextVersion)
+            }
             _uiState.update { state ->
+                val finalRemaining = state.cardScanner.stagedItems.filterNot { it.id in committedIds }
                 state.copy(
                     cardScanner = state.cardScanner.copy(
-                        isOpen = remaining.isNotEmpty(),
-                        isReviewOpen = remaining.isNotEmpty(),
+                        isOpen = finalRemaining.isNotEmpty(),
+                        isReviewOpen = finalRemaining.isNotEmpty(),
                         isCommitting = false,
-                        stagedItems = remaining,
-                        sessionVersion = state.cardScanner.sessionVersion + 1,
+                        stagedItems = finalRemaining,
+                        sessionVersion = maxOf(state.cardScanner.sessionVersion + 1, nextVersion),
                         matchedCard = null,
                         lastAddedLabel = null,
                     ),

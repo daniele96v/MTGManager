@@ -155,10 +155,7 @@ import com.mtgmanager.core.ui.theme.MtgTheme
 import com.mtgmanager.state.CardScannerState
 import com.mtgmanager.state.ScannedSessionItem
 import com.mtgmanager.state.ScannerTargetMode
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
-import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -166,7 +163,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 private const val SCANNER_IDLE_TIMEOUT_MS = 45_000L
-private const val SCAN_SESSION_FILE_NAME = "scan_session.json"
 
 private data class BackCameraLensOption(
     val cameraId: String,
@@ -210,8 +206,6 @@ actual fun CardScannerOverlay(
     onToggleStagedFinish: (itemId: String) -> Unit,
     onCycleStagedBoard: (itemId: String) -> Unit,
     onChangeStagedPrinting: (itemId: String, scryfallId: String) -> Unit,
-    onExportSessionJson: () -> String,
-    onRestoreSessionJson: (String) -> Unit,
     onCommitToBinder: (binderId: String) -> Unit,
     onCommitToDeck: (deckId: String) -> Unit,
     onKeepInMemoryAndClose: () -> Unit,
@@ -245,35 +239,6 @@ actual fun CardScannerOverlay(
     LaunchedEffect(Unit) {
         if (!hasCameraPermission && !permissionRequested) {
             permissionLauncher.launch(Manifest.permission.CAMERA)
-        }
-    }
-
-    // Disk persistence for scan queue (survives process kill / app close)
-    val sessionFile = remember(context) { File(context.filesDir, SCAN_SESSION_FILE_NAME) }
-    var restoredFromDisk by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (!restoredFromDisk && scannerState.stagedItems.isEmpty()) {
-            val savedJson = withContext(Dispatchers.IO) {
-                runCatching { if (sessionFile.exists()) sessionFile.readText() else null }.getOrNull()
-            }
-            if (!savedJson.isNullOrBlank()) {
-                onRestoreSessionJson(savedJson)
-            }
-        }
-        restoredFromDisk = true
-    }
-    LaunchedEffect(scannerState.sessionVersion) {
-        if (!restoredFromDisk) return@LaunchedEffect
-        val items = scannerState.stagedItems
-        val serialized = if (items.isEmpty()) null else onExportSessionJson()
-        withContext(Dispatchers.IO) {
-            runCatching {
-                if (serialized == null) {
-                    if (sessionFile.exists()) sessionFile.delete()
-                } else {
-                    sessionFile.writeText(serialized)
-                }
-            }
         }
     }
 

@@ -16,7 +16,9 @@ import com.mtgmanager.core.sync.MtgJsonMultiStorePriceSource
 import com.mtgmanager.core.sync.PriceSource
 import com.mtgmanager.core.sync.ScryfallCatalogPriceSource
 import com.mtgmanager.platform.AndroidAppUpdateInstaller
+import com.mtgmanager.platform.AndroidScanSessionStore
 import com.mtgmanager.platform.AppUpdateInstaller
+import com.mtgmanager.platform.ScanSessionStore
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.Module
 import org.koin.core.qualifier.named
@@ -44,4 +46,5 @@ actual fun platformDiModule(): Module = module {
     single<BackgroundSyncScheduler> { AndroidBackgroundSyncScheduler(androidContext()) }
     single<CloudSessionStore> { AndroidCloudSessionStore(androidContext()) }
     single<AppUpdateInstaller> { AndroidAppUpdateInstaller(androidContext(), get()) }
+    single<ScanSessionStore> { AndroidScanSessionStore(androidContext()) }
 }

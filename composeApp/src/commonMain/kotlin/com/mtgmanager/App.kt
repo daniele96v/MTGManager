@@ -396,8 +396,6 @@ fun MtgManagerApp(
                     onToggleStagedFinish = stateHolder::toggleStagedItemFinish,
                     onCycleStagedBoard = stateHolder::cycleStagedItemBoard,
                     onChangeStagedPrinting = stateHolder::changeStagedItemPrinting,
-                    onExportSessionJson = stateHolder::exportScannerSessionJson,
-                    onRestoreSessionJson = stateHolder::restoreScannerSessionFromJson,
                     onCommitToBinder = stateHolder::commitStagedSessionToBinder,
                     onCommitToDeck = stateHolder::commitStagedSessionToDeck,
                     onKeepInMemoryAndClose = stateHolder::keepScannerSessionInMemoryAndClose,
