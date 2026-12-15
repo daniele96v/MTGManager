@@ -149,6 +149,7 @@ actual fun CardScannerOverlay(
     displayCurrency: Currency,
     eurToUsdRate: Double,
     onCandidateDetected: (CardScanCandidate) -> Unit,
+    onFrameEmpty: () -> Unit,
     onTogglePause: (Boolean) -> Unit,
     onSetReviewOpen: (Boolean) -> Unit,
     onTargetModeChange: (ScannerTargetMode) -> Unit,
@@ -270,12 +271,13 @@ actual fun CardScannerOverlay(
                     isPaused = scannerState.isPaused || scannerState.isReviewOpen,
                     torchEnabled = torchEnabled && !scannerState.isReviewOpen,
                     onCandidateDetected = onCandidateDetected,
+                    onFrameEmpty = onFrameEmpty,
                     onCameraError = { cameraError = it },
                 )
 
-                // Viewfinder framing overlay (63:88 MTG card guide)
+                // Viewfinder framing overlay (63:88 MTG card guide — green only while card is locked, blue when ready for next!)
                 ScannerViewfinderOverlay(
-                    hasMatch = scannerState.matchedCard != null,
+                    hasMatch = scannerState.isCardLockedInFrame,
                     isPaused = scannerState.isPaused,
                 )
 
@@ -464,6 +466,8 @@ actual fun CardScannerOverlay(
 
                         LiveMatchStageCard(
                             card = matched,
+                            isCardLockedInFrame = scannerState.isCardLockedInFrame,
+                            lastDetectedText = scannerState.lastDetectedText,
                             targetMode = scannerState.targetMode,
                             defaultFinish = defaultFinish,
                             defaultBoard = defaultBoard,
@@ -485,7 +489,6 @@ actual fun CardScannerOverlay(
                                 }
                             },
                             onSelectPrinting = onSelectMatchedPrinting,
-                            onClearMatch = onClearMatch,
                             onStageClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onStageMatchedCard(defaultFinish, defaultBoard)
@@ -535,6 +538,8 @@ actual fun CardScannerOverlay(
 @Composable
 private fun LiveMatchStageCard(
     card: CatalogCardDetail,
+    isCardLockedInFrame: Boolean,
+    lastDetectedText: String?,
     targetMode: ScannerTargetMode,
     defaultFinish: CardFinish,
     defaultBoard: DeckBoard,
@@ -547,7 +552,6 @@ private fun LiveMatchStageCard(
     onToggleFinish: () -> Unit,
     onCycleBoard: () -> Unit,
     onSelectPrinting: (String) -> Unit,
-    onClearMatch: () -> Unit,
     onStageClick: () -> Unit,
     onOpenReview: () -> Unit,
 ) {
@@ -694,32 +698,46 @@ private fun LiveMatchStageCard(
                 }
             }
 
+            // Continuous scanning status + quick actions (no "Prossima" click needed!)
+            Text(
+                text = if (isCardLockedInFrame) {
+                    "✓ In coda · inquadra la prossima carta per continuare"
+                } else if (!lastDetectedText.isNullOrBlank()) {
+                    "Lettura OCR: \"$lastDetectedText\"…"
+                } else {
+                    "Pronto · inquadra la prossima carta"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isCardLockedInFrame) MtgTheme.extendedColors.legalFg else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+
             Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 OutlinedButton(
-                    onClick = onClearMatch,
-                    modifier = Modifier.weight(0.45f),
+                    onClick = onStageClick,
+                    modifier = Modifier.weight(0.46f),
                 ) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Prossima")
+                    Text(
+                        if (alreadyInQueueCount > 0) "+1 copia (x$alreadyInQueueCount)" else "+1 in coda",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
 
                 Button(
-                    onClick = onStageClick,
-                    modifier = Modifier.weight(0.55f),
+                    onClick = onOpenReview,
+                    modifier = Modifier.weight(0.54f),
                 ) {
-                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Outlined.FactCheck, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        if (alreadyInQueueCount > 0) {
-                            "+1 copia (x$alreadyInQueueCount)"
-                        } else {
-                            "+1 in coda"
-                        },
-                    )
+                    Text("Rivedi coda ($totalStagedCards)")
                 }
             }
         }
@@ -1218,12 +1236,14 @@ private fun CameraXCardPreview(
     isPaused: Boolean,
     torchEnabled: Boolean,
     onCandidateDetected: (CardScanCandidate) -> Unit,
+    onFrameEmpty: () -> Unit,
     onCameraError: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val latestPaused by rememberUpdatedState(isPaused)
     val latestOnCandidate by rememberUpdatedState(onCandidateDetected)
+    val latestOnFrameEmpty by rememberUpdatedState(onFrameEmpty)
     val latestOnError by rememberUpdatedState(onCameraError)
 
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
@@ -1231,6 +1251,7 @@ private fun CameraXCardPreview(
     val textRecognizer = remember { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     val isProcessingFrame = remember { AtomicBoolean(false) }
     val lastAnalyzedAtMs = remember { AtomicLong(0L) }
+    val emptyFrameStreak = remember { java.util.concurrent.atomic.AtomicInteger(0) }
 
     var boundCamera by remember { mutableStateOf<Camera?>(null) }
     var cameraProviderRef by remember { mutableStateOf<ProcessCameraProvider?>(null) }
@@ -1273,9 +1294,13 @@ private fun CameraXCardPreview(
                         isPaused = latestPaused,
                         isProcessingFrame = isProcessingFrame,
                         lastAnalyzedAtMs = lastAnalyzedAtMs,
+                        emptyFrameStreak = emptyFrameStreak,
                         textRecognizer = textRecognizer,
                         onCandidate = { candidate ->
                             mainHandler.post { latestOnCandidate(candidate) }
+                        },
+                        onFrameEmpty = {
+                            mainHandler.post { latestOnFrameEmpty() }
                         },
                     )
                 }
@@ -1325,15 +1350,17 @@ private fun analyzeCameraFrame(
     isPaused: Boolean,
     isProcessingFrame: AtomicBoolean,
     lastAnalyzedAtMs: AtomicLong,
+    emptyFrameStreak: java.util.concurrent.atomic.AtomicInteger,
     textRecognizer: com.google.mlkit.vision.text.TextRecognizer,
     onCandidate: (CardScanCandidate) -> Unit,
+    onFrameEmpty: () -> Unit,
 ) {
     if (isPaused) {
         imageProxy.close()
         return
     }
     val now = SystemClock.elapsedRealtime()
-    if (now - lastAnalyzedAtMs.get() < 360L) {
+    if (now - lastAnalyzedAtMs.get() < 320L) {
         imageProxy.close()
         return
     }
@@ -1361,8 +1388,16 @@ private fun analyzeCameraFrame(
                 imageWidth = uprightWidth,
                 imageHeight = uprightHeight,
             )
-            if (candidate.titleCandidates.isNotEmpty() || (candidate.setCodeHint != null && candidate.collectorNumberHint != null)) {
+            val hasCandidate = candidate.titleCandidates.isNotEmpty() ||
+                (candidate.allSetCodeCandidates.isNotEmpty() && candidate.allCollectorNumberCandidates.isNotEmpty())
+            if (hasCandidate) {
+                emptyFrameStreak.set(0)
                 onCandidate(candidate)
+            } else {
+                // After ~3 consecutive empty frames (~0.95s with card removed), unlock for next scan hands-free!
+                if (emptyFrameStreak.incrementAndGet() == 3) {
+                    onFrameEmpty()
+                }
             }
         }
         .addOnCompleteListener {

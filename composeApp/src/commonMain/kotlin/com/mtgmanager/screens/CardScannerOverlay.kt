@@ -30,6 +30,7 @@ expect fun CardScannerOverlay(
     displayCurrency: Currency,
     eurToUsdRate: Double,
     onCandidateDetected: (CardScanCandidate) -> Unit,
+    onFrameEmpty: () -> Unit,
     onTogglePause: (Boolean) -> Unit,
     onSetReviewOpen: (Boolean) -> Unit,
     onTargetModeChange: (ScannerTargetMode) -> Unit,

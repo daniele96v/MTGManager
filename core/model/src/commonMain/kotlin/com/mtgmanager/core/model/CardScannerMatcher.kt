@@ -7,12 +7,14 @@ data class CardScanCandidate(
     val titleCandidates: List<String>,
     val setCodeHint: String? = null,
     val collectorNumberHint: String? = null,
+    val allSetCodeCandidates: List<String> = emptyList(),
+    val allCollectorNumberCandidates: List<String> = emptyList(),
 )
 
 /**
  * Pure Kotlin OCR post-processor for Magic: The Gathering physical card scanning.
  * Cleans ML Kit text recognition lines from the card's title bar (top) and collector footer (bottom)
- * into ranked offline catalog search candidates.
+ * into ranked offline catalog search candidates (language-independent via set+collector AND title).
  */
 object CardScannerParser {
 
@@ -25,26 +27,30 @@ object CardScannerParser {
     )
 
     private val ignoredSetTokens = setOf(
-        "EN", "IT", "DE", "FR", "ES", "PT", "JP", "RU", "KO", "ZH", "CS", "CT", "PH",
+        "EN", "IT", "DE", "FR", "ES", "PT", "JP", "JA", "RU", "KO", "ZH", "CS", "CT", "PH",
         "TM", "WOTC", "LLC", "USA", "THE", "AND", "FOR", "NOT", "YOU", "ALL", "NEW",
-        "OLD", "ART", "PRO", "MTG", " wizards", "WIZ",
+        "OLD", "ART", "PRO", "MTG", "WIZ", "MEE", "INC", "ONE", "TWO", "CAN", "MAY",
+        "HAS", "ARE", "ITS", "ANY", "END", "TAP", "PUT", "ADD", "CON", "PER", "UNA",
+        "UNO", "DEL", "NEL", "SUL", "CHE", "NON", "DAL", "CON", "TRA", "FRA", "PIU",
     )
 
-    // Matches trailing mana symbols often misread by OCR at the right edge of the title bar:
-    // e.g. "Sol Ring 1", "Lightning Bolt R", "Arcane Signet (2)", "Y'shtola, Night's Blessed 1WUB", "Counterspell UU"
     private val trailingManaRegex = Regex(
         """\s+(?:\{?[0-9XYZxyzWUBRGCwubrgc/()•*©®]+\}?)$"""
     )
 
     // Collector number patterns at bottom-left of modern/classic MTG cards:
-    // e.g. "0123", "123/272", "M 0045", "R 0231", "C 0012", "U 145"
-    private val collectorFractionRegex = Regex("""\b(\d{1,4})\s*/\s*\d{2,4}\b""")
-    private val collectorRarityNumRegex = Regex("""\b[CMURLTScmurlts]\s+0*([1-9]\d{0,3}[a-zA-Z]?)\b""")
-    private val collectorPaddedNumRegex = Regex("""\b0(\d{2,3}[a-zA-Z]?)\b""")
+    // Handles: "123/272", "U 0027", "U0027", "R 0169", "0027", "0169", "0O27" (OCR O->0)
+    private val collectorFractionRegex = Regex("""\b0*([1-9]\d{0,3}[a-zA-Z]?)\s*/\s*\d{2,4}\b""")
+    private val collectorRarityNumRegex = Regex("""\b[CMURLTSPBcmurltspb]\s*0+([1-9]\d{0,3}[a-zA-Z]?)\b""")
+    private val collectorRaritySpacedNumRegex = Regex("""\b[CMURLTSPBcmurltspb]\s+0*([1-9]\d{0,3}[a-zA-Z]?)\b""")
+    private val collectorZeroPaddedRegex = Regex("""\b0+([1-9]\d{0,3}[a-zA-Z]?)\b""")
 
-    // Set code pattern: 3–4 uppercase letters/digits near bullet or language code, e.g. "FDN • EN", "MH3 EN", "2XM"
-    private val setWithLangRegex = Regex("""\b([A-Z0-9]{3,4})\s*[•·.\-\s]+\s*(?:EN|IT|DE|FR|ES|PT|JP|RU|KO|ZH)\b""")
-    private val standaloneSetRegex = Regex("""\b([A-Z][A-Z0-9]{2,3})\b""")
+    // Set code + language marker (very tolerant of OCR misreading the dot • as *, -, o, ., ,, space, etc.):
+    // e.g. "LTR • IT", "LTR-IT", "LTR o IT", "EOE • EN", "FDN EN"
+    private val setWithLangRegex = Regex(
+        """\b([A-Z0-9]{3,4})\s*[^A-Z0-9]{0,3}\s*(?:[oO°•·*.,\-]\s*)?(?:EN|IT|DE|FR|ES|PT|JP|JA|RU|KO|ZH)\b"""
+    )
+    private val standaloneSetRegex = Regex("""\b([A-Z0-9]{3,4})\b""")
 
     fun extractCandidates(
         topLines: List<String>,
@@ -56,7 +62,6 @@ object CardScannerParser {
             val cleaned = cleanLine(raw)
             if (!isPlausibleTitle(cleaned)) continue
 
-            // Also try stripping trailing mana-cost OCR artifacts repeatedly (up to 3 trailing tokens)
             val stripped = stripTrailingManaNoise(cleaned)
             if (isPlausibleTitle(stripped) && stripped != cleaned) {
                 titles += stripped
@@ -64,39 +69,76 @@ object CardScannerParser {
             titles += cleaned
         }
 
-        // Extract optional set code + collector number from bottom collector info
-        var setHint: String? = null
-        var collectorHint: String? = null
-        val combinedBottom = bottomLines.joinToString("  ")
+        // Extract set codes + collector numbers from bottom lines (works for Italian, Japanese, English, ALL languages!)
+        val setCandidates = LinkedHashSet<String>()
+        val collectorCandidates = LinkedHashSet<String>()
 
-        if (combinedBottom.isNotBlank()) {
-            setWithLangRegex.find(combinedBottom.uppercase())?.let { match ->
-                val code = match.groupValues[1]
-                if (code !in ignoredSetTokens && code.any { it.isLetter() }) {
-                    setHint = code
+        if (bottomLines.isNotEmpty()) {
+            // Inspect lines bottom-to-top so the footer (set + collector number) gets top priority
+            for (rawLine in bottomLines.asReversed()) {
+                val upper = rawLine.uppercase()
+
+                // 1. High-confidence "SET • LANG" pattern (e.g. "LTR • IT", "EOE • EN")
+                setWithLangRegex.findAll(upper).forEach { match ->
+                    val code = match.groupValues[1]
+                    if (isPlausibleSetCode(code)) {
+                        setCandidates += code
+                    }
                 }
-            }
-            if (setHint == null) {
-                standaloneSetRegex.findAll(combinedBottom.uppercase()).forEach { match ->
-                    if (setHint == null) {
-                        val code = match.groupValues[1]
-                        if (code.length == 3 && code !in ignoredSetTokens && !code.all { it.isDigit() }) {
-                            setHint = code
-                        }
+
+                // 2. Collector number extraction (normalize OCR 'O' inside zero-padded numbers like "0O27" -> "0027")
+                val digitNormalized = rawLine.replace(Regex("""(?<=\d)[Oo]|[Oo](?=\d)"""), "0")
+                collectorFractionRegex.findAll(digitNormalized).forEach { m ->
+                    collectorCandidates += normalizeCollector(m.groupValues[1])
+                }
+                collectorRarityNumRegex.findAll(digitNormalized).forEach { m ->
+                    collectorCandidates += normalizeCollector(m.groupValues[1])
+                }
+                collectorRaritySpacedNumRegex.findAll(digitNormalized).forEach { m ->
+                    collectorCandidates += normalizeCollector(m.groupValues[1])
+                }
+                collectorZeroPaddedRegex.findAll(digitNormalized).forEach { m ->
+                    val rawToken = m.value
+                    // Avoid matching years like 2023/2025 or single "0"
+                    if (rawToken.startsWith("0") && rawToken.length in 3..5) {
+                        collectorCandidates += normalizeCollector(m.groupValues[1])
                     }
                 }
             }
 
-            collectorHint = collectorFractionRegex.find(combinedBottom)?.groupValues?.get(1)
-                ?: collectorRarityNumRegex.find(combinedBottom)?.groupValues?.get(1)
-                ?: collectorPaddedNumRegex.find(combinedBottom)?.groupValues?.get(1)
+            // 3. Fallback standalone 3–4 char tokens near the bottom lines (e.g. when language marker was missed by OCR)
+            for (rawLine in bottomLines.takeLast(6).asReversed()) {
+                val upper = rawLine.uppercase()
+                standaloneSetRegex.findAll(upper).forEach { match ->
+                    val code = match.groupValues[1]
+                    if (isPlausibleSetCode(code)) {
+                        setCandidates += code
+                    }
+                }
+            }
         }
+
+        val setList = setCandidates.take(8)
+        val collectorList = collectorCandidates.filter { it.isNotEmpty() }.take(6)
 
         return CardScanCandidate(
             titleCandidates = titles.take(6),
-            setCodeHint = setHint,
-            collectorNumberHint = collectorHint?.trimStart('0')?.ifEmpty { collectorHint },
+            setCodeHint = setList.firstOrNull(),
+            collectorNumberHint = collectorList.firstOrNull(),
+            allSetCodeCandidates = setList,
+            allCollectorNumberCandidates = collectorList,
         )
+    }
+
+    private fun normalizeCollector(raw: String): String =
+        raw.trim().trimStart('0').ifEmpty { raw.trim() }
+
+    private fun isPlausibleSetCode(code: String): Boolean {
+        if (code.length !in 3..4) return false
+        if (code in ignoredSetTokens) return false
+        if (code.all { it.isDigit() }) return false // skip years like 2023, 2025
+        if (!code.any { it.isLetter() }) return false
+        return true
     }
 
     private fun cleanLine(raw: String): String = raw
@@ -115,7 +157,6 @@ object CardScannerParser {
         repeat(3) {
             val match = trailingManaRegex.find(current) ?: return current
             val token = match.value.trim().trim('(', ')', '{', '}')
-            // Only strip if the trailing token looks like a mana cost / symbol (digits, WUBRG mix, single symbol)
             val isLikelyMana = token.isNotEmpty() && (
                 token.all { it.isDigit() || it in "WUBRGCX/•*()" } ||
                     (token.length <= 2 && token.all { it in "0123456789WUBRGCXOwubrgcxo" })
@@ -139,24 +180,17 @@ object CardScannerParser {
         if (lower.contains("wizards of the coast") || lower.contains("illus.") || lower.contains("not for sale")) {
             return false
         }
-        // Skip pure P/T like "3/3" or "*/*"
         if (Regex("""^[\d*+-]+\s*/\s*[\d*+-]+$""").matches(line)) return false
-        // Skip obvious type lines (contain em-dash or start with a card type followed by dash)
         val firstWord = lower.substringBefore(' ').substringBefore('—').trim()
         if ((line.contains('—') || line.contains(" - ")) && firstWord in excludedTypePrefixes) {
             return false
         }
-        // Skip single-word card types like "Creature" or "Artifact" (but allow "Forest", "Island", "Plains", "Swamp", "Mountain")
         if (!line.contains(' ') && firstWord in excludedTypePrefixes) {
             return false
         }
         return true
     }
 
-    /**
-     * Computes similarity [0.0, 1.0] between an OCR candidate and an actual MTG card name
-     * (handles double-faced cards by also comparing against the front face).
-     */
     fun similarityScore(candidate: String, actualCardName: String): Double {
         val normCandidate = normalizeForComparison(candidate)
         if (normCandidate.isEmpty()) return 0.0

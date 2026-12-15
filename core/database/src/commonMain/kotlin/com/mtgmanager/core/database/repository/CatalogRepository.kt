@@ -771,16 +771,23 @@ class CatalogRepository(
     ): CatalogCardDetail? {
         val matchedScryfallId = withContext(ioDispatcher) {
             val setLower = candidate.setCodeHint?.lowercase()?.takeIf { it.isNotBlank() }
-            val collectorNum = candidate.collectorNumberHint?.trim()?.takeIf { it.isNotBlank() }
-
-            // 1. Exact (set_code, collector_number) — instant exact printing match
-            if (setLower != null && collectorNum != null) {
-                queries.selectCardForImportBySetCollector(setLower, collectorNum).executeAsOneOrNull()?.let {
-                    return@withContext it.scryfall_id
+            val setCandidates = (listOfNotNull(candidate.setCodeHint) + candidate.allSetCodeCandidates)
+                .map { it.trim().lowercase() }
+                .filter { it.isNotBlank() }
+                .distinct()
+            val collectorCandidates = (listOfNotNull(candidate.collectorNumberHint) + candidate.allCollectorNumberCandidates)
+                .flatMap { raw ->
+                    val clean = raw.trim()
+                    val stripped = clean.trimStart('0')
+                    listOfNotNull(clean.takeIf { it.isNotEmpty() }, stripped.takeIf { it.isNotEmpty() && it != clean })
                 }
-                val trimmed = collectorNum.trimStart('0')
-                if (trimmed.isNotEmpty() && trimmed != collectorNum) {
-                    queries.selectCardForImportBySetCollector(setLower, trimmed).executeAsOneOrNull()?.let {
+                .distinct()
+
+            // 1. Exact (set_code, collector_number) across all extracted footer candidates —
+            // 100% language-independent offline match (handles Italian, Japanese, German, etc.!)
+            for (s in setCandidates) {
+                for (num in collectorCandidates) {
+                    queries.selectCardForImportBySetCollector(s, num).executeAsOneOrNull()?.let {
                         return@withContext it.scryfall_id
                     }
                 }
@@ -862,6 +869,44 @@ class CatalogRepository(
 
         return getCardDetail(
             scryfallId = matchedScryfallId,
+            store = store,
+            metric = metric,
+            displayCurrency = displayCurrency,
+        )
+    }
+
+    /**
+     * Resolves a card already identified by Scryfall multilingual API (e.g., Italian card name)
+     * back into our local `catalog.db` with full Cardmarket prices & reprints.
+     */
+    suspend fun resolveLocalizedHitToLocalDetail(
+        englishName: String,
+        setCode: String?,
+        collectorNumber: String?,
+        store: PriceStore = PriceStore.DEFAULT,
+        metric: PriceMetric = PriceMetric.TREND,
+        displayCurrency: Currency = Currency.EUR,
+    ): CatalogCardDetail? {
+        val scryfallId = withContext(ioDispatcher) {
+            val setLower = setCode?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+            val num = collectorNumber?.trim()?.takeIf { it.isNotBlank() }
+            if (setLower != null && num != null) {
+                queries.selectCardForImportBySetCollector(setLower, num).executeAsOneOrNull()?.let {
+                    return@withContext it.scryfall_id
+                }
+            }
+            val nameLower = englishName.trim().lowercase()
+            val frontFaceLike = "$nameLower // %"
+            if (setLower != null) {
+                queries.selectCardForImportByNameAndSet(setLower, nameLower, frontFaceLike)
+                    .executeAsOneOrNull()?.let { return@withContext it.scryfall_id }
+            }
+            queries.selectCardForImportByName(nameLower, frontFaceLike)
+                .executeAsOneOrNull()?.scryfall_id
+        } ?: return null
+
+        return getCardDetail(
+            scryfallId = scryfallId,
             store = store,
             metric = metric,
             displayCurrency = displayCurrency,

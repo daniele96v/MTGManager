@@ -53,4 +53,22 @@ class CardScannerParserTest {
         val sim = CardScannerParser.similarityScore("Wefrstalker Ardent", "Weftstalker Ardent")
         assertTrue(sim >= 0.90, "Expected typo similarity >= 0.90, got $sim")
     }
+
+    @Test
+    fun extractsSetAndCollectorFromItalianRosieCottonCard() {
+        val result = CardScannerParser.extractCandidates(
+            topLines = listOf("Rosie Cotton di Via Sud 2W"),
+            bottomLines = listOf("1/1", "U 0027", "LTR * IT  CLAUDIU-ANTONIU MAGHERUSAN", "TM & © 2023 Wizards of the Coast"),
+        )
+        assertEquals("Rosie Cotton di Via Sud", result.titleCandidates.first())
+        assertTrue("LTR" in result.allSetCodeCandidates, "Expected LTR in ${result.allSetCodeCandidates}")
+        assertTrue("27" in result.allCollectorNumberCandidates, "Expected 27 in ${result.allCollectorNumberCandidates}")
+
+        val mergedOcr = CardScannerParser.extractCandidates(
+            topLines = listOf("Rosie Cotton di Via Sud"),
+            bottomLines = listOf("U0O27", "LTR o IT"),
+        )
+        assertTrue("LTR" in mergedOcr.allSetCodeCandidates)
+        assertTrue("27" in mergedOcr.allCollectorNumberCandidates)
+    }
 }

@@ -348,6 +348,7 @@ fun MtgManagerApp(
                     displayCurrency = uiState.displayCurrency,
                     eurToUsdRate = uiState.catalogStats.eurToUsdRate,
                     onCandidateDetected = stateHolder::onScannerCandidateDetected,
+                    onFrameEmpty = stateHolder::onScannerFrameEmpty,
                     onTogglePause = stateHolder::setScannerPaused,
                     onSetReviewOpen = stateHolder::setScannerReviewOpen,
                     onTargetModeChange = stateHolder::setScannerTargetMode,

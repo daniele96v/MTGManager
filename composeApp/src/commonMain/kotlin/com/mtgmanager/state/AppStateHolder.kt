@@ -39,6 +39,7 @@ import com.mtgmanager.core.model.PriceStore
 import com.mtgmanager.core.model.SetRecord
 import com.mtgmanager.core.model.SyncConnectionState
 import com.mtgmanager.core.model.ValuationSnapshotRecord
+import com.mtgmanager.core.network.ScryfallLocalizedLookupClient
 import com.mtgmanager.core.sync.BackgroundSyncScheduler
 import com.mtgmanager.core.sync.CatalogAndPriceSyncOrchestrator
 import com.mtgmanager.core.sync.CloudSyncEngine
@@ -74,6 +75,7 @@ data class CardScannerState(
     val isReviewOpen: Boolean = false,
     val targetMode: ScannerTargetMode = ScannerTargetMode.COLLECTION,
     val isPaused: Boolean = false,
+    val isCardLockedInFrame: Boolean = false,
     val lastDetectedText: String? = null,
     val matchedCard: CatalogCardDetail? = null,
     val isMatching: Boolean = false,
@@ -157,6 +159,7 @@ class AppStateHolder(
     private val backgroundSyncScheduler: BackgroundSyncScheduler? = null,
     private val cloudSyncEngine: CloudSyncEngine? = null,
     private val localBackupRepository: LocalBackupRepository? = null,
+    private val scryfallLocalizedLookupClient: ScryfallLocalizedLookupClient? = null,
 ) {
     private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
         throwable.printStackTrace()
@@ -1107,6 +1110,23 @@ class AppStateHolder(
         }
     }
 
+    fun onScannerFrameEmpty() {
+        val current = _uiState.value.cardScanner
+        if (!current.isOpen || current.isPaused || current.isReviewOpen) return
+        if (lastAutoQueuedScryfallId == null && !current.isCardLockedInFrame && current.lastDetectedText == null) return
+        lastAutoQueuedScryfallId = null
+        lastScannerQueryKey = null
+        _uiState.update {
+            it.copy(
+                cardScanner = it.cardScanner.copy(
+                    isCardLockedInFrame = false,
+                    lastDetectedText = null,
+                    isMatching = false,
+                ),
+            )
+        }
+    }
+
     fun onScannerCandidateDetected(candidate: CardScanCandidate) {
         val current = _uiState.value.cardScanner
         if (!current.isOpen || current.isPaused || current.isReviewOpen) return
@@ -1120,9 +1140,9 @@ class AppStateHolder(
         val queryKey = buildString {
             append(candidate.titleCandidates.take(2).joinToString("|").lowercase())
             append(':')
-            append(candidate.setCodeHint.orEmpty().lowercase())
+            append(candidate.allSetCodeCandidates.take(3).joinToString(",").lowercase())
             append(':')
-            append(candidate.collectorNumberHint.orEmpty().lowercase())
+            append(candidate.allCollectorNumberCandidates.take(2).joinToString(",").lowercase())
         }
         if (queryKey == lastScannerQueryKey) return
         lastScannerQueryKey = queryKey
@@ -1134,12 +1154,35 @@ class AppStateHolder(
         scannerMatchJob?.cancel()
         scannerMatchJob = scope.launch(Dispatchers.IO) {
             val s = _uiState.value
-            val matched = repo.matchScannedCard(
+            // 1. Offline match first (set+collector for ANY language -> exact title -> typo-tolerant FTS4)
+            var matched = repo.matchScannedCard(
                 candidate = candidate,
                 store = s.priceStore,
                 metric = s.priceMetric,
                 displayCurrency = s.displayCurrency,
             )
+
+            // 2. Multilingual online fallback (for Italian / non-English cards when bottom set code wasn't legible)
+            if (matched == null && scryfallLocalizedLookupClient != null) {
+                val primaryTitle = candidate.titleCandidates.firstOrNull()
+                if (primaryTitle != null && primaryTitle.count { it.isLetter() } >= 4) {
+                    val localizedHit = scryfallLocalizedLookupClient.findByLocalizedTitle(
+                        printedTitle = primaryTitle,
+                        setCodeHint = candidate.setCodeHint,
+                    )
+                    if (localizedHit != null) {
+                        matched = repo.resolveLocalizedHitToLocalDetail(
+                            englishName = localizedHit.name,
+                            setCode = localizedHit.set,
+                            collectorNumber = localizedHit.collectorNumber,
+                            store = s.priceStore,
+                            metric = s.priceMetric,
+                            displayCurrency = s.displayCurrency,
+                        )
+                    }
+                }
+            }
+
             _uiState.update { state ->
                 if (!state.cardScanner.isOpen) return@update state
                 if (matched != null) {
@@ -1177,6 +1220,7 @@ class AppStateHolder(
                         state.copy(
                             cardScanner = state.cardScanner.copy(
                                 matchedCard = matched,
+                                isCardLockedInFrame = true,
                                 isMatching = false,
                                 stagedItems = updatedItems,
                                 lastAddedLabel = "✓ Aggiunta in coda: ${matched.name} (${matched.setCode})",
@@ -1186,6 +1230,7 @@ class AppStateHolder(
                         state.copy(
                             cardScanner = state.cardScanner.copy(
                                 matchedCard = matched,
+                                isCardLockedInFrame = true,
                                 isMatching = false,
                             ),
                         )
@@ -1193,6 +1238,7 @@ class AppStateHolder(
                 } else {
                     state.copy(
                         cardScanner = state.cardScanner.copy(
+                            isCardLockedInFrame = false,
                             isMatching = false,
                         ),
                     )

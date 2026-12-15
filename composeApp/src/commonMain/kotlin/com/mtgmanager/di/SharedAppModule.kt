@@ -9,6 +9,7 @@ import com.mtgmanager.core.database.repository.DeckRepository
 import com.mtgmanager.core.database.repository.LocalBackupRepository
 import com.mtgmanager.core.database.repository.UserSettingsRepository
 import com.mtgmanager.core.network.FxRatesApiClient
+import com.mtgmanager.core.network.ScryfallLocalizedLookupClient
 import com.mtgmanager.core.network.supabase.SupabaseRestClient
 import com.mtgmanager.core.sync.CatalogAndPriceSyncOrchestrator
 import com.mtgmanager.core.sync.CloudSyncEngine
@@ -47,6 +48,7 @@ val sharedAppModule: Module = module {
         )
     }
     single { FxRatesApiClient(get()) }
+    single { ScryfallLocalizedLookupClient(get(), get()) }
     single { SupabaseRestClient(get()) }
     single { CloudSyncLocalStore(userDb = get()) }
     single { LocalBackupRepository(userDb = get(), cloudSyncLocalStore = get()) }
@@ -99,6 +101,7 @@ val sharedAppModule: Module = module {
             backgroundSyncScheduler = get(),
             cloudSyncEngine = get(),
             localBackupRepository = get(),
+            scryfallLocalizedLookupClient = get(),
         )
     }
 }
