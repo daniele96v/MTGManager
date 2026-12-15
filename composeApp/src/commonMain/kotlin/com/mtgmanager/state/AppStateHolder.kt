@@ -57,16 +57,33 @@ enum class CardInspectorOrigin { DECK_CARD, COLLECTION_ENTRY }
 
 enum class ScannerTargetMode { COLLECTION, DECK }
 
+data class ScannedSessionItem(
+    val id: String,
+    val card: CatalogCardDetail,
+    val quantity: Int = 1,
+    val finish: CardFinish = CardFinish.NONFOIL,
+    val board: DeckBoard = DeckBoard.MAIN,
+    val isSelected: Boolean = true,
+)
+
 data class CardScannerState(
     val isOpen: Boolean = false,
+    val isReviewOpen: Boolean = false,
     val targetMode: ScannerTargetMode = ScannerTargetMode.COLLECTION,
     val isPaused: Boolean = false,
     val lastDetectedText: String? = null,
     val matchedCard: CatalogCardDetail? = null,
     val isMatching: Boolean = false,
-    val sessionAddedCount: Int = 0,
+    val isCommitting: Boolean = false,
+    val stagedItems: List<ScannedSessionItem> = emptyList(),
     val lastAddedLabel: String? = null,
-)
+) {
+    val totalStagedCards: Int
+        get() = stagedItems.sumOf { it.quantity }
+
+    val selectedStagedCardsCount: Int
+        get() = stagedItems.filter { it.isSelected }.sumOf { it.quantity }
+}
 
 data class CardInspectorState(
     val origin: CardInspectorOrigin,
@@ -971,8 +988,10 @@ class AppStateHolder(
     }
 
     // -------------------------------------------------------------------------
-    // Camera Card Scanner (Android CameraX + ML Kit -> Offline Catalog Match)
+    // Camera Card Scanner + Temporary Staging Session (Android CameraX + ML Kit)
     // -------------------------------------------------------------------------
+
+    private var scannerItemCounter = 0L
 
     fun openCardScanner(defaultTarget: ScannerTargetMode? = null) {
         val state = _uiState.value
@@ -986,19 +1005,67 @@ class AppStateHolder(
         lastScannerQueryKey = null
         _uiState.update {
             it.copy(
-                cardScanner = CardScannerState(
+                // Preserve any previously saved staging session in memory!
+                cardScanner = it.cardScanner.copy(
                     isOpen = true,
+                    isReviewOpen = false,
                     targetMode = target,
                     isPaused = false,
+                    matchedCard = null,
+                    lastDetectedText = null,
+                    isMatching = false,
+                    lastAddedLabel = null,
                 ),
             )
         }
     }
 
-    fun closeCardScanner() {
+    /** Closes scanner while keeping any staged cards in memory for later review. */
+    fun keepScannerSessionInMemoryAndClose() {
         scannerMatchJob?.cancel()
         lastScannerQueryKey = null
-        _uiState.update { it.copy(cardScanner = CardScannerState(isOpen = false)) }
+        val keptCount = _uiState.value.cardScanner.totalStagedCards
+        _uiState.update {
+            it.copy(
+                cardScanner = it.cardScanner.copy(
+                    isOpen = false,
+                    isReviewOpen = false,
+                    isPaused = false,
+                    matchedCard = null,
+                    lastDetectedText = null,
+                    isMatching = false,
+                    lastAddedLabel = null,
+                ),
+                importStatusBanner = if (keptCount > 0) {
+                    "Sessione scanner mantenuta in memoria ($keptCount carte in coda)"
+                } else {
+                    it.importStatusBanner
+                },
+            )
+        }
+    }
+
+    /** Clears all staged cards and closes the scanner session completely. */
+    fun discardScannerSessionAndClose() {
+        scannerMatchJob?.cancel()
+        lastScannerQueryKey = null
+        _uiState.update {
+            it.copy(
+                cardScanner = CardScannerState(isOpen = false),
+                importStatusBanner = "Sessione di scansione eliminata",
+            )
+        }
+    }
+
+    fun setScannerReviewOpen(open: Boolean) {
+        _uiState.update {
+            it.copy(
+                cardScanner = it.cardScanner.copy(
+                    isReviewOpen = open,
+                    isPaused = if (open) true else false,
+                ),
+            )
+        }
     }
 
     fun setScannerPaused(paused: Boolean) {
@@ -1026,7 +1093,7 @@ class AppStateHolder(
 
     fun onScannerCandidateDetected(candidate: CardScanCandidate) {
         val current = _uiState.value.cardScanner
-        if (!current.isOpen || current.isPaused) return
+        if (!current.isOpen || current.isPaused || current.isReviewOpen) return
         val repo = catalogRepository ?: return
         if (_uiState.value.catalogStats.cardCount == 0L) return
 
@@ -1096,58 +1163,211 @@ class AppStateHolder(
         }
     }
 
-    fun addScannedCardToBinder(
-        binderId: String,
+    /** Saves the currently recognized card into the temporary session queue (does NOT commit to DB yet). */
+    fun stageMatchedCardToSession(
         finish: CardFinish = CardFinish.NONFOIL,
+        board: DeckBoard = DeckBoard.MAIN,
     ) {
         val card = _uiState.value.cardScanner.matchedCard ?: return
-        val repo = collectionRepository ?: return
-        scope.launch(Dispatchers.IO) {
-            repo.addToCollection(
-                AddToCollectionRequest(
-                    binderId = binderId,
-                    scryfallId = card.scryfallId,
-                    oracleId = card.oracleId,
-                    quantity = 1,
-                    finish = finish,
+        _uiState.update { state ->
+            val currentList = state.cardScanner.stagedItems
+            val existingIdx = currentList.indexOfFirst {
+                it.card.scryfallId == card.scryfallId && it.finish == finish && it.board == board
+            }
+            val updated = if (existingIdx >= 0) {
+                currentList.mapIndexed { index, item ->
+                    if (index == existingIdx) item.copy(quantity = item.quantity + 1, isSelected = true) else item
+                }
+            } else {
+                scannerItemCounter++
+                listOf(
+                    ScannedSessionItem(
+                        id = "scan-$scannerItemCounter-${card.scryfallId}",
+                        card = card,
+                        quantity = 1,
+                        finish = finish,
+                        board = board,
+                        isSelected = true,
+                    ),
+                ) + currentList
+            }
+            state.copy(
+                cardScanner = state.cardScanner.copy(
+                    stagedItems = updated,
+                    lastAddedLabel = "+1 ${card.name} (${card.setCode}) salvata in coda",
                 ),
             )
-            refreshSelectedCardOwnedCount()
-            val binderName = _uiState.value.collectionOverview.binders
-                .firstOrNull { it.binder.id == binderId }?.binder?.name ?: "Collezione"
+        }
+    }
+
+    fun toggleStagedItemSelected(itemId: String) {
+        _uiState.update { state ->
+            state.copy(
+                cardScanner = state.cardScanner.copy(
+                    stagedItems = state.cardScanner.stagedItems.map { item ->
+                        if (item.id == itemId) item.copy(isSelected = !item.isSelected) else item
+                    },
+                ),
+            )
+        }
+    }
+
+    fun adjustStagedItemQuantity(itemId: String, delta: Int) {
+        _uiState.update { state ->
+            val updated = state.cardScanner.stagedItems.mapNotNull { item ->
+                if (item.id != itemId) {
+                    item
+                } else {
+                    val nextQty = item.quantity + delta
+                    if (nextQty <= 0) null else item.copy(quantity = nextQty)
+                }
+            }
+            state.copy(cardScanner = state.cardScanner.copy(stagedItems = updated))
+        }
+    }
+
+    fun removeStagedItem(itemId: String) {
+        _uiState.update { state ->
+            state.copy(
+                cardScanner = state.cardScanner.copy(
+                    stagedItems = state.cardScanner.stagedItems.filterNot { it.id == itemId },
+                ),
+            )
+        }
+    }
+
+    fun toggleStagedItemFinish(itemId: String) {
+        _uiState.update { state ->
+            state.copy(
+                cardScanner = state.cardScanner.copy(
+                    stagedItems = state.cardScanner.stagedItems.map { item ->
+                        if (item.id == itemId) {
+                            item.copy(finish = if (item.finish == CardFinish.FOIL) CardFinish.NONFOIL else CardFinish.FOIL)
+                        } else {
+                            item
+                        }
+                    },
+                ),
+            )
+        }
+    }
+
+    fun cycleStagedItemBoard(itemId: String) {
+        _uiState.update { state ->
+            state.copy(
+                cardScanner = state.cardScanner.copy(
+                    stagedItems = state.cardScanner.stagedItems.map { item ->
+                        if (item.id == itemId) {
+                            val next = when (item.board) {
+                                DeckBoard.MAIN -> DeckBoard.SIDEBOARD
+                                DeckBoard.SIDEBOARD -> DeckBoard.COMMANDER
+                                DeckBoard.COMMANDER -> DeckBoard.MAYBEBOARD
+                                DeckBoard.MAYBEBOARD, DeckBoard.COMPANION -> DeckBoard.MAIN
+                            }
+                            item.copy(board = next)
+                        } else {
+                            item
+                        }
+                    },
+                ),
+            )
+        }
+    }
+
+    fun changeStagedItemPrinting(itemId: String, scryfallId: String) {
+        val repo = catalogRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            val s = _uiState.value
+            val detail = repo.getCardDetail(
+                scryfallId = scryfallId,
+                store = s.priceStore,
+                metric = s.priceMetric,
+                displayCurrency = s.displayCurrency,
+            ) ?: return@launch
             _uiState.update { state ->
                 state.copy(
                     cardScanner = state.cardScanner.copy(
-                        sessionAddedCount = state.cardScanner.sessionAddedCount + 1,
-                        lastAddedLabel = "+1 ${card.name} (${card.setCode}) → $binderName",
+                        stagedItems = state.cardScanner.stagedItems.map { item ->
+                            if (item.id == itemId) item.copy(card = detail) else item
+                        },
                     ),
                 )
             }
         }
     }
 
-    fun addScannedCardToDeck(
-        deckId: String,
-        board: DeckBoard = DeckBoard.MAIN,
-    ) {
-        val card = _uiState.value.cardScanner.matchedCard ?: return
-        val repo = deckRepository ?: return
+    fun commitStagedSessionToBinder(binderId: String) {
+        val repo = collectionRepository ?: return
+        val selected = _uiState.value.cardScanner.stagedItems.filter { it.isSelected }
+        if (selected.isEmpty()) return
+
+        _uiState.update { it.copy(cardScanner = it.cardScanner.copy(isCommitting = true)) }
         scope.launch(Dispatchers.IO) {
-            repo.addCardToDeck(
-                deckId = deckId,
-                scryfallId = card.scryfallId,
-                oracleId = card.oracleId,
-                board = board,
-                quantity = 1,
-            )
-            val deckName = _uiState.value.deckSummaries
-                .firstOrNull { it.deck.id == deckId }?.deck?.name ?: "Mazzo"
+            var totalCopies = 0
+            selected.forEach { item ->
+                repo.addToCollection(
+                    AddToCollectionRequest(
+                        binderId = binderId,
+                        scryfallId = item.card.scryfallId,
+                        oracleId = item.card.oracleId,
+                        quantity = item.quantity,
+                        finish = item.finish,
+                    ),
+                )
+                totalCopies += item.quantity
+            }
+            refreshSelectedCardOwnedCount()
+            val binderName = _uiState.value.collectionOverview.binders
+                .firstOrNull { it.binder.id == binderId }?.binder?.name ?: "Collezione"
+            val remaining = _uiState.value.cardScanner.stagedItems.filterNot { it.isSelected }
             _uiState.update { state ->
                 state.copy(
                     cardScanner = state.cardScanner.copy(
-                        sessionAddedCount = state.cardScanner.sessionAddedCount + 1,
-                        lastAddedLabel = "+1 ${card.name} (${card.setCode}) → $deckName",
+                        isOpen = remaining.isNotEmpty(),
+                        isReviewOpen = remaining.isNotEmpty(),
+                        isCommitting = false,
+                        stagedItems = remaining,
+                        matchedCard = null,
+                        lastAddedLabel = null,
                     ),
+                    importStatusBanner = "Caricate $totalCopies carte in $binderName!",
+                )
+            }
+        }
+    }
+
+    fun commitStagedSessionToDeck(deckId: String) {
+        val repo = deckRepository ?: return
+        val selected = _uiState.value.cardScanner.stagedItems.filter { it.isSelected }
+        if (selected.isEmpty()) return
+
+        _uiState.update { it.copy(cardScanner = it.cardScanner.copy(isCommitting = true)) }
+        scope.launch(Dispatchers.IO) {
+            var totalCopies = 0
+            selected.forEach { item ->
+                repo.addCardToDeck(
+                    deckId = deckId,
+                    scryfallId = item.card.scryfallId,
+                    oracleId = item.card.oracleId,
+                    board = item.board,
+                    quantity = item.quantity,
+                )
+                totalCopies += item.quantity
+            }
+            val deckName = _uiState.value.deckSummaries
+                .firstOrNull { it.deck.id == deckId }?.deck?.name ?: "Mazzo"
+            val remaining = _uiState.value.cardScanner.stagedItems.filterNot { it.isSelected }
+            _uiState.update { state ->
+                state.copy(
+                    cardScanner = state.cardScanner.copy(
+                        isOpen = remaining.isNotEmpty(),
+                        isReviewOpen = remaining.isNotEmpty(),
+                        isCommitting = false,
+                        stagedItems = remaining,
+                        matchedCard = null,
+                        lastAddedLabel = null,
+                    ),
+                    importStatusBanner = "Caricate $totalCopies carte nel mazzo $deckName!",
                 )
             }
         }

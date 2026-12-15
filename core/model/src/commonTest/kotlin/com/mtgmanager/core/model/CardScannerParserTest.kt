@@ -39,4 +39,18 @@ class CardScannerParserTest {
         val unrelatedScore = CardScannerParser.similarityScore("Wizards of Coast", "Black Lotus")
         assertTrue(unrelatedScore < 0.4, "Expected unrelated text to score low, got $unrelatedScore")
     }
+
+    @Test
+    fun handlesWeftstalkerArdentRealPhotoOcrTypoAndCollectorFooter() {
+        val result = CardScannerParser.extractCandidates(
+            topLines = listOf("Wefrstalker Ardent 2R"),
+            bottomLines = listOf("U 0169", "EOE • EN", "TM & © 2025 Wizards of the Coast"),
+        )
+        assertEquals("Wefrstalker Ardent", result.titleCandidates.first())
+        assertEquals("EOE", result.setCodeHint)
+        assertEquals("169", result.collectorNumberHint)
+
+        val sim = CardScannerParser.similarityScore("Wefrstalker Ardent", "Weftstalker Ardent")
+        assertTrue(sim >= 0.90, "Expected typo similarity >= 0.90, got $sim")
+    }
 }

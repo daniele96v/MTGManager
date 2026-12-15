@@ -800,14 +800,13 @@ class CatalogRepository(
                     .executeAsOneOrNull()?.let { return@withContext it.scryfall_id }
             }
 
-            // 3. FTS4 fuzzy search with similarity threshold to reject OCR noise
+            // 3. FTS4 fuzzy search with typo-tolerant token fallback + similarity threshold
             var bestId: String? = null
             var bestScore = 0.72
-            for (title in candidate.titleCandidates) {
-                if (title.length < 3) continue
-                val fts = buildFtsMatchQuery(title) ?: continue
+
+            fun evaluateFtsQuery(ftsQuery: String, title: String) {
                 val hits = runCatching {
-                    queries.selectCardsForScannerByFts(fts).executeAsList()
+                    queries.selectCardsForScannerByFts(ftsQuery).executeAsList()
                 }.getOrDefault(emptyList())
 
                 for (row in hits) {
@@ -820,7 +819,42 @@ class CatalogRepository(
                         bestId = row.scryfall_id
                     }
                 }
-                if (bestScore >= 0.96) break
+            }
+
+            for (title in candidate.titleCandidates) {
+                if (title.length < 3) continue
+
+                // 3a. Full phrase AND prefix match
+                buildFtsMatchQuery(title)?.let { fullFts ->
+                    evaluateFtsQuery(fullFts, title)
+                }
+                if (bestScore >= 0.94) break
+
+                // 3b. Typo-tolerant fallback: when 1 word has an OCR typo (e.g. "Wefrstalker Ardent"),
+                // query individual significant words and short prefixes, then rank by full-title similarity!
+                val words = extractFtsTokens(title)
+                val fallbackQueries = buildList {
+                    // Individual words >= 4 chars (longest first, most distinctive)
+                    words.filter { it.length >= 4 }
+                        .sortedByDescending { it.length }
+                        .take(3)
+                        .forEach { word -> add("$word*") }
+                    // Prefix of first word (3-4 chars) + second word if multi-word
+                    if (words.size >= 2 && words[0].length >= 4) {
+                        add("${words[0].take(3)}* ${words[1]}*")
+                        if (words[1].length >= 4) {
+                            add("${words[0]}* ${words[1].take(3)}*")
+                        }
+                    } else if (words.size == 1 && words[0].length >= 5) {
+                        add("${words[0].take(4)}*")
+                    }
+                }.distinct()
+
+                for (q in fallbackQueries) {
+                    evaluateFtsQuery(q, title)
+                    if (bestScore >= 0.90) break
+                }
+                if (bestScore >= 0.90) break
             }
             bestId
         } ?: return null
@@ -855,12 +889,16 @@ class CatalogRepository(
          * Safely converts free-form user input into an FTS4-compatible prefix MATCH expression.
          * Strips non-alphanumeric punctuation and skips FTS boolean keywords so MATCH never throws.
          */
-        fun buildFtsMatchQuery(raw: String): String? {
+        fun extractFtsTokens(raw: String): List<String> {
             val reserved = setOf("AND", "OR", "NOT", "NEAR")
-            val tokens = raw.trim()
+            return raw.trim()
                 .split(Regex("[^\\p{L}\\p{N}]+"))
                 .map { it.trim() }
                 .filter { it.isNotEmpty() && it.uppercase() !in reserved }
+        }
+
+        fun buildFtsMatchQuery(raw: String): String? {
+            val tokens = extractFtsTokens(raw)
             if (tokens.isEmpty()) return null
             return tokens.joinToString(" ") { token -> "$token*" }
         }

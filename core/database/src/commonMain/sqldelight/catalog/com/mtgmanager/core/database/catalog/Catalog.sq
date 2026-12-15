@@ -592,4 +592,4 @@ WHERE cards_fts MATCH :ftsQuery
   AND c.is_token = 0
   AND c.layout != 'art_series'
 ORDER BY CASE WHEN c.layout = 'normal' THEN 0 ELSE 1 END, c.is_promo ASC, c.released_at DESC
-LIMIT 16;
+LIMIT 40;

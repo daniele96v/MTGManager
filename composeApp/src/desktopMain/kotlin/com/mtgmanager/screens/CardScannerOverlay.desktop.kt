@@ -29,16 +29,25 @@ actual fun CardScannerOverlay(
     eurToUsdRate: Double,
     onCandidateDetected: (CardScanCandidate) -> Unit,
     onTogglePause: (Boolean) -> Unit,
+    onSetReviewOpen: (Boolean) -> Unit,
     onTargetModeChange: (ScannerTargetMode) -> Unit,
-    onSelectPrinting: (String) -> Unit,
+    onSelectMatchedPrinting: (String) -> Unit,
     onClearMatch: () -> Unit,
-    onAddToBinder: (binderId: String, finish: CardFinish) -> Unit,
-    onAddToDeck: (deckId: String, board: DeckBoard) -> Unit,
+    onStageMatchedCard: (finish: CardFinish, board: DeckBoard) -> Unit,
+    onToggleStagedSelected: (itemId: String) -> Unit,
+    onAdjustStagedQuantity: (itemId: String, delta: Int) -> Unit,
+    onRemoveStagedItem: (itemId: String) -> Unit,
+    onToggleStagedFinish: (itemId: String) -> Unit,
+    onCycleStagedBoard: (itemId: String) -> Unit,
+    onChangeStagedPrinting: (itemId: String, scryfallId: String) -> Unit,
+    onCommitToBinder: (binderId: String) -> Unit,
+    onCommitToDeck: (deckId: String) -> Unit,
+    onKeepInMemoryAndClose: () -> Unit,
+    onDiscardSessionAndClose: () -> Unit,
     onDownloadCatalogClick: () -> Unit,
-    onDismiss: () -> Unit,
 ) {
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = onKeepInMemoryAndClose,
         title = { Text("Scanner Fotocamera") },
         text = {
             Text(
@@ -46,7 +55,7 @@ actual fun CardScannerOverlay(
             )
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onKeepInMemoryAndClose) {
                 Text("Chiudi")
             }
         },

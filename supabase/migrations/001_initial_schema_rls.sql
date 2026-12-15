@@ -242,3 +242,16 @@ CREATE POLICY "valuation_snapshots_owner_all"
     ON public.valuation_snapshots FOR ALL
     USING (auth.uid() = user_id)
     WITH CHECK (auth.uid() = user_id);
+
+-- ============================================================================
+-- Table privileges for authenticated role (required alongside RLS on Supabase)
+-- ============================================================================
+GRANT USAGE ON SCHEMA public TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+    public.user_settings,
+    public.binders,
+    public.collection_entries,
+    public.decks,
+    public.deck_cards,
+    public.valuation_snapshots
+TO authenticated;

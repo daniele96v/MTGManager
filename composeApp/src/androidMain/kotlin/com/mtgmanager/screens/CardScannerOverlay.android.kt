@@ -28,6 +28,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -40,26 +41,37 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.FactCheck
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FlashOff
 import androidx.compose.material.icons.outlined.FlashOn
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -67,6 +79,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -116,6 +129,7 @@ import com.mtgmanager.core.model.PriceStore
 import com.mtgmanager.core.ui.components.CardThumbnail
 import com.mtgmanager.core.ui.theme.MtgTheme
 import com.mtgmanager.state.CardScannerState
+import com.mtgmanager.state.ScannedSessionItem
 import com.mtgmanager.state.ScannerTargetMode
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -135,15 +149,30 @@ actual fun CardScannerOverlay(
     eurToUsdRate: Double,
     onCandidateDetected: (CardScanCandidate) -> Unit,
     onTogglePause: (Boolean) -> Unit,
+    onSetReviewOpen: (Boolean) -> Unit,
     onTargetModeChange: (ScannerTargetMode) -> Unit,
-    onSelectPrinting: (String) -> Unit,
+    onSelectMatchedPrinting: (String) -> Unit,
     onClearMatch: () -> Unit,
-    onAddToBinder: (binderId: String, finish: CardFinish) -> Unit,
-    onAddToDeck: (deckId: String, board: DeckBoard) -> Unit,
+    onStageMatchedCard: (finish: CardFinish, board: DeckBoard) -> Unit,
+    onToggleStagedSelected: (itemId: String) -> Unit,
+    onAdjustStagedQuantity: (itemId: String, delta: Int) -> Unit,
+    onRemoveStagedItem: (itemId: String) -> Unit,
+    onToggleStagedFinish: (itemId: String) -> Unit,
+    onCycleStagedBoard: (itemId: String) -> Unit,
+    onChangeStagedPrinting: (itemId: String, scryfallId: String) -> Unit,
+    onCommitToBinder: (binderId: String) -> Unit,
+    onCommitToDeck: (deckId: String) -> Unit,
+    onKeepInMemoryAndClose: () -> Unit,
+    onDiscardSessionAndClose: () -> Unit,
     onDownloadCatalogClick: () -> Unit,
-    onDismiss: () -> Unit,
 ) {
-    BackHandler(onBack = onDismiss)
+    BackHandler {
+        when {
+            scannerState.isReviewOpen -> onSetReviewOpen(false)
+            scannerState.stagedItems.isNotEmpty() -> onSetReviewOpen(true)
+            else -> onKeepInMemoryAndClose()
+        }
+    }
 
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -182,10 +211,9 @@ actual fun CardScannerOverlay(
                 ?: decks.firstOrNull()?.deck?.id,
         )
     }
-    var selectedFinish by remember { mutableStateOf(CardFinish.NONFOIL) }
-    var selectedBoard by remember { mutableStateOf(DeckBoard.MAIN) }
+    var defaultFinish by remember { mutableStateOf(CardFinish.NONFOIL) }
+    var defaultBoard by remember { mutableStateOf(DeckBoard.MAIN) }
 
-    // Haptic confirmation when a card is newly recognized
     LaunchedEffect(scannerState.matchedCard?.scryfallId) {
         if (scannerState.matchedCard != null) {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -201,32 +229,32 @@ actual fun CardScannerOverlay(
             catalogCardCount == 0L -> {
                 EmptyCatalogScannerNotice(
                     onDownloadCatalogClick = {
-                        onDismiss()
+                        onKeepInMemoryAndClose()
                         onDownloadCatalogClick()
                     },
-                    onDismiss = onDismiss,
+                    onDismiss = onKeepInMemoryAndClose,
                 )
             }
 
             !hasCameraPermission -> {
                 CameraPermissionNotice(
                     onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-                    onDismiss = onDismiss,
+                    onDismiss = onKeepInMemoryAndClose,
                 )
             }
 
             cameraError != null -> {
                 CameraErrorNotice(
                     message = cameraError.orEmpty(),
-                    onDismiss = onDismiss,
+                    onDismiss = onKeepInMemoryAndClose,
                 )
             }
 
             else -> {
                 // Live CameraX Preview + ML Kit OCR pipeline
                 CameraXCardPreview(
-                    isPaused = scannerState.isPaused,
-                    torchEnabled = torchEnabled,
+                    isPaused = scannerState.isPaused || scannerState.isReviewOpen,
+                    torchEnabled = torchEnabled && !scannerState.isReviewOpen,
                     onCandidateDetected = onCandidateDetected,
                     onCameraError = { cameraError = it },
                 )
@@ -245,45 +273,57 @@ actual fun CardScannerOverlay(
                         .fillMaxWidth()
                         .align(Alignment.TopCenter)
                         .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         FilledTonalIconButton(
-                            onClick = onDismiss,
+                            onClick = {
+                                if (scannerState.stagedItems.isNotEmpty()) {
+                                    onSetReviewOpen(true)
+                                } else {
+                                    onKeepInMemoryAndClose()
+                                }
+                            },
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = Color.Black.copy(alpha = 0.6f),
+                                containerColor = Color.Black.copy(alpha = 0.65f),
                                 contentColor = Color.White,
                             ),
                         ) {
-                            Icon(Icons.Outlined.Close, contentDescription = "Chiudi scanner")
+                            Icon(Icons.Outlined.Close, contentDescription = "Chiudi o rivedi sessione")
                         }
 
+                        // Dedicated Staging Queue Button (always visible while scanning!)
                         Surface(
                             shape = RoundedCornerShape(20.dp),
-                            color = Color.Black.copy(alpha = 0.6f),
+                            color = if (scannerState.totalStagedCards > 0) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                Color.Black.copy(alpha = 0.65f)
+                            },
+                            contentColor = if (scannerState.totalStagedCards > 0) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                Color.White
+                            },
+                            modifier = Modifier.clickable { onSetReviewOpen(true) },
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.CameraAlt,
-                                    contentDescription = null,
-                                    tint = if (scannerState.matchedCard != null) MtgTheme.extendedColors.legalFg else MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp),
+                                    imageVector = Icons.AutoMirrored.Outlined.FactCheck,
+                                    contentDescription = "Apri coda scansione",
+                                    modifier = Modifier.size(18.dp),
                                 )
                                 Text(
-                                    text = if (scannerState.sessionAddedCount > 0) {
-                                        "Scanner · ${scannerState.sessionAddedCount} aggiunte"
-                                    } else {
-                                        "Scanner MTG Offline"
-                                    },
+                                    text = "Coda (${scannerState.totalStagedCards})",
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
                                 )
                             }
                         }
@@ -293,7 +333,7 @@ actual fun CardScannerOverlay(
                         FilledTonalIconButton(
                             onClick = { onTogglePause(!scannerState.isPaused) },
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = Color.Black.copy(alpha = 0.6f),
+                                containerColor = Color.Black.copy(alpha = 0.65f),
                                 contentColor = Color.White,
                             ),
                         ) {
@@ -306,7 +346,7 @@ actual fun CardScannerOverlay(
                         FilledTonalIconButton(
                             onClick = { torchEnabled = !torchEnabled },
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = if (torchEnabled) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.6f),
+                                containerColor = if (torchEnabled) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.65f),
                                 contentColor = Color.White,
                             ),
                         ) {
@@ -318,7 +358,7 @@ actual fun CardScannerOverlay(
                     }
                 }
 
-                // Bottom Live Match & Quick-Add Sheet
+                // Bottom Live Match & Queue-Staging Sheet
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
@@ -327,11 +367,12 @@ actual fun CardScannerOverlay(
                         .windowInsetsPadding(WindowInsets.navigationBars)
                         .padding(horizontal = 12.dp, vertical = 12.dp),
                 ) {
-                    // Instant added confirmation pill
+                    // Instant staged confirmation pill
                     scannerState.lastAddedLabel?.let { added ->
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = MtgTheme.extendedColors.legalBg.copy(alpha = 0.95f),
+                            color = MtgTheme.extendedColors.legalBg.copy(alpha = 0.96f),
+                            contentColor = Color.White,
                             border = BorderStroke(1.dp, MtgTheme.extendedColors.legalFg.copy(alpha = 0.7f)),
                             modifier = Modifier.align(Alignment.CenterHorizontally),
                         ) {
@@ -361,13 +402,14 @@ actual fun CardScannerOverlay(
                     if (matched == null) {
                         Surface(
                             shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                            contentColor = MaterialTheme.colorScheme.onSurface,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                             ) {
                                 Text(
@@ -377,6 +419,7 @@ actual fun CardScannerOverlay(
                                         "Inquadra la carta nel riquadro (tocca per mettere a fuoco)"
                                     },
                                     style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     textAlign = TextAlign.Center,
                                 )
                                 Text(
@@ -388,47 +431,772 @@ actual fun CardScannerOverlay(
                                     overflow = TextOverflow.Ellipsis,
                                     textAlign = TextAlign.Center,
                                 )
+                                if (scannerState.totalStagedCards > 0) {
+                                    FilledTonalButton(
+                                        onClick = { onSetReviewOpen(true) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Outlined.FactCheck, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Rivedi e carica ${scannerState.totalStagedCards} carte in coda")
+                                    }
+                                }
                             }
                         }
                     } else {
-                        ScannedCardResultSheet(
+                        val alreadyInQueueCount = scannerState.stagedItems
+                            .filter { it.card.scryfallId == matched.scryfallId }
+                            .sumOf { it.quantity }
+
+                        LiveMatchStageCard(
                             card = matched,
                             targetMode = scannerState.targetMode,
-                            binders = binders,
-                            activeBinderId = activeBinderId,
-                            decks = decks,
-                            activeDeckId = activeDeckId,
-                            selectedFinish = selectedFinish,
-                            selectedBoard = selectedBoard,
+                            defaultFinish = defaultFinish,
+                            defaultBoard = defaultBoard,
+                            alreadyInQueueCount = alreadyInQueueCount,
+                            totalStagedCards = scannerState.totalStagedCards,
                             activeStore = activeStore,
                             priceMetric = priceMetric,
                             displayCurrency = displayCurrency,
                             eurToUsdRate = eurToUsdRate,
-                            onTargetModeChange = onTargetModeChange,
-                            onSelectBinder = { activeBinderId = it },
-                            onSelectDeck = { activeDeckId = it },
-                            onSelectFinish = { selectedFinish = it },
-                            onSelectBoard = { selectedBoard = it },
-                            onSelectPrinting = onSelectPrinting,
-                            onClearMatch = onClearMatch,
-                            onAddClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                when (scannerState.targetMode) {
-                                    ScannerTargetMode.COLLECTION -> {
-                                        activeBinderId?.let { onAddToBinder(it, selectedFinish) }
-                                    }
-
-                                    ScannerTargetMode.DECK -> {
-                                        activeDeckId?.let { onAddToDeck(it, selectedBoard) }
-                                    }
+                            onToggleFinish = {
+                                defaultFinish = if (defaultFinish == CardFinish.FOIL) CardFinish.NONFOIL else CardFinish.FOIL
+                            },
+                            onCycleBoard = {
+                                defaultBoard = when (defaultBoard) {
+                                    DeckBoard.MAIN -> DeckBoard.SIDEBOARD
+                                    DeckBoard.SIDEBOARD -> DeckBoard.COMMANDER
+                                    DeckBoard.COMMANDER -> DeckBoard.MAYBEBOARD
+                                    DeckBoard.MAYBEBOARD, DeckBoard.COMPANION -> DeckBoard.MAIN
                                 }
                             },
+                            onSelectPrinting = onSelectMatchedPrinting,
+                            onClearMatch = onClearMatch,
+                            onStageClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onStageMatchedCard(defaultFinish, defaultBoard)
+                            },
+                            onOpenReview = { onSetReviewOpen(true) },
+                        )
+                    }
+                }
+
+                // Dedicated Full-Screen Manual Review & Commit Menu
+                if (scannerState.isReviewOpen) {
+                    ScannerSessionReviewMenu(
+                        scannerState = scannerState,
+                        binders = binders,
+                        activeBinderId = activeBinderId,
+                        decks = decks,
+                        activeDeckId = activeDeckId,
+                        activeStore = activeStore,
+                        priceMetric = priceMetric,
+                        displayCurrency = displayCurrency,
+                        eurToUsdRate = eurToUsdRate,
+                        onBackToCamera = { onSetReviewOpen(false) },
+                        onTargetModeChange = onTargetModeChange,
+                        onSelectBinder = { activeBinderId = it },
+                        onSelectDeck = { activeDeckId = it },
+                        onToggleSelected = onToggleStagedSelected,
+                        onAdjustQuantity = onAdjustStagedQuantity,
+                        onRemoveItem = onRemoveStagedItem,
+                        onToggleFinish = onToggleStagedFinish,
+                        onCycleBoard = onCycleStagedBoard,
+                        onChangePrinting = onChangeStagedPrinting,
+                        onCommitClick = {
+                            when (scannerState.targetMode) {
+                                ScannerTargetMode.COLLECTION -> activeBinderId?.let(onCommitToBinder)
+                                ScannerTargetMode.DECK -> activeDeckId?.let(onCommitToDeck)
+                            }
+                        },
+                        onKeepInMemory = onKeepInMemoryAndClose,
+                        onDiscardSession = onDiscardSessionAndClose,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveMatchStageCard(
+    card: CatalogCardDetail,
+    targetMode: ScannerTargetMode,
+    defaultFinish: CardFinish,
+    defaultBoard: DeckBoard,
+    alreadyInQueueCount: Int,
+    totalStagedCards: Int,
+    activeStore: PriceStore,
+    priceMetric: PriceMetric,
+    displayCurrency: Currency,
+    eurToUsdRate: Double,
+    onToggleFinish: () -> Unit,
+    onCycleBoard: () -> Unit,
+    onSelectPrinting: (String) -> Unit,
+    onClearMatch: () -> Unit,
+    onStageClick: () -> Unit,
+    onOpenReview: () -> Unit,
+) {
+    var showPrintingsMenu by remember { mutableStateOf(false) }
+    val (priceAmount, priceCurrency) = computeCardPrice(
+        card = card,
+        finish = if (targetMode == ScannerTargetMode.COLLECTION) defaultFinish else CardFinish.NONFOIL,
+        activeStore = activeStore,
+        priceMetric = priceMetric,
+        displayCurrency = displayCurrency,
+        eurToUsdRate = eurToUsdRate,
+    )
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MtgTheme.extendedColors.legalFg.copy(alpha = 0.7f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(14.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                CardThumbnail(
+                    imageUrl = card.imageUriNormal ?: card.faces.firstOrNull()?.imageUriNormal,
+                    contentDescription = card.name,
+                    cornerRadius = 8.dp,
+                    modifier = Modifier.width(56.dp),
+                )
+
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = card.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = card.typeLine,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Box {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.clickable(enabled = card.reprints.size > 1) {
+                                showPrintingsMenu = true
+                            },
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    text = "${card.setCode} #${card.collectorNumber} · ${card.setName}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                if (card.reprints.size > 1) {
+                                    Icon(Icons.Outlined.ArrowDropDown, contentDescription = "Cambia edizione", modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = showPrintingsMenu,
+                            onDismissRequest = { showPrintingsMenu = false },
+                        ) {
+                            card.reprints.take(25).forEach { reprint ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = "${reprint.setCode} #${reprint.collectorNumber} — ${reprint.setName} (${MoneyFormatter.format(reprint.primaryPrice, reprint.priceCurrency)})",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    onClick = {
+                                        showPrintingsMenu = false
+                                        onSelectPrinting(reprint.scryfallId)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = MoneyFormatter.format(priceAmount, priceCurrency),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = activeStore.shortCode,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (targetMode == ScannerTargetMode.COLLECTION) {
+                    FilterChip(
+                        selected = defaultFinish == CardFinish.FOIL,
+                        onClick = onToggleFinish,
+                        label = { Text(if (defaultFinish == CardFinish.FOIL) "Foil" else "Normal") },
+                    )
+                } else {
+                    FilterChip(
+                        selected = defaultBoard != DeckBoard.MAIN,
+                        onClick = onCycleBoard,
+                        label = { Text(defaultBoard.labelIt) },
+                    )
+                }
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                if (totalStagedCards > 0) {
+                    TextButton(onClick = onOpenReview) {
+                        Icon(Icons.AutoMirrored.Outlined.FactCheck, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Rivedi ($totalStagedCards)")
+                    }
+                }
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                OutlinedButton(
+                    onClick = onClearMatch,
+                    modifier = Modifier.weight(0.38f),
+                ) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Salta")
+                }
+
+                Button(
+                    onClick = onStageClick,
+                    modifier = Modifier.weight(0.62f),
+                ) {
+                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        if (alreadyInQueueCount > 0) {
+                            "+1 in coda (x$alreadyInQueueCount)"
+                        } else {
+                            "+ Metti in coda"
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScannerSessionReviewMenu(
+    scannerState: CardScannerState,
+    binders: List<BinderSummary>,
+    activeBinderId: String?,
+    decks: List<DeckSummary>,
+    activeDeckId: String?,
+    activeStore: PriceStore,
+    priceMetric: PriceMetric,
+    displayCurrency: Currency,
+    eurToUsdRate: Double,
+    onBackToCamera: () -> Unit,
+    onTargetModeChange: (ScannerTargetMode) -> Unit,
+    onSelectBinder: (String) -> Unit,
+    onSelectDeck: (String) -> Unit,
+    onToggleSelected: (itemId: String) -> Unit,
+    onAdjustQuantity: (itemId: String, delta: Int) -> Unit,
+    onRemoveItem: (itemId: String) -> Unit,
+    onToggleFinish: (itemId: String) -> Unit,
+    onCycleBoard: (itemId: String) -> Unit,
+    onChangePrinting: (itemId: String, scryfallId: String) -> Unit,
+    onCommitClick: () -> Unit,
+    onKeepInMemory: () -> Unit,
+    onDiscardSession: () -> Unit,
+) {
+    var showTargetMenu by remember { mutableStateOf(false) }
+
+    val selectedCount = scannerState.selectedStagedCardsCount
+    val currency = if (activeStore == PriceStore.CARDHOARDER) Currency.TIX else displayCurrency
+    val estimatedTotal = remember(scannerState.stagedItems, scannerState.targetMode, activeStore, priceMetric, displayCurrency, eurToUsdRate) {
+        scannerState.stagedItems.filter { it.isSelected }.sumOf { item ->
+            val finish = if (scannerState.targetMode == ScannerTargetMode.COLLECTION) item.finish else CardFinish.NONFOIL
+            val (amt, _) = computeCardPrice(item.card, finish, activeStore, priceMetric, displayCurrency, eurToUsdRate)
+            (amt ?: 0.0) * item.quantity
+        }
+    }
+
+    val targetLabel = when (scannerState.targetMode) {
+        ScannerTargetMode.COLLECTION -> binders.firstOrNull { it.binder.id == activeBinderId }?.binder?.name ?: "Raccoglitore"
+        ScannerTargetMode.DECK -> decks.firstOrNull { it.deck.id == activeDeckId }?.deck?.name ?: "Mazzo"
+    }
+    val canCommit = selectedCount > 0 && !scannerState.isCommitting && when (scannerState.targetMode) {
+        ScannerTargetMode.COLLECTION -> activeBinderId != null
+        ScannerTargetMode.DECK -> activeDeckId != null
+    }
+
+    Surface(
+        color = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .windowInsetsPadding(WindowInsets.navigationBars),
+        ) {
+            // Header
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Sessione di Scansione",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "${scannerState.totalStagedCards} carte in coda · ${selectedCount} selezionate · ${MoneyFormatter.format(estimatedTotal, currency)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                FilledTonalButton(onClick = onBackToCamera) {
+                    Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Scansiona")
+                }
+            }
+
+            // Target destination bar (pre-filled from where scanner was opened)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = "Destinazione:",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FilterChip(
+                    selected = scannerState.targetMode == ScannerTargetMode.COLLECTION,
+                    onClick = { onTargetModeChange(ScannerTargetMode.COLLECTION) },
+                    label = { Text("Raccoglitore") },
+                )
+                FilterChip(
+                    selected = scannerState.targetMode == ScannerTargetMode.DECK,
+                    onClick = { onTargetModeChange(ScannerTargetMode.DECK) },
+                    enabled = decks.isNotEmpty(),
+                    label = { Text("Mazzo") },
+                )
+
+                Box {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.clickable { showTargetMenu = true },
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                text = targetLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Icon(Icons.Outlined.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = showTargetMenu,
+                        onDismissRequest = { showTargetMenu = false },
+                    ) {
+                        if (scannerState.targetMode == ScannerTargetMode.COLLECTION) {
+                            binders.forEach { b ->
+                                DropdownMenuItem(
+                                    text = { Text(b.binder.name) },
+                                    onClick = {
+                                        showTargetMenu = false
+                                        onSelectBinder(b.binder.id)
+                                    },
+                                )
+                            }
+                        } else {
+                            decks.forEach { d ->
+                                DropdownMenuItem(
+                                    text = { Text("${d.deck.name} (${d.deck.format.displayName})") },
+                                    onClick = {
+                                        showTargetMenu = false
+                                        onSelectDeck(d.deck.id)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+
+            // List of staged scanned cards for manual check
+            if (scannerState.stagedItems.isEmpty()) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CameraAlt,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(44.dp),
+                        )
+                        Text(
+                            text = "Nessuna carta in coda",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            text = "Torna alla fotocamera, inquadra le carte e premi \"+ Metti in coda\" per salvarle qui temporaneamente.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                ) {
+                    items(scannerState.stagedItems, key = { it.id }) { item ->
+                        StagedCardReviewRow(
+                            item = item,
+                            targetMode = scannerState.targetMode,
+                            activeStore = activeStore,
+                            priceMetric = priceMetric,
+                            displayCurrency = displayCurrency,
+                            eurToUsdRate = eurToUsdRate,
+                            onToggleSelected = { onToggleSelected(item.id) },
+                            onAdjustQuantity = { delta -> onAdjustQuantity(item.id, delta) },
+                            onRemove = { onRemoveItem(item.id) },
+                            onToggleFinish = { onToggleFinish(item.id) },
+                            onCycleBoard = { onCycleBoard(item.id) },
+                            onChangePrinting = { scryfallId -> onChangePrinting(item.id, scryfallId) },
+                        )
+                    }
+                }
+            }
+
+            // Bottom 3-action decision panel: Carica / Tieni in memoria / Elimina sessione
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(14.dp),
+                ) {
+                    Button(
+                        onClick = onCommitClick,
+                        enabled = canCommit,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (scannerState.isCommitting) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(modifier = Modifier.width(8.dp))
+                        } else {
+                            Icon(Icons.Outlined.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+                        Text(
+                            text = if (scannerState.targetMode == ScannerTargetMode.COLLECTION) {
+                                "Carica $selectedCount carte in $targetLabel"
+                            } else {
+                                "Carica $selectedCount carte nel mazzo $targetLabel"
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        OutlinedButton(
+                            onClick = onKeepInMemory,
+                            enabled = !scannerState.isCommitting,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Outlined.BookmarkBorder, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Tieni in memoria")
+                        }
+
+                        OutlinedButton(
+                            onClick = onDiscardSession,
+                            enabled = !scannerState.isCommitting,
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error,
+                            ),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Elimina sessione")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StagedCardReviewRow(
+    item: ScannedSessionItem,
+    targetMode: ScannerTargetMode,
+    activeStore: PriceStore,
+    priceMetric: PriceMetric,
+    displayCurrency: Currency,
+    eurToUsdRate: Double,
+    onToggleSelected: () -> Unit,
+    onAdjustQuantity: (Int) -> Unit,
+    onRemove: () -> Unit,
+    onToggleFinish: () -> Unit,
+    onCycleBoard: () -> Unit,
+    onChangePrinting: (String) -> Unit,
+) {
+    var showPrintingsMenu by remember { mutableStateOf(false) }
+    val finish = if (targetMode == ScannerTargetMode.COLLECTION) item.finish else CardFinish.NONFOIL
+    val (unitAmount, unitCurrency) = computeCardPrice(
+        card = item.card,
+        finish = finish,
+        activeStore = activeStore,
+        priceMetric = priceMetric,
+        displayCurrency = displayCurrency,
+        eurToUsdRate = eurToUsdRate,
+    )
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (item.isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Checkbox(
+                    checked = item.isSelected,
+                    onCheckedChange = { onToggleSelected() },
+                )
+
+                CardThumbnail(
+                    imageUrl = item.card.imageUriNormal ?: item.card.faces.firstOrNull()?.imageUriNormal,
+                    contentDescription = item.card.name,
+                    cornerRadius = 6.dp,
+                    modifier = Modifier.width(44.dp),
+                )
+
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = item.card.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Box {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.clickable(enabled = item.card.reprints.size > 1) {
+                                showPrintingsMenu = true
+                            },
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                            ) {
+                                Text(
+                                    text = "${item.card.setCode} #${item.card.collectorNumber} · ${item.card.setName}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                if (item.card.reprints.size > 1) {
+                                    Icon(Icons.Outlined.ArrowDropDown, contentDescription = "Cambia edizione", modifier = Modifier.size(14.dp))
+                                }
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = showPrintingsMenu,
+                            onDismissRequest = { showPrintingsMenu = false },
+                        ) {
+                            item.card.reprints.take(25).forEach { reprint ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = "${reprint.setCode} #${reprint.collectorNumber} — ${reprint.setName} (${MoneyFormatter.format(reprint.primaryPrice, reprint.priceCurrency)})",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    onClick = {
+                                        showPrintingsMenu = false
+                                        onChangePrinting(reprint.scryfallId)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = MoneyFormatter.format(unitAmount?.times(item.quantity), unitCurrency),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 8.dp),
+            ) {
+                if (targetMode == ScannerTargetMode.COLLECTION) {
+                    FilterChip(
+                        selected = item.finish == CardFinish.FOIL,
+                        onClick = onToggleFinish,
+                        label = { Text(if (item.finish == CardFinish.FOIL) "Foil" else "Normal") },
+                    )
+                } else {
+                    FilterChip(
+                        selected = item.board != DeckBoard.MAIN,
+                        onClick = onCycleBoard,
+                        label = { Text(item.board.labelIt) },
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { onAdjustQuantity(-1) }, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Outlined.Remove, contentDescription = "Diminuisci", modifier = Modifier.size(18.dp))
+                    }
+                    Text(
+                        text = "${item.quantity}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                    )
+                    IconButton(onClick = { onAdjustQuantity(1) }, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Outlined.Add, contentDescription = "Aumenta", modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(onClick = onRemove, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = "Rimuovi dalla coda",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
             }
         }
     }
+}
+
+private fun computeCardPrice(
+    card: CatalogCardDetail,
+    finish: CardFinish,
+    activeStore: PriceStore,
+    priceMetric: PriceMetric,
+    displayCurrency: Currency,
+    eurToUsdRate: Double,
+): Pair<Double?, Currency> {
+    val matchingPrice = card.prices.firstOrNull { it.provider == activeStore && it.finish == finish }
+        ?: card.prices.firstOrNull { it.provider == activeStore && it.finish == CardFinish.NONFOIL }
+    val rawAmount = matchingPrice?.let {
+        when (priceMetric) {
+            PriceMetric.TREND -> it.pricePrimary ?: it.priceAvg ?: it.priceLow
+            PriceMetric.LOW -> it.priceLow ?: it.pricePrimary
+            PriceMetric.AVG -> it.priceAvg ?: it.pricePrimary
+        }
+    }
+    val converted = PriceConverter.convert(
+        amount = rawAmount,
+        fromCurrency = matchingPrice?.currency ?: activeStore.nativeCurrency,
+        toCurrency = if (activeStore == PriceStore.CARDHOARDER) Currency.TIX else displayCurrency,
+        eurToUsdRate = eurToUsdRate,
+    )
+    return converted.amount to converted.currency
 }
 
 @Composable
@@ -507,7 +1275,6 @@ private fun CameraXCardPreview(
                 )
                 boundCamera = camera
 
-                // Tap-to-focus on preview
                 previewView.setOnTouchListener { view, event ->
                     if (event.action == MotionEvent.ACTION_UP) {
                         val point = previewView.meteringPointFactory.createPoint(event.x, event.y)
@@ -552,7 +1319,7 @@ private fun analyzeCameraFrame(
         return
     }
     val now = SystemClock.elapsedRealtime()
-    if (now - lastAnalyzedAtMs.get() < 380L) {
+    if (now - lastAnalyzedAtMs.get() < 360L) {
         imageProxy.close()
         return
     }
@@ -597,14 +1364,13 @@ private fun extractCardCandidateFromVisionText(
 ): CardScanCandidate {
     if (imageWidth <= 0 || imageHeight <= 0) return CardScanCandidate(emptyList())
 
-    // Focus on central card framing area (x: 8%..92%, y: 8%..76% in portrait)
-    val leftBound = imageWidth * 0.08f
-    val rightBound = imageWidth * 0.92f
-    val topBound = imageHeight * 0.08f
-    val bottomBound = imageHeight * 0.78f
+    val leftBound = imageWidth * 0.06f
+    val rightBound = imageWidth * 0.94f
+    val topBound = imageHeight * 0.06f
+    val bottomBound = imageHeight * 0.80f
     val frameHeight = bottomBound - topBound
 
-    data class PositionedLine(val text: String, val centerY: Float, val height: Float)
+    data class PositionedLine(val text: String, val centerY: Float)
 
     val framedLines = mutableListOf<PositionedLine>()
     val allUpperLines = mutableListOf<PositionedLine>()
@@ -614,7 +1380,7 @@ private fun extractCardCandidateFromVisionText(
             val box = line.boundingBox ?: continue
             val cx = box.exactCenterX()
             val cy = box.exactCenterY()
-            val pos = PositionedLine(line.text, cy, box.height().toFloat())
+            val pos = PositionedLine(line.text, cy)
             if (cy <= imageHeight * 0.65f) {
                 allUpperLines += pos
             }
@@ -625,25 +1391,24 @@ private fun extractCardCandidateFromVisionText(
     }
 
     val sortedFramed = framedLines.sortedBy { it.centerY }
-    val titleZoneMaxY = topBound + (frameHeight * 0.30f)
-    val bottomZoneMinY = topBound + (frameHeight * 0.72f)
+    val titleZoneMaxY = topBound + (frameHeight * 0.38f)
 
     val topTitleLines = sortedFramed
         .filter { it.centerY <= titleZoneMaxY }
+        .take(4)
         .map { it.text }
         .ifEmpty {
-            // Fallback: topmost 4 lines in the upper half of the frame
             sortedFramed.take(4).map { it.text }
                 .ifEmpty { allUpperLines.sortedBy { it.centerY }.take(4).map { it.text } }
         }
 
-    val bottomCollectorLines = sortedFramed
-        .filter { it.centerY >= bottomZoneMinY }
-        .map { it.text }
+    // Pass ALL framed lines for collector number & set code extraction so cards held closer/farther
+    // still match `EOE • EN` + `U 0169` accurately!
+    val collectorCandidateLines = sortedFramed.map { it.text }
 
     return CardScannerParser.extractCandidates(
         topLines = topTitleLines,
-        bottomLines = bottomCollectorLines,
+        bottomLines = collectorCandidateLines,
     )
 }
 
@@ -664,7 +1429,6 @@ private fun ScannerViewfinderOverlay(
                 .fillMaxSize()
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
         ) {
-            // Compute 63:88 MTG card frame centered in the upper-middle area (above the bottom result sheet)
             val maxFrameWidth = size.width * 0.76f
             val maxFrameHeight = size.height * 0.52f
             val cardRatio = 63f / 88f
@@ -676,10 +1440,8 @@ private fun ScannerViewfinderOverlay(
             val cardRect = Rect(left, top, left + frameWidth, top + frameHeight)
             val corner = 24f
 
-            // Dim outside scrim
             drawRect(color = Color.Black.copy(alpha = 0.56f))
 
-            // Punch transparent hole for the card
             drawRoundRect(
                 color = Color.Transparent,
                 topLeft = cardRect.topLeft,
@@ -688,7 +1450,6 @@ private fun ScannerViewfinderOverlay(
                 blendMode = BlendMode.Clear,
             )
 
-            // Subtle title-zone highlight band at the top ~16% of the card
             drawRoundRect(
                 color = frameAccent.copy(alpha = 0.16f),
                 topLeft = Offset(cardRect.left + 10f, cardRect.top + 10f),
@@ -696,7 +1457,6 @@ private fun ScannerViewfinderOverlay(
                 cornerRadius = CornerRadius(12f, 12f),
             )
 
-            // Subtle outline around full card
             drawRoundRect(
                 color = frameAccent.copy(alpha = 0.45f),
                 topLeft = cardRect.topLeft,
@@ -705,304 +1465,16 @@ private fun ScannerViewfinderOverlay(
                 style = Stroke(width = 2.dp.toPx()),
             )
 
-            // Crisp corner brackets
             val bracketLen = 34.dp.toPx()
             val stroke = 4.dp.toPx()
-            // Top-left
             drawLine(frameAccent, Offset(cardRect.left, cardRect.top + bracketLen), Offset(cardRect.left, cardRect.top), stroke, StrokeCap.Round)
             drawLine(frameAccent, Offset(cardRect.left, cardRect.top), Offset(cardRect.left + bracketLen, cardRect.top), stroke, StrokeCap.Round)
-            // Top-right
             drawLine(frameAccent, Offset(cardRect.right - bracketLen, cardRect.top), Offset(cardRect.right, cardRect.top), stroke, StrokeCap.Round)
             drawLine(frameAccent, Offset(cardRect.right, cardRect.top), Offset(cardRect.right, cardRect.top + bracketLen), stroke, StrokeCap.Round)
-            // Bottom-left
             drawLine(frameAccent, Offset(cardRect.left, cardRect.bottom - bracketLen), Offset(cardRect.left, cardRect.bottom), stroke, StrokeCap.Round)
             drawLine(frameAccent, Offset(cardRect.left, cardRect.bottom), Offset(cardRect.left + bracketLen, cardRect.bottom), stroke, StrokeCap.Round)
-            // Bottom-right
             drawLine(frameAccent, Offset(cardRect.right - bracketLen, cardRect.bottom), Offset(cardRect.right, cardRect.bottom), stroke, StrokeCap.Round)
             drawLine(frameAccent, Offset(cardRect.right, cardRect.bottom), Offset(cardRect.right, cardRect.bottom - bracketLen), stroke, StrokeCap.Round)
-        }
-    }
-}
-
-@Composable
-private fun ScannedCardResultSheet(
-    card: CatalogCardDetail,
-    targetMode: ScannerTargetMode,
-    binders: List<BinderSummary>,
-    activeBinderId: String?,
-    decks: List<DeckSummary>,
-    activeDeckId: String?,
-    selectedFinish: CardFinish,
-    selectedBoard: DeckBoard,
-    activeStore: PriceStore,
-    priceMetric: PriceMetric,
-    displayCurrency: Currency,
-    eurToUsdRate: Double,
-    onTargetModeChange: (ScannerTargetMode) -> Unit,
-    onSelectBinder: (String) -> Unit,
-    onSelectDeck: (String) -> Unit,
-    onSelectFinish: (CardFinish) -> Unit,
-    onSelectBoard: (DeckBoard) -> Unit,
-    onSelectPrinting: (String) -> Unit,
-    onClearMatch: () -> Unit,
-    onAddClick: () -> Unit,
-) {
-    var showPrintingsMenu by remember { mutableStateOf(false) }
-    var showTargetMenu by remember { mutableStateOf(false) }
-
-    val effectiveFinish = if (targetMode == ScannerTargetMode.COLLECTION) selectedFinish else CardFinish.NONFOIL
-    val matchingPrice = card.prices.firstOrNull { it.provider == activeStore && it.finish == effectiveFinish }
-        ?: card.prices.firstOrNull { it.provider == activeStore && it.finish == CardFinish.NONFOIL }
-    val rawAmount = matchingPrice?.let {
-        when (priceMetric) {
-            PriceMetric.TREND -> it.pricePrimary ?: it.priceAvg ?: it.priceLow
-            PriceMetric.LOW -> it.priceLow ?: it.pricePrimary
-            PriceMetric.AVG -> it.priceAvg ?: it.pricePrimary
-        }
-    }
-    val converted = PriceConverter.convert(
-        amount = rawAmount,
-        fromCurrency = matchingPrice?.currency ?: activeStore.nativeCurrency,
-        toCurrency = if (activeStore == PriceStore.CARDHOARDER) Currency.TIX else displayCurrency,
-        eurToUsdRate = eurToUsdRate,
-    )
-
-    val canAdd = when (targetMode) {
-        ScannerTargetMode.COLLECTION -> activeBinderId != null
-        ScannerTargetMode.DECK -> activeDeckId != null
-    }
-
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-        border = BorderStroke(1.dp, MtgTheme.extendedColors.legalFg.copy(alpha = 0.65f)),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(14.dp),
-        ) {
-            // Card summary row
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                CardThumbnail(
-                    imageUrl = card.imageUriNormal ?: card.faces.firstOrNull()?.imageUriNormal,
-                    contentDescription = card.name,
-                    cornerRadius = 8.dp,
-                    modifier = Modifier.width(56.dp),
-                )
-
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
-                        text = card.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = card.typeLine,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-
-                    // Set/Printing selector pill
-                    Box {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier.clickable(enabled = card.reprints.size > 1) {
-                                showPrintingsMenu = true
-                            },
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            ) {
-                                Text(
-                                    text = "${card.setCode} #${card.collectorNumber} · ${card.setName}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                if (card.reprints.size > 1) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.ArrowDropDown,
-                                        contentDescription = "Cambia edizione",
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
-                        }
-
-                        DropdownMenu(
-                            expanded = showPrintingsMenu,
-                            onDismissRequest = { showPrintingsMenu = false },
-                        ) {
-                            card.reprints.take(25).forEach { reprint ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = "${reprint.setCode} #${reprint.collectorNumber} — ${reprint.setName} (${MoneyFormatter.format(reprint.primaryPrice, reprint.priceCurrency)})",
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    onClick = {
-                                        showPrintingsMenu = false
-                                        onSelectPrinting(reprint.scryfallId)
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = MoneyFormatter.format(converted.amount, converted.currency),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = activeStore.shortCode,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            // Target selector row: Collezione vs Mazzo + Binder/Deck dropdown + Finish/Board chip
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-            ) {
-                FilterChip(
-                    selected = targetMode == ScannerTargetMode.COLLECTION,
-                    onClick = { onTargetModeChange(ScannerTargetMode.COLLECTION) },
-                    label = { Text("Collezione") },
-                )
-                FilterChip(
-                    selected = targetMode == ScannerTargetMode.DECK,
-                    onClick = { onTargetModeChange(ScannerTargetMode.DECK) },
-                    enabled = decks.isNotEmpty(),
-                    label = { Text("Mazzo") },
-                )
-
-                // Target Binder / Deck picker dropdown
-                Box {
-                    val targetLabel = when (targetMode) {
-                        ScannerTargetMode.COLLECTION -> binders.firstOrNull { it.binder.id == activeBinderId }?.binder?.name ?: "Nessun binder"
-                        ScannerTargetMode.DECK -> decks.firstOrNull { it.deck.id == activeDeckId }?.deck?.name ?: "Nessun mazzo"
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.clickable { showTargetMenu = true },
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                        ) {
-                            Text(
-                                text = targetLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Icon(Icons.Outlined.ArrowDropDown, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                    }
-
-                    DropdownMenu(
-                        expanded = showTargetMenu,
-                        onDismissRequest = { showTargetMenu = false },
-                    ) {
-                        if (targetMode == ScannerTargetMode.COLLECTION) {
-                            binders.forEach { b ->
-                                DropdownMenuItem(
-                                    text = { Text(b.binder.name) },
-                                    onClick = {
-                                        showTargetMenu = false
-                                        onSelectBinder(b.binder.id)
-                                    },
-                                )
-                            }
-                        } else {
-                            decks.forEach { d ->
-                                DropdownMenuItem(
-                                    text = { Text("${d.deck.name} (${d.deck.format.displayName})") },
-                                    onClick = {
-                                        showTargetMenu = false
-                                        onSelectDeck(d.deck.id)
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Finish toggle (Collection) or Board toggle (Deck)
-                if (targetMode == ScannerTargetMode.COLLECTION) {
-                    FilterChip(
-                        selected = selectedFinish == CardFinish.FOIL,
-                        onClick = {
-                            onSelectFinish(if (selectedFinish == CardFinish.FOIL) CardFinish.NONFOIL else CardFinish.FOIL)
-                        },
-                        label = { Text(if (selectedFinish == CardFinish.FOIL) "Foil" else "Normal") },
-                    )
-                } else {
-                    FilterChip(
-                        selected = selectedBoard != DeckBoard.MAIN,
-                        onClick = {
-                            val next = when (selectedBoard) {
-                                DeckBoard.MAIN -> DeckBoard.SIDEBOARD
-                                DeckBoard.SIDEBOARD -> DeckBoard.COMMANDER
-                                DeckBoard.COMMANDER -> DeckBoard.MAYBEBOARD
-                                DeckBoard.MAYBEBOARD, DeckBoard.COMPANION -> DeckBoard.MAIN
-                            }
-                            onSelectBoard(next)
-                        },
-                        label = { Text(selectedBoard.labelIt) },
-                    )
-                }
-            }
-
-            // Action buttons
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                OutlinedButton(
-                    onClick = onClearMatch,
-                    modifier = Modifier.weight(0.42f),
-                ) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Prossima")
-                }
-
-                Button(
-                    onClick = onAddClick,
-                    enabled = canAdd,
-                    modifier = Modifier.weight(0.58f),
-                ) {
-                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("+1 Aggiungi")
-                }
-            }
         }
     }
 }
@@ -1021,6 +1493,7 @@ private fun EmptyCatalogScannerNotice(
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
@@ -1068,6 +1541,7 @@ private fun CameraPermissionNotice(
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
@@ -1115,6 +1589,7 @@ private fun CameraErrorNotice(
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(

@@ -304,7 +304,7 @@ fun MtgManagerApp(
                 }
             }
 
-            // Full-screen Android Camera Card Scanner Overlay
+            // Full-screen Android Camera Card Scanner Overlay + Staging Session Review
             if (uiState.cardScanner.isOpen) {
                 CardScannerOverlay(
                     scannerState = uiState.cardScanner,
@@ -319,13 +319,22 @@ fun MtgManagerApp(
                     eurToUsdRate = uiState.catalogStats.eurToUsdRate,
                     onCandidateDetected = stateHolder::onScannerCandidateDetected,
                     onTogglePause = stateHolder::setScannerPaused,
+                    onSetReviewOpen = stateHolder::setScannerReviewOpen,
                     onTargetModeChange = stateHolder::setScannerTargetMode,
-                    onSelectPrinting = stateHolder::selectScannedCardPrinting,
+                    onSelectMatchedPrinting = stateHolder::selectScannedCardPrinting,
                     onClearMatch = stateHolder::clearScannedCard,
-                    onAddToBinder = stateHolder::addScannedCardToBinder,
-                    onAddToDeck = stateHolder::addScannedCardToDeck,
+                    onStageMatchedCard = stateHolder::stageMatchedCardToSession,
+                    onToggleStagedSelected = stateHolder::toggleStagedItemSelected,
+                    onAdjustStagedQuantity = stateHolder::adjustStagedItemQuantity,
+                    onRemoveStagedItem = stateHolder::removeStagedItem,
+                    onToggleStagedFinish = stateHolder::toggleStagedItemFinish,
+                    onCycleStagedBoard = stateHolder::cycleStagedItemBoard,
+                    onChangeStagedPrinting = stateHolder::changeStagedItemPrinting,
+                    onCommitToBinder = stateHolder::commitStagedSessionToBinder,
+                    onCommitToDeck = stateHolder::commitStagedSessionToDeck,
+                    onKeepInMemoryAndClose = stateHolder::keepScannerSessionInMemoryAndClose,
+                    onDiscardSessionAndClose = stateHolder::discardScannerSessionAndClose,
                     onDownloadCatalogClick = { stateHolder.syncCatalogAndPrices(forceRefresh = false) },
-                    onDismiss = stateHolder::closeCardScanner,
                 )
             }
         }
