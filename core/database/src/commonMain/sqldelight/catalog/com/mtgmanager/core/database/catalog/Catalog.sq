@@ -351,6 +351,7 @@ WHERE cards_fts MATCH :ftsQuery
   AND (:rarity IS NULL OR c.rarity = :rarity)
   AND (:typeLike IS NULL OR LOWER(c.type_line) LIKE :typeLike)
   AND (:setCode IS NULL OR c.set_code = :setCode)
+  AND (:artistLike IS NULL OR LOWER(COALESCE(c.artist, '')) LIKE :artistLike)
   AND (
       :legalFormat IS NULL OR EXISTS (
           SELECT 1 FROM card_legalities l
@@ -412,6 +413,7 @@ WHERE (:includeTokens = 1 OR (c.is_token = 0 AND c.layout != 'art_series'))
   AND (:rarity IS NULL OR c.rarity = :rarity)
   AND (:typeLike IS NULL OR LOWER(c.type_line) LIKE :typeLike)
   AND (:setCode IS NULL OR c.set_code = :setCode)
+  AND (:artistLike IS NULL OR LOWER(COALESCE(c.artist, '')) LIKE :artistLike)
   AND (
       :legalFormat IS NULL OR EXISTS (
           SELECT 1 FROM card_legalities l

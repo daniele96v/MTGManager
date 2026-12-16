@@ -648,6 +648,24 @@ class AppStateHolder(
         refreshCatalogResults(debounceMs = 0L)
     }
 
+    /**
+     * Jumps directly to the Catalog filtered to all cards illustrated by [artistName].
+     */
+    fun browseArtist(artistName: String) {
+        val normalized = artistName.trim()
+        if (normalized.isEmpty()) return
+        _uiState.update {
+            it.copy(
+                currentDestination = AppDestination.CATALOG,
+                cardInspector = null,
+                selectedCardId = null,
+                selectedCatalogCardDetail = null,
+                catalogFilter = CatalogSearchFilter(artist = normalized),
+            )
+        }
+        refreshCatalogResults(debounceMs = 0L)
+    }
+
     fun toggleDesktopTableView(enabled: Boolean) {
         _uiState.update { it.copy(isDesktopTableView = enabled) }
     }

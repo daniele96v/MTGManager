@@ -90,6 +90,7 @@ fun CardInspectorOverlayDialog(
     eurToUsdRate: Double,
     onSelectPrinting: (newScryfallId: String) -> Unit,
     onBrowseSet: (setCode: String) -> Unit,
+    onBrowseArtist: (artistName: String) -> Unit = {},
     onCopyCardName: (String) -> Unit,
     onAdjustQuantity: (delta: Int) -> Unit,
     onAdjustDeckProxyQuantity: (delta: Int) -> Unit = {},
@@ -392,7 +393,17 @@ fun CardInspectorOverlayDialog(
                                                 AssistChip(onClick = {}, label = { Text("Fedeltà: $displayedLoyalty") })
                                             }
                                             if (!card.artist.isNullOrBlank()) {
-                                                AssistChip(onClick = {}, label = { Text("Art: ${card.artist}") })
+                                                val artistName = card.artist.orEmpty()
+                                                AssistChip(
+                                                    onClick = { onBrowseArtist(artistName) },
+                                                    label = {
+                                                        Text(
+                                                            text = "Art: $artistName",
+                                                            color = MaterialTheme.colorScheme.primary,
+                                                            textDecoration = TextDecoration.Underline,
+                                                        )
+                                                    },
+                                                )
                                             }
                                         }
                                     }

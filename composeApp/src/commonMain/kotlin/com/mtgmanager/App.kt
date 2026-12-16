@@ -143,6 +143,7 @@ fun MtgManagerApp(
                         },
                         onCopyCardName = copyCardName,
                         onBrowseSet = stateHolder::browseSet,
+                        onBrowseArtist = stateHolder::browseArtist,
                         hasCameraScanner = platformInfo.hasCameraScanner,
                         onOpenScanner = { stateHolder.openCardScanner(ScannerTargetMode.COLLECTION) },
                     )
@@ -481,6 +482,7 @@ fun MtgManagerApp(
                 eurToUsdRate = uiState.catalogStats.eurToUsdRate,
                 onSelectPrinting = stateHolder::changeInspectedCardPrinting,
                 onBrowseSet = stateHolder::browseSet,
+                onBrowseArtist = stateHolder::browseArtist,
                 onCopyCardName = copyCardName,
                 onAdjustQuantity = { delta ->
                     when (inspector.origin) {

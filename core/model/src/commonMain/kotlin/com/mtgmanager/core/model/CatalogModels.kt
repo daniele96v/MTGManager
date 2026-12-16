@@ -200,6 +200,7 @@ data class CatalogSearchFilter(
     val rarity: CardRarity? = null,
     val typeContains: String = "",
     val setCode: String? = null,
+    val artist: String? = null,
     val legalFormat: MtgFormat? = null,
     val minPrice: Double? = null,
     val maxPrice: Double? = null,
@@ -214,6 +215,7 @@ data class CatalogSearchFilter(
             if (rarity != null) count++
             if (typeContains.isNotBlank()) count++
             if (!setCode.isNullOrBlank()) count++
+            if (!artist.isNullOrBlank()) count++
             if (legalFormat != null) count++
             if (minPrice != null || maxPrice != null) count++
             if (includeTokens) count++

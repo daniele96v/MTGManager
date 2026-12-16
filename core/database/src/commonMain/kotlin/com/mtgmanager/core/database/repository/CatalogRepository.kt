@@ -377,6 +377,7 @@ class CatalogRepository(
         }
         val typeLike = filter.typeContains.trim().takeIf { it.isNotEmpty() }?.let { "%${it.lowercase()}%" }
         val setCode = filter.setCode?.trim()?.takeIf { it.isNotEmpty() }?.lowercase()
+        val artistLike = filter.artist?.trim()?.takeIf { it.isNotEmpty() }?.let { "%${it.lowercase()}%" }
         val includeTokensFlag = if (filter.includeTokens) 1L else 0L
 
         // Convert user price bounds from displayCurrency into store's native currency for SQL filtering
@@ -398,6 +399,7 @@ class CatalogRepository(
                 rarity = filter.rarity?.dbKey,
                 typeLike = typeLike,
                 setCode = setCode,
+                artistLike = artistLike,
                 legalFormat = filter.legalFormat?.dbKey,
                 minPrice = nativeMinPrice,
                 maxPrice = nativeMaxPrice,
@@ -438,6 +440,7 @@ class CatalogRepository(
                 rarity = filter.rarity?.dbKey,
                 typeLike = typeLike,
                 setCode = setCode,
+                artistLike = artistLike,
                 legalFormat = filter.legalFormat?.dbKey,
                 minPrice = nativeMinPrice,
                 maxPrice = nativeMaxPrice,

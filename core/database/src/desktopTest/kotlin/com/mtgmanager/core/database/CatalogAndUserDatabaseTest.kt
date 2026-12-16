@@ -203,6 +203,16 @@ class CatalogAndUserDatabaseTest {
             metric = PriceMetric.TREND,
             displayCurrency = Currency.EUR,
         )
+
+        // Artist filter returns only cards illustrated by the chosen artist (case-insensitive)
+        val byArtist = repo.searchCards(
+            filter = CatalogSearchFilter(artist = "rob alexander"),
+            store = PriceStore.CARDMARKET,
+            metric = PriceMetric.TREND,
+            displayCurrency = Currency.EUR,
+        )
+        assertEquals(1, byArtist.size)
+        assertEquals("scry-limdul", byArtist.first().scryfallId)
         assertEquals(1, monoBlueCommander.size)
         assertEquals("scry-delver", monoBlueCommander.first().scryfallId)
     }

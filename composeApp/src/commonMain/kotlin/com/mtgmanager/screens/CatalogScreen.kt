@@ -141,6 +141,7 @@ fun CatalogScreen(
     onAddToDeck: (deckId: String, scryfallId: String, oracleId: String, board: DeckBoard, quantity: Int, categoryTag: String?) -> Unit,
     onCopyCardName: (String) -> Unit,
     onBrowseSet: (String) -> Unit,
+    onBrowseArtist: (String) -> Unit = {},
     hasCameraScanner: Boolean = false,
     onOpenScanner: () -> Unit = {},
 ) {
@@ -260,6 +261,7 @@ fun CatalogScreen(
                         onToggleColorless = onToggleColorless,
                         onSortSelected = { sort -> onFilterApply(filter.copy(sortBy = sort)) },
                         onClearSetFilter = { onFilterApply(filter.copy(setCode = null)) },
+                        onClearArtistFilter = { onFilterApply(filter.copy(artist = null)) },
                         onOpenFilters = { showFiltersDialog = true },
                         onResetFilters = onResetFilters,
                     )
@@ -381,6 +383,7 @@ fun CatalogScreen(
                         onAddToDeck = onAddToDeck,
                         onCopyCardName = onCopyCardName,
                         onBrowseSet = onBrowseSet,
+                        onBrowseArtist = onBrowseArtist,
                     )
                 } else {
                     Box(
@@ -428,6 +431,7 @@ private fun QuickFilterBar(
     onToggleColorless: () -> Unit,
     onSortSelected: (CatalogSortOption) -> Unit,
     onClearSetFilter: () -> Unit,
+    onClearArtistFilter: () -> Unit,
     onOpenFilters: () -> Unit,
     onResetFilters: () -> Unit,
 ) {
@@ -507,6 +511,16 @@ private fun QuickFilterBar(
                 onClick = onClearSetFilter,
                 label = { Text("Set: ${activeSetCode.uppercase()}") },
                 trailingIcon = { Icon(Icons.Outlined.Close, contentDescription = "Rimuovi filtro set", modifier = Modifier.size(14.dp)) },
+            )
+        }
+
+        val activeArtist = filter.artist
+        if (!activeArtist.isNullOrBlank()) {
+            FilterChip(
+                selected = true,
+                onClick = onClearArtistFilter,
+                label = { Text("Artista: $activeArtist") },
+                trailingIcon = { Icon(Icons.Outlined.Close, contentDescription = "Rimuovi filtro artista", modifier = Modifier.size(14.dp)) },
             )
         }
 
@@ -729,6 +743,7 @@ private fun RealCatalogCardDetailPane(
     onAddToDeck: (deckId: String, scryfallId: String, oracleId: String, board: DeckBoard, quantity: Int, categoryTag: String?) -> Unit,
     onCopyCardName: (String) -> Unit,
     onBrowseSet: (String) -> Unit,
+    onBrowseArtist: (String) -> Unit,
 ) {
     var faceIndex by remember(card.scryfallId) { mutableStateOf(0) }
     var zoomImageUrl by remember(card.scryfallId) { mutableStateOf<String?>(null) }
@@ -920,11 +935,31 @@ private fun RealCatalogCardDetailPane(
                     }
                 }
                 if (!card.artist.isNullOrBlank()) {
-                    Text(
-                        text = "Illustrazione: ${card.artist}" + (card.releasedAt?.let { " · Uscita: $it" }.orEmpty()),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    val artistName = card.artist.orEmpty()
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = "Illustrazione:",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = artistName,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            textDecoration = TextDecoration.Underline,
+                            modifier = Modifier.clickable { onBrowseArtist(artistName) },
+                        )
+                        card.releasedAt?.let { rel ->
+                            Text(
+                                text = "· Uscita: $rel",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         }
