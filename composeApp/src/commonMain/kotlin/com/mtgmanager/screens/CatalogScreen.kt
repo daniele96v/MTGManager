@@ -1063,12 +1063,14 @@ private fun RealCatalogCardDetailPane(
 
         // Reprints (all editions for the same oracle_id)
         if (card.reprints.size > 1) {
+            var showAllReprints by remember(card.oracleId) { mutableStateOf(false) }
+            val displayedReprints = if (showAllReprints) card.reprints else card.reprints.take(25)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "Tutte le Ristampe (${card.reprints.size})",
                     style = MaterialTheme.typography.titleMedium,
                 )
-                card.reprints.take(25).forEach { printing ->
+                displayedReprints.forEach { printing ->
                     val isCurrent = printing.scryfallId == card.scryfallId
                     Surface(
                         shape = RoundedCornerShape(10.dp),
@@ -1119,6 +1121,20 @@ private fun RealCatalogCardDetailPane(
                                 fontWeight = FontWeight.Bold,
                             )
                         }
+                    }
+                }
+                if (card.reprints.size > 25) {
+                    TextButton(
+                        onClick = { showAllReprints = !showAllReprints },
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    ) {
+                        Text(
+                            if (showAllReprints) {
+                                "Mostra meno ristampe"
+                            } else {
+                                "Mostra tutte le ${card.reprints.size} versioni"
+                            },
+                        )
                     }
                 }
             }

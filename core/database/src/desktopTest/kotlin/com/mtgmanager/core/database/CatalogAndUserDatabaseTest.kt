@@ -292,4 +292,119 @@ class CatalogAndUserDatabaseTest {
         settingsRepo.ensureInitialized(seedStarterContent = true)
         assertEquals(0, bundle.userDatabase.userDataQueries.selectActiveDecks().executeAsList().size)
     }
+
+    @Test
+    fun catalogBrowseAndSearchReturnSingleEntryPerOracleIdWhileDetailExposesAllReprints() = runTest {
+        val bundle = DesktopDatabaseDriverFactory.createInMemory()
+        val repo = CatalogRepository(bundle.catalogDatabase)
+
+        repo.upsertSets(
+            listOf(
+                SetRecord("sld", "Secret Lair Drop", "memorabilia", "2026-12-01", 10, null, null, false),
+                SetRecord("cmm", "Commander Masters", "masters", "2023-08-04", 400, null, null, false),
+            ),
+        )
+        repo.upsertCardsBatch(
+            listOf(
+                CatalogCardImportItem(
+                    scryfallId = "sol-sld-unpriced",
+                    oracleId = "ora-sol-ring",
+                    name = "Sol Ring",
+                    printedName = null,
+                    lang = "en",
+                    setCode = "sld",
+                    collectorNumber = "2587",
+                    layout = "normal",
+                    manaCost = "{1}",
+                    cmc = 1.0,
+                    typeLine = "Artifact",
+                    oracleText = "{T}: Add {C}{C}.",
+                    colorsMask = 0,
+                    colorIdentityMask = 0,
+                    keywordsCsv = "",
+                    rarity = "rare",
+                    finishesMask = 1,
+                    frameEffectsCsv = "",
+                    borderColor = "black",
+                    artist = "Artist A",
+                    releasedAt = "2026-12-01",
+                    power = null,
+                    toughness = null,
+                    loyalty = null,
+                    defense = null,
+                    edhrecRank = 1,
+                    isToken = false,
+                    isReserved = false,
+                    isPromo = true,
+                    imageUriSmall = "https://img/sld.jpg",
+                    imageUriNormal = "https://img/sld.jpg",
+                    imageUriLarge = null,
+                    imageUriArtCrop = null,
+                    cardmarketId = null,
+                    tcgplayerId = null,
+                    faces = emptyList(),
+                    parts = emptyList(),
+                    legalities = mapOf("commander" to "legal"),
+                    basePrices = emptyList(),
+                ),
+                CatalogCardImportItem(
+                    scryfallId = "sol-cmm-priced",
+                    oracleId = "ora-sol-ring",
+                    name = "Sol Ring",
+                    printedName = null,
+                    lang = "en",
+                    setCode = "cmm",
+                    collectorNumber = "410",
+                    layout = "normal",
+                    manaCost = "{1}",
+                    cmc = 1.0,
+                    typeLine = "Artifact",
+                    oracleText = "{T}: Add {C}{C}.",
+                    colorsMask = 0,
+                    colorIdentityMask = 0,
+                    keywordsCsv = "",
+                    rarity = "uncommon",
+                    finishesMask = 1,
+                    frameEffectsCsv = "",
+                    borderColor = "black",
+                    artist = "Mike Bierek",
+                    releasedAt = "2023-08-04",
+                    power = null,
+                    toughness = null,
+                    loyalty = null,
+                    defense = null,
+                    edhrecRank = 1,
+                    isToken = false,
+                    isReserved = false,
+                    isPromo = false,
+                    imageUriSmall = "https://img/cmm.jpg",
+                    imageUriNormal = "https://img/cmm.jpg",
+                    imageUriLarge = null,
+                    imageUriArtCrop = null,
+                    cardmarketId = 720001L,
+                    tcgplayerId = 500001L,
+                    faces = emptyList(),
+                    parts = emptyList(),
+                    legalities = mapOf("commander" to "legal"),
+                    basePrices = listOf(
+                        CardPriceRecord("sol-cmm-priced", PriceStore.CARDMARKET, CardFinish.NONFOIL, Currency.EUR, 1.25, 1.0, 1.25, null, 1000L),
+                    ),
+                ),
+            ),
+            updatedAtMillis = 1000L,
+        )
+
+        val browseResults = repo.searchCards(CatalogSearchFilter(), PriceStore.CARDMARKET, PriceMetric.TREND, Currency.EUR)
+        assertEquals(1, browseResults.size)
+        assertEquals("sol-cmm-priced", browseResults.first().scryfallId)
+        assertEquals(1.25, browseResults.first().primaryPrice)
+
+        val ftsResults = repo.searchCards("Sol Ring", PriceStore.CARDMARKET, PriceMetric.TREND, Currency.EUR)
+        assertEquals(1, ftsResults.size)
+        assertEquals("sol-cmm-priced", ftsResults.first().scryfallId)
+
+        val detail = repo.getCardDetail("sol-cmm-priced")
+        assertNotNull(detail)
+        assertEquals(2, detail.reprints.size)
+    }
 }
