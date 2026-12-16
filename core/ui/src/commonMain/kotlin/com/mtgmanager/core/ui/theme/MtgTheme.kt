@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.mtgmanager.core.model.AppAccentColor
 import com.mtgmanager.core.model.AppThemeMode
 
 val LocalMtgExtendedColors = staticCompositionLocalOf { MtgDarkExtendedColors }
@@ -18,26 +19,29 @@ object MtgTheme {
 }
 
 /**
- * Root Material 3 theme for MTGManager. Supports Dark, Pure Black OLED, Light, and System themes.
+ * Root Material 3 theme for MTGManager. Supports Dark, Pure Black OLED, Light, and System themes
+ * paired with user-selectable accent color palettes.
  */
 @Composable
 fun MtgManagerTheme(
     themeMode: AppThemeMode = AppThemeMode.DARK,
+    accentColor: AppAccentColor = AppAccentColor.COBALT,
     content: @Composable () -> Unit,
 ) {
     val systemDark = isSystemInDarkTheme()
-    val colorScheme = when (themeMode) {
+    val useDark = when (themeMode) {
+        AppThemeMode.DARK, AppThemeMode.OLED -> true
+        AppThemeMode.LIGHT -> false
+        AppThemeMode.SYSTEM -> systemDark
+    }
+    val baseColorScheme = when (themeMode) {
         AppThemeMode.DARK -> MtgDarkColorScheme
         AppThemeMode.OLED -> MtgOledColorScheme
         AppThemeMode.LIGHT -> MtgLightColorScheme
         AppThemeMode.SYSTEM -> if (systemDark) MtgDarkColorScheme else MtgLightColorScheme
     }
-    val useDarkExtended = when (themeMode) {
-        AppThemeMode.DARK, AppThemeMode.OLED -> true
-        AppThemeMode.LIGHT -> false
-        AppThemeMode.SYSTEM -> systemDark
-    }
-    val extendedColors = if (useDarkExtended) MtgDarkExtendedColors else MtgLightExtendedColors
+    val colorScheme = baseColorScheme.withAccent(accentColor, isDark = useDark)
+    val extendedColors = if (useDark) MtgDarkExtendedColors else MtgLightExtendedColors
 
     CompositionLocalProvider(LocalMtgExtendedColors provides extendedColors) {
         MaterialTheme(

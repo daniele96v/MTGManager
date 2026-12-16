@@ -4,6 +4,7 @@ import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToOne
 import app.cash.sqldelight.coroutines.mapToOneOrNull
 import com.mtgmanager.core.database.user.UserDatabase
+import com.mtgmanager.core.model.AppAccentColor
 import com.mtgmanager.core.model.AppThemeMode
 import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.PriceMetric
@@ -105,6 +106,7 @@ class UserSettingsRepository(
                         priceMetric = PriceMetric.fromDbKey(row.price_metric),
                         displayCurrency = Currency.fromCode(row.display_currency),
                         themeMode = AppThemeMode.fromDbKey(row.theme_mode),
+                        accentColor = AppAccentColor.fromThemeDbKey(row.theme_mode),
                         preferredLanguage = row.preferred_language,
                         autoUpdateWifiOnly = row.auto_update_wifi_only != 0L,
                         legalityAlertsEnabled = row.legality_alerts_enabled != 0L,
@@ -128,6 +130,7 @@ class UserSettingsRepository(
             priceMetric = PriceMetric.fromDbKey(row.price_metric),
             displayCurrency = Currency.fromCode(row.display_currency),
             themeMode = AppThemeMode.fromDbKey(row.theme_mode),
+            accentColor = AppAccentColor.fromThemeDbKey(row.theme_mode),
             preferredLanguage = row.preferred_language,
             autoUpdateWifiOnly = row.auto_update_wifi_only != 0L,
             legalityAlertsEnabled = row.legality_alerts_enabled != 0L,
@@ -149,6 +152,7 @@ class UserSettingsRepository(
                     priceMetric = PriceMetric.fromDbKey(row.price_metric),
                     displayCurrency = Currency.fromCode(row.display_currency),
                     themeMode = AppThemeMode.fromDbKey(row.theme_mode),
+                    accentColor = AppAccentColor.fromThemeDbKey(row.theme_mode),
                     preferredLanguage = row.preferred_language,
                     autoUpdateWifiOnly = row.auto_update_wifi_only != 0L,
                     legalityAlertsEnabled = row.legality_alerts_enabled != 0L,
@@ -166,7 +170,7 @@ class UserSettingsRepository(
                 price_provider = next.priceProvider.dbKey,
                 price_metric = next.priceMetric.dbKey,
                 display_currency = next.displayCurrency.code,
-                theme_mode = next.themeMode.dbKey,
+                theme_mode = AppAccentColor.encodeThemeDbKey(next.themeMode, next.accentColor),
                 preferred_language = next.preferredLanguage,
                 auto_update_wifi_only = if (next.autoUpdateWifiOnly) 1L else 0L,
                 legality_alerts_enabled = if (next.legalityAlertsEnabled) 1L else 0L,

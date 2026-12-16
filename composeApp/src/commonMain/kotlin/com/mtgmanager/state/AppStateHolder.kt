@@ -6,6 +6,7 @@ import com.mtgmanager.core.database.repository.DeckRepository
 import com.mtgmanager.core.database.repository.LocalBackupRepository
 import com.mtgmanager.core.database.repository.UserSettingsRepository
 import com.mtgmanager.core.model.AddToCollectionRequest
+import com.mtgmanager.core.model.AppAccentColor
 import com.mtgmanager.core.model.AppDestination
 import com.mtgmanager.core.model.AppThemeMode
 import com.mtgmanager.core.model.AppUpdateUiState
@@ -134,6 +135,7 @@ data class CardInspectorState(
 data class AppUiState(
     val currentDestination: AppDestination = AppDestination.CATALOG,
     val themeMode: AppThemeMode = AppThemeMode.DARK,
+    val accentColor: AppAccentColor = AppAccentColor.COBALT,
     val priceStore: PriceStore = PriceStore.DEFAULT,
     val priceMetric: PriceMetric = PriceMetric.TREND,
     val displayCurrency: Currency = Currency.EUR,
@@ -272,6 +274,7 @@ class AppStateHolder(
                     _uiState.update {
                         it.copy(
                             themeMode = settings.themeMode,
+                            accentColor = settings.accentColor,
                             priceStore = settings.priceProvider,
                             priceMetric = settings.priceMetric,
                             displayCurrency = settings.displayCurrency,
@@ -558,6 +561,11 @@ class AppStateHolder(
     fun updateThemeMode(mode: AppThemeMode) {
         _uiState.update { it.copy(themeMode = mode) }
         persistSettings { it.copy(themeMode = mode) }
+    }
+
+    fun updateAccentColor(accent: AppAccentColor) {
+        _uiState.update { it.copy(accentColor = accent) }
+        persistSettings { it.copy(accentColor = accent) }
     }
 
     fun updatePriceStore(store: PriceStore) {
@@ -2647,6 +2655,14 @@ class AppStateHolder(
         val engine = cloudSyncEngine ?: return
         scope.launch(Dispatchers.IO) {
             val result = engine.requestPasswordReset(email)
+            result.onSuccess { msg -> showBannerMessage(msg) }
+        }
+    }
+
+    fun completePasswordResetCloud(email: String, otpCode: String, newPassword: String) {
+        val engine = cloudSyncEngine ?: return
+        scope.launch(Dispatchers.IO) {
+            val result = engine.completePasswordResetWithOtp(email, otpCode, newPassword)
             result.onSuccess { msg -> showBannerMessage(msg) }
         }
     }

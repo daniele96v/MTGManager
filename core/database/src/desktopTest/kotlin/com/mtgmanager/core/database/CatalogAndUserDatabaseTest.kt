@@ -2,6 +2,7 @@ package com.mtgmanager.core.database
 
 import com.mtgmanager.core.database.repository.CatalogRepository
 import com.mtgmanager.core.database.repository.UserSettingsRepository
+import com.mtgmanager.core.model.AppAccentColor
 import com.mtgmanager.core.model.AppThemeMode
 import com.mtgmanager.core.model.CardFaceRecord
 import com.mtgmanager.core.model.CardFinish
@@ -215,19 +216,27 @@ class CatalogAndUserDatabaseTest {
         val initial = settingsRepo.getCurrentSettings()
         assertEquals(PriceStore.CARDMARKET, initial.priceProvider)
         assertEquals(AppThemeMode.DARK, initial.themeMode)
+        assertEquals(AppAccentColor.COBALT, initial.accentColor)
 
         // 3 consecutive updates should coalesce into 1 single sync_outbox entry
-        settingsRepo.updateSettings { it.copy(themeMode = AppThemeMode.LIGHT) }
+        settingsRepo.updateSettings { it.copy(themeMode = AppThemeMode.LIGHT, accentColor = AppAccentColor.AMBER) }
         settingsRepo.updateSettings { it.copy(priceProvider = PriceStore.TCGPLAYER, displayCurrency = Currency.USD) }
         settingsRepo.updateSettings { it.copy(autoUpdateWifiOnly = false) }
 
         val updated = settingsRepo.observeSettings().first()
         assertEquals(AppThemeMode.LIGHT, updated.themeMode)
+        assertEquals(AppAccentColor.AMBER, updated.accentColor)
         assertEquals(PriceStore.TCGPLAYER, updated.priceProvider)
         assertEquals(Currency.USD, updated.displayCurrency)
         assertTrue(!updated.autoUpdateWifiOnly)
 
         val pendingOutbox = settingsRepo.observePendingOutboxCount().first()
         assertEquals(1L, pendingOutbox)
+
+        // Switching back to native cobalt keeps backward-compatible theme key
+        settingsRepo.updateSettings { it.copy(themeMode = AppThemeMode.OLED, accentColor = AppAccentColor.COBALT) }
+        val oledNative = settingsRepo.getCurrentSettings()
+        assertEquals(AppThemeMode.OLED, oledNative.themeMode)
+        assertEquals(AppAccentColor.COBALT, oledNative.accentColor)
     }
 }

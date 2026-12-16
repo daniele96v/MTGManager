@@ -85,7 +85,10 @@ fun MtgManagerApp(
         stateHolder.showBannerMessage("Copiato: $name")
     }
 
-    MtgManagerTheme(themeMode = uiState.themeMode) {
+    MtgManagerTheme(
+        themeMode = uiState.themeMode,
+        accentColor = uiState.accentColor,
+    ) {
         // Root Android Back fallback: when on a secondary tab with no inner detail open, return to Catalogo before exiting.
         PlatformBackHandler(enabled = uiState.currentDestination != AppDestination.CATALOG) {
             stateHolder.selectDestination(AppDestination.CATALOG)
@@ -253,6 +256,7 @@ fun MtgManagerApp(
                         uiState = uiState,
                         platformInfo = platformInfo,
                         onThemeModeSelected = stateHolder::updateThemeMode,
+                        onAccentColorSelected = stateHolder::updateAccentColor,
                         onPriceStoreSelected = stateHolder::updatePriceStore,
                         onCurrencySelected = stateHolder::updateDisplayCurrency,
                         onPriceMetricSelected = stateHolder::updatePriceMetric,
@@ -264,6 +268,7 @@ fun MtgManagerApp(
                         onSignInCloud = stateHolder::signInCloud,
                         onSignUpCloud = stateHolder::signUpCloud,
                         onRequestPasswordReset = stateHolder::requestPasswordResetCloud,
+                        onCompletePasswordReset = stateHolder::completePasswordResetCloud,
                         onChangePassword = stateHolder::changePasswordCloud,
                         onDeleteCloudAccount = stateHolder::deleteCloudAccount,
                         onSignOutCloud = stateHolder::signOutCloud,

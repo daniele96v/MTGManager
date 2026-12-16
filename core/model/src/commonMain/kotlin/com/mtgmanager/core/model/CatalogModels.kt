@@ -9,6 +9,7 @@ data class UserSettingsModel(
     val priceMetric: PriceMetric = PriceMetric.TREND,
     val displayCurrency: Currency = Currency.EUR,
     val themeMode: AppThemeMode = AppThemeMode.DARK,
+    val accentColor: AppAccentColor = AppAccentColor.COBALT,
     val preferredLanguage: String = "en",
     val autoUpdateWifiOnly: Boolean = true,
     val legalityAlertsEnabled: Boolean = true,

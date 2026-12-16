@@ -1,7 +1,12 @@
 package com.mtgmanager.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -9,9 +14,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -53,10 +61,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.mtgmanager.core.model.AppAccentColor
 import com.mtgmanager.core.model.AppThemeMode
 import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.PriceMetric
@@ -76,6 +91,7 @@ fun SettingsSkeletonScreen(
     uiState: AppUiState,
     platformInfo: PlatformInfo,
     onThemeModeSelected: (AppThemeMode) -> Unit,
+    onAccentColorSelected: (AppAccentColor) -> Unit = {},
     onPriceStoreSelected: (PriceStore) -> Unit,
     onCurrencySelected: (Currency) -> Unit,
     onPriceMetricSelected: (PriceMetric) -> Unit,
@@ -87,6 +103,7 @@ fun SettingsSkeletonScreen(
     onSignInCloud: (email: String, password: String) -> Unit = { _, _ -> },
     onSignUpCloud: (email: String, password: String, inviteCode: String) -> Unit = { _, _, _ -> },
     onRequestPasswordReset: (email: String) -> Unit = {},
+    onCompletePasswordReset: (email: String, otpCode: String, newPassword: String) -> Unit = { _, _, _ -> },
     onChangePassword: (newPassword: String) -> Unit = {},
     onDeleteCloudAccount: () -> Unit = {},
     onSignOutCloud: () -> Unit = {},
@@ -111,6 +128,11 @@ fun SettingsSkeletonScreen(
     var newPasswordInput by remember { mutableStateOf("") }
     var confirmPasswordInput by remember { mutableStateOf("") }
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
+    var showResetPasswordDialog by remember { mutableStateOf(false) }
+    var resetEmailInput by remember { mutableStateOf("") }
+    var resetOtpInput by remember { mutableStateOf("") }
+    var resetNewPasswordInput by remember { mutableStateOf("") }
+    var resetCodeSent by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -335,10 +357,14 @@ fun SettingsSkeletonScreen(
                             Text("Accedi")
                         }
                         TextButton(
-                            onClick = { onRequestPasswordReset(emailInput) },
-                            enabled = cloud.config.isConfigured &&
-                                emailInput.trim().contains("@") &&
-                                !cloud.isAuthBusy,
+                            onClick = {
+                                resetEmailInput = emailInput.trim()
+                                resetOtpInput = ""
+                                resetNewPasswordInput = ""
+                                resetCodeSent = false
+                                showResetPasswordDialog = true
+                            },
+                            enabled = cloud.config.isConfigured && !cloud.isAuthBusy,
                         ) {
                             Text("Password dimenticata?")
                         }
@@ -558,9 +584,17 @@ fun SettingsSkeletonScreen(
             }
         }
 
-        // Theme selector
-        SettingsCard(title = "Aspetto (Material 3)") {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Theme & Accent Color selector
+        SettingsCard(title = "Aspetto") {
+            Text(
+                text = "Tema",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 AppThemeMode.entries.forEach { mode ->
                     FilterChip(
                         selected = uiState.themeMode == mode,
@@ -569,6 +603,31 @@ fun SettingsSkeletonScreen(
                     )
                 }
             }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "Colore dell'app",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = uiState.accentColor.labelIt,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+
+            AccentColorSwatchBar(
+                selectedAccent = uiState.accentColor,
+                onSelectAccent = onAccentColorSelected,
+            )
         }
 
         // Background updates & legality alerts
@@ -670,6 +729,98 @@ fun SettingsSkeletonScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+
+    if (showResetPasswordDialog) {
+        val validEmail = resetEmailInput.trim().contains("@")
+        val canSubmitOtp = validEmail &&
+            resetOtpInput.trim().length >= 6 &&
+            resetNewPasswordInput.length >= 8 &&
+            !cloud.isAuthBusy
+
+        AlertDialog(
+            onDismissRequest = { showResetPasswordDialog = false },
+            title = { Text("Ripristina password") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = if (!resetCodeSent) {
+                            "Inserisci l'email del tuo account: ti invieremo un codice di ripristino da inserire qui sotto."
+                        } else {
+                            "Controlla la posta (anche Spam) e inserisci il codice ricevuto insieme alla nuova password."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = resetEmailInput,
+                        onValueChange = { resetEmailInput = it },
+                        label = { Text("Email account") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (resetCodeSent) {
+                        OutlinedTextField(
+                            value = resetOtpInput,
+                            onValueChange = { resetOtpInput = it.filter { ch -> !ch.isWhitespace() } },
+                            label = { Text("Codice ricevuto via email") },
+                            placeholder = { Text("Es. 123456") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = resetNewPasswordInput,
+                            onValueChange = { resetNewPasswordInput = it },
+                            label = { Text("Nuova password (min. 8 caratteri)") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        TextButton(
+                            onClick = { resetCodeSent = true },
+                            enabled = validEmail,
+                        ) {
+                            Text("Ho già il codice ricevuto via email")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (!resetCodeSent) {
+                    Button(
+                        enabled = validEmail && !cloud.isAuthBusy,
+                        onClick = {
+                            onRequestPasswordReset(resetEmailInput.trim())
+                            resetCodeSent = true
+                        },
+                    ) {
+                        Text("Invia codice")
+                    }
+                } else {
+                    Button(
+                        enabled = canSubmitOtp,
+                        onClick = {
+                            onCompletePasswordReset(
+                                resetEmailInput.trim(),
+                                resetOtpInput.trim(),
+                                resetNewPasswordInput,
+                            )
+                            showResetPasswordDialog = false
+                            resetOtpInput = ""
+                            resetNewPasswordInput = ""
+                        },
+                    ) {
+                        Text("Imposta nuova password")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetPasswordDialog = false }) {
+                    Text("Annulla")
+                }
+            },
+        )
     }
 
     if (showChangePasswordDialog) {
@@ -839,5 +990,92 @@ private fun SettingsToggleRow(
             )
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun AccentColorSwatchBar(
+    selectedAccent: AppAccentColor,
+    onSelectAccent: (AppAccentColor) -> Unit,
+) {
+    val defaultAccent = AppAccentColor.COBALT
+    val customAccents = AppAccentColor.entries.filter { it != defaultAccent }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(vertical = 4.dp),
+    ) {
+        AccentColorSwatch(
+            accent = defaultAccent,
+            isSelected = selectedAccent == defaultAccent,
+            onClick = { onSelectAccent(defaultAccent) },
+        )
+        Box(
+            modifier = Modifier
+                .width(1.dp)
+                .height(30.dp)
+                .background(MaterialTheme.colorScheme.outlineVariant),
+        )
+        customAccents.forEach { accent ->
+            AccentColorSwatch(
+                accent = accent,
+                isSelected = selectedAccent == accent,
+                onClick = { onSelectAccent(accent) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AccentColorSwatch(
+    accent: AppAccentColor,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+) {
+    val swatchColor = Color(accent.swatchArgb)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .semantics {
+                contentDescription = accent.labelIt
+                selected = isSelected
+            }
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .background(
+                color = if (isSelected) swatchColor else swatchColor.copy(alpha = 0.22f),
+                shape = CircleShape,
+            )
+            .border(
+                width = if (isSelected) 2.5.dp else 2.dp,
+                color = swatchColor,
+                shape = CircleShape,
+            ),
+    ) {
+        if (isSelected) {
+            // Crisp inner halo ring matching the active solid swatch style
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .border(
+                        width = 1.5.dp,
+                        color = Color.Black.copy(alpha = 0.22f),
+                        shape = CircleShape,
+                    ),
+            )
+        } else {
+            // Centered solid dot inside the muted ring
+            Box(
+                modifier = Modifier
+                    .size(12.dp)
+                    .clip(CircleShape)
+                    .background(swatchColor),
+            )
+        }
     }
 }
