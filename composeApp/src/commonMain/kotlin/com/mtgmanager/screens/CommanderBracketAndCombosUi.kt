@@ -591,7 +591,7 @@ fun DeckCombosTab(
                                 modifier = Modifier.size(20.dp),
                             )
                             Text(
-                                text = if (format.usesCommander) "Bracket & Combo del Mazzo" else "Combo del Mazzo",
+                                text = if (format.usesCommanderBrackets) "Bracket & Combo del Mazzo" else "Combo del Mazzo",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -616,7 +616,7 @@ fun DeckCombosTab(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            if (format.usesCommander) {
+                            if (format.usesCommanderBrackets) {
                                 CommanderBracketBadge(
                                     bracket = analysis.calculatedBracket,
                                     compact = false,
@@ -634,7 +634,7 @@ fun DeckCombosTab(
                                     value = analysis.twoCardCombos.size.toString(),
                                 )
                             }
-                            if (format.usesCommander) {
+                            if (format.usesCommanderBrackets) {
                                 ComboMetricChip(
                                     label = "Game Changers",
                                     value = analysis.gameChangers.size.toString(),
@@ -670,7 +670,7 @@ fun DeckCombosTab(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f),
                             )
-                            if (format.usesCommander) {
+                            if (format.usesCommanderBrackets) {
                                 TextButton(
                                     onClick = onOpenBracketDetails,
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),

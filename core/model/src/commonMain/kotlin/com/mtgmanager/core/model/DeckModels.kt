@@ -167,6 +167,50 @@ object DeckRuleValidator {
         "dragon's approach", "slime against humanity", "hare apparent", "tempest hawk",
     )
 
+    /**
+     * Official Duel Commander "Restricted (Banned as a Commander Only)" list (mtgdc.info / Scryfall `duel:restricted`).
+     * These cards are illegal in the Command Zone in Duel Commander, but remain legal inside the 99.
+     * Checked alongside live Scryfall `LegalityStatus.RESTRICTED` so validation works both online and offline.
+     */
+    val DUEL_COMMANDER_BANNED_AS_COMMANDER: Set<String> = setOf(
+        "ajani, nacatl pariah",
+        "ajani, nacatl pariah // ajani, nacatl avenger",
+        "arahbo, roar of the world",
+        "derevi, empyrial tactician",
+        "dihada, binder of wills",
+        "edgar markov",
+        "edric, spymaster of trest",
+        "eris, roar of the storm",
+        "ezio auditore da firenze",
+        "hogaak, arisen necropolis",
+        "inalla, archmage ritualist",
+        "krark, the thumbless",
+        "lumra, bellow of the woods",
+        "minsc & boo, timeless heroes",
+        "old stickfingers",
+        "oloro, ageless ascetic",
+        "omnath, locus of creation",
+        "prime speaker vannifar",
+        "raffine, scheming seer",
+        "rograkh, son of rohgahh",
+        "shorikai, genesis engine",
+        "spider-man 2099",
+        "tamiyo, inquisitive student",
+        "tamiyo, inquisitive student // tamiyo, seasoned scholar",
+        "the fantasticar",
+        "urza, lord high artificer",
+        "vial smasher the fierce",
+        "yuriko, the tiger's shadow",
+    )
+
+    fun isBannedAsDuelCommander(card: DeckCardView): Boolean {
+        if (card.legalityStatus == LegalityStatus.RESTRICTED) return true
+        val norm = card.cardName.trim().lowercase()
+        val frontFace = norm.substringBefore(" // ").trim()
+        return norm in DUEL_COMMANDER_BANNED_AS_COMMANDER ||
+            frontFace in DUEL_COMMANDER_BANNED_AS_COMMANDER
+    }
+
     fun validate(format: MtgFormat, cards: List<DeckCardView>): List<DeckValidationIssue> {
         val issues = mutableListOf<DeckValidationIssue>()
         val playableCards = cards.filter { it.entry.board.countsTowardPlayableDeck }
@@ -178,7 +222,7 @@ object DeckRuleValidator {
         val sideboardCount = sideboard.sumOf { it.entry.totalQuantity }
 
         // 1. Deck size check
-        if (format == MtgFormat.COMMANDER || format == MtgFormat.BRAWL) {
+        if (format == MtgFormat.COMMANDER || format == MtgFormat.DUEL_COMMANDER || format == MtgFormat.BRAWL) {
             if (playableCount != format.minDeckSize) {
                 issues += DeckValidationIssue(
                     severity = ValidationSeverity.ERROR,
@@ -194,14 +238,15 @@ object DeckRuleValidator {
             )
         }
 
-        // 2. Sideboard limit (standard 15 max in constructed; 0 in Commander)
-        if (format == MtgFormat.COMMANDER && sideboardCount > 0) {
+        // 2. Sideboard limit (standard 15 max in constructed; 0 in Commander & Duel Commander)
+        val noOfficialSideboard = format == MtgFormat.COMMANDER || format == MtgFormat.DUEL_COMMANDER
+        if (noOfficialSideboard && sideboardCount > 0) {
             issues += DeckValidationIssue(
                 severity = ValidationSeverity.WARNING,
                 code = "COMMANDER_SIDEBOARD",
-                message = "Commander non prevede una sideboard ufficiale ($sideboardCount carte in Sideboard).",
+                message = "${format.displayName} non prevede una sideboard ufficiale ($sideboardCount carte in Sideboard).",
             )
-        } else if (format != MtgFormat.CASUAL && format != MtgFormat.COMMANDER && sideboardCount > 15) {
+        } else if (format != MtgFormat.CASUAL && !noOfficialSideboard && sideboardCount > 15) {
             issues += DeckValidationIssue(
                 severity = ValidationSeverity.ERROR,
                 code = "SIDEBOARD_SIZE",
@@ -209,7 +254,7 @@ object DeckRuleValidator {
             )
         }
 
-        // 3. Commander rules & color identity
+        // 3. Commander rules, Duel Commander Command-Zone banlist & color identity
         if (format.usesCommander) {
             val commanderCount = commanders.sumOf { it.entry.totalQuantity }
             if (commanderCount == 0) {
@@ -224,6 +269,29 @@ object DeckRuleValidator {
                     code = "TOO_MANY_COMMANDERS",
                     message = "Troppi Comandanti selezionati ($commanderCount).",
                 )
+            }
+
+            if (format == MtgFormat.DUEL_COMMANDER) {
+                commanders.forEach { cmd ->
+                    if (isBannedAsDuelCommander(cmd)) {
+                        issues += DeckValidationIssue(
+                            severity = ValidationSeverity.ERROR,
+                            code = "BANNED_AS_COMMANDER",
+                            message = "${cmd.cardName} è BANDITA come Comandante in Duel Commander (può essere giocata solo nelle 99).",
+                            cardScryfallId = cmd.entry.scryfallId,
+                        )
+                    }
+                }
+                sideboard.forEach { sb ->
+                    if (sb.cardName.trim().lowercase() == "lutri, the spellchaser") {
+                        issues += DeckValidationIssue(
+                            severity = ValidationSeverity.ERROR,
+                            code = "BANNED_AS_COMPANION",
+                            message = "Lutri, the Spellchaser è BANDITA come Compagno in Duel Commander.",
+                            cardScryfallId = sb.entry.scryfallId,
+                        )
+                    }
+                }
             }
 
             if (commanders.isNotEmpty()) {

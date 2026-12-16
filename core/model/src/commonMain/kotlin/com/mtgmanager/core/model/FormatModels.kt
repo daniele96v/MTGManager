@@ -12,6 +12,7 @@ enum class MtgFormat(
     val usesCommander: Boolean,
 ) {
     COMMANDER("commander", "Commander / EDH", 100, 1, true, true),
+    DUEL_COMMANDER("duel", "Duel Commander", 100, 1, true, true),
     STANDARD("standard", "Standard", 60, 4, false, false),
     PIONEER("pioneer", "Pioneer", 60, 4, false, false),
     MODERN("modern", "Modern", 60, 4, false, false),
@@ -20,6 +21,10 @@ enum class MtgFormat(
     PAUPER("pauper", "Pauper", 60, 4, false, false),
     BRAWL("brawl", "Brawl", 60, 1, true, true),
     CASUAL("casual", "Casual", 40, Int.MAX_VALUE, false, false);
+
+    /** Only Multiplayer Commander / EDH uses the WotC 1–5 Commander Bracket system. */
+    val usesCommanderBrackets: Boolean
+        get() = this == COMMANDER
 
     companion object {
         fun fromDbKey(key: String): MtgFormat =
@@ -33,6 +38,11 @@ enum class LegalityStatus(val dbKey: String, val labelIt: String) {
     NOT_LEGAL("not_legal", "Non legale"),
     RESTRICTED("restricted", "Limitata"),
     BANNED("banned", "Bandita");
+
+    fun labelForFormat(format: MtgFormat): String = when {
+        format == MtgFormat.DUEL_COMMANDER && this == RESTRICTED -> "Bandita come Comandante"
+        else -> labelIt
+    }
 
     companion object {
         fun fromDbKey(key: String): LegalityStatus =

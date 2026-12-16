@@ -131,7 +131,7 @@ class DeckRepository(
                 0
             }
 
-            val estimatedBracket: CommanderBracket? = if (deck.format.usesCommander && views.isNotEmpty()) {
+            val estimatedBracket: CommanderBracket? = if (deck.format.usesCommanderBrackets && views.isNotEmpty()) {
                 OfflineCommanderBracketEstimator.estimate(views).calculatedBracket
             } else {
                 null

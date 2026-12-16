@@ -161,4 +161,57 @@ class DeckRulesAndStatsTest {
         assertEquals(2, plan.fromOtherDecksCount)
         assertEquals(2, plan.missingCount) // 1 missing proxy for A + 1 missing real for C
     }
+
+    @Test
+    fun duelCommanderEnforcesBannedAsCommanderVsLegalIn99AndBanlist() {
+        val urzaAsCommander = sampleCard(
+            id = "u-cmd",
+            oracleId = "ora-urza",
+            name = "Urza, Lord High Artificer",
+            board = DeckBoard.COMMANDER,
+            identityMask = ManaColor.BLUE.bit,
+            legality = LegalityStatus.RESTRICTED,
+        )
+        val solRingBanned = sampleCard(
+            id = "sol",
+            oracleId = "ora-sol",
+            name = "Sol Ring",
+            board = DeckBoard.MAIN,
+            identityMask = 0,
+            legality = LegalityStatus.BANNED,
+        )
+        val islands98 = sampleCard(
+            id = "isl",
+            oracleId = "ora-island",
+            name = "Island",
+            board = DeckBoard.MAIN,
+            qty = 98,
+            typeLine = "Basic Land — Island",
+            identityMask = ManaColor.BLUE.bit,
+        )
+        val issuesInvalid = DeckRuleValidator.validate(
+            MtgFormat.DUEL_COMMANDER,
+            listOf(urzaAsCommander, solRingBanned, islands98),
+        )
+        val codes = issuesInvalid.map { it.code }.toSet()
+        assertTrue("BANNED_AS_COMMANDER" in codes)
+        assertTrue("BANNED" in codes)
+        assertTrue("DECK_SIZE" !in codes) // 1 + 1 + 98 = 100
+
+        // Moving Urza to the 99 with a legal Mono-Blue commander and removing Sol Ring makes it 100% valid
+        val legalCommander = sampleCard(
+            id = "talrand",
+            oracleId = "ora-talrand",
+            name = "Talrand, Sky Summoner",
+            board = DeckBoard.COMMANDER,
+            identityMask = ManaColor.BLUE.bit,
+            legality = LegalityStatus.LEGAL,
+        )
+        val urzaIn99 = urzaAsCommander.copy(entry = urzaAsCommander.entry.copy(board = DeckBoard.MAIN))
+        val issuesValid = DeckRuleValidator.validate(
+            MtgFormat.DUEL_COMMANDER,
+            listOf(legalCommander, urzaIn99, islands98),
+        )
+        assertEquals(emptyList(), issuesValid)
+    }
 }

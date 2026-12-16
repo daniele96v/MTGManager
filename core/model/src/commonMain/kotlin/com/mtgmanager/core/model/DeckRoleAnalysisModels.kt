@@ -416,7 +416,7 @@ object DeckRoleAnalyzer {
     fun analyze(format: MtgFormat, cards: List<DeckCardView>): DeckRoleAnalysis {
         val playable = cards.filter { it.entry.board.countsTowardPlayableDeck && it.entry.totalQuantity > 0 }
         val totalPlayable = playable.sumOf { it.entry.totalQuantity }
-        val isCommanderScale = format == MtgFormat.COMMANDER
+        val isCommanderScale = format == MtgFormat.COMMANDER || format == MtgFormat.DUEL_COMMANDER
         val scaleFactor = if (format == MtgFormat.BRAWL) 0.6 else 1.0
 
         val roleCards = DeckCardRole.entries.associateWith { mutableListOf<DeckRoleCardRef>() }

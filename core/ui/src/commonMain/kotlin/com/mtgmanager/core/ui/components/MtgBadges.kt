@@ -239,6 +239,7 @@ fun ColorIdentityRow(
 fun LegalityBadge(
     status: LegalityStatus,
     formatLabel: String? = null,
+    statusLabelOverride: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val ext = MtgTheme.extendedColors
@@ -248,7 +249,8 @@ fun LegalityBadge(
         LegalityStatus.BANNED -> ext.bannedBg to ext.bannedFg
         LegalityStatus.NOT_LEGAL -> ext.notLegalBg to ext.notLegalFg
     }
-    val text = if (formatLabel != null) "$formatLabel: ${status.labelIt}" else status.labelIt
+    val statusText = statusLabelOverride ?: status.labelIt
+    val text = if (formatLabel != null) "$formatLabel: $statusText" else statusText
 
     Surface(
         shape = RoundedCornerShape(6.dp),

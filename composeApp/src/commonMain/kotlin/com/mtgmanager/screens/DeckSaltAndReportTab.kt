@@ -143,7 +143,7 @@ fun DeckSaltAndReportTab(
                         value = "${profile.powerLevel} / 10",
                         accent = MaterialTheme.colorScheme.primary,
                     )
-                    if (format.usesCommander && bracket != null) {
+                    if (format.usesCommanderBrackets && bracket != null) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surface,

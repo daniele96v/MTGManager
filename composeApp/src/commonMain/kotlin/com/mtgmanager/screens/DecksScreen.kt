@@ -459,7 +459,7 @@ fun DecksScreen(
                                 ?: summary.estimatedBracket
                             DeckArtGridCard(
                                 summary = summary,
-                                bracket = if (summary.deck.format.usesCommander) resolvedBracket else null,
+                                bracket = if (summary.deck.format.usesCommanderBrackets) resolvedBracket else null,
                                 onClick = { onSelectDeck(summary.deck.id) },
                                 onDuplicate = { onDuplicateDeck(summary.deck.id) },
                                 onCopyListTxt = { onCopyDeckListTxt(summary.deck.id) },
@@ -510,7 +510,7 @@ fun DecksScreen(
                                 ?: summary.estimatedBracket
                             DeckSummaryCard(
                                 summary = summary,
-                                bracket = if (summary.deck.format.usesCommander) resolvedBracket else null,
+                                bracket = if (summary.deck.format.usesCommanderBrackets) resolvedBracket else null,
                                 selected = isSelected,
                                 onClick = { onSelectDeck(summary.deck.id) },
                                 onDuplicate = { onDuplicateDeck(summary.deck.id) },
@@ -533,7 +533,7 @@ fun DecksScreen(
             if (effectiveDeck != null) {
                 val deckAnalysis = deckBracketAnalyses[effectiveDeck.deck.id]
                 val isAnalysisLoading = effectiveDeck.deck.id in deckAnalysisLoadingIds
-                val displayedBracket = if (effectiveDeck.deck.format.usesCommander) {
+                val displayedBracket = if (effectiveDeck.deck.format.usesCommanderBrackets) {
                     deckAnalysis?.calculatedBracket ?: effectiveDeck.estimatedBracket
                 } else {
                     null
@@ -1239,8 +1239,13 @@ private fun DeckCardListTab(
                             } else {
                                 null
                             },
-                            legalityWarning = item.legalityStatus.takeIf {
-                                it == LegalityStatus.BANNED || it == LegalityStatus.NOT_LEGAL
+                            legalityWarning = when {
+                                item.legalityStatus == LegalityStatus.BANNED ||
+                                    item.legalityStatus == LegalityStatus.NOT_LEGAL -> item.legalityStatus
+                                deck.format == MtgFormat.DUEL_COMMANDER &&
+                                    isCommander &&
+                                    DeckRuleValidator.isBannedAsDuelCommander(item) -> LegalityStatus.BANNED
+                                else -> null
                             },
                             onCardClick = { onInspectDeckCard(item.entry.id, item.entry.scryfallId) },
                             onCopyName = { onCopyCardName(item.cardName) },
@@ -1273,6 +1278,7 @@ private fun DeckCardListTab(
                     items(list, key = { it.entry.id }) { item ->
                         DeckCardRow(
                             item = item,
+                            format = deck.format,
                             usesCommander = deck.format.usesCommander,
                             onIncrement = { onIncrement(item.entry.id) },
                             onDecrement = { onDecrement(item.entry.id) },
@@ -1904,6 +1910,7 @@ private fun DeckSummaryCard(
 @Composable
 private fun DeckCardRow(
     item: DeckCardView,
+    format: MtgFormat = MtgFormat.COMMANDER,
     usesCommander: Boolean,
     onIncrement: () -> Unit,
     onDecrement: () -> Unit,
@@ -1943,7 +1950,7 @@ private fun DeckCardRow(
                     if (item.entry.hasProxies) {
                         ProxyBadge(proxyCount = item.entry.effectiveProxyQuantity)
                     }
-                    if (usesCommander && CommanderBracketKnowledge.isGameChanger(item.cardName)) {
+                    if (format.usesCommanderBrackets && CommanderBracketKnowledge.isGameChanger(item.cardName)) {
                         GameChangerBadge(cardName = item.cardName)
                     }
                     IconButton(onClick = onCopyCardName, modifier = Modifier.size(22.dp)) {
@@ -1954,8 +1961,16 @@ private fun DeckCardRow(
                             modifier = Modifier.size(13.dp),
                         )
                     }
+                    val isBannedAsDuelCmd = format == MtgFormat.DUEL_COMMANDER &&
+                        item.entry.board == DeckBoard.COMMANDER &&
+                        DeckRuleValidator.isBannedAsDuelCommander(item)
                     if (item.legalityStatus == LegalityStatus.BANNED || item.legalityStatus == LegalityStatus.NOT_LEGAL) {
                         LegalityBadge(status = item.legalityStatus)
+                    } else if (isBannedAsDuelCmd) {
+                        LegalityBadge(
+                            status = LegalityStatus.BANNED,
+                            statusLabelOverride = "Bandita come Comandante",
+                        )
                     }
                 }
                 Text(

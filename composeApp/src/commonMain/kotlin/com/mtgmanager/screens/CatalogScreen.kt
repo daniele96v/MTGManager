@@ -1036,7 +1036,11 @@ private fun RealCatalogCardDetailPane(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     card.legalities.forEach { (format, status) ->
-                        LegalityBadge(status = status, formatLabel = format.displayName)
+                        LegalityBadge(
+                            status = status,
+                            formatLabel = format.displayName,
+                            statusLabelOverride = status.labelForFormat(format),
+                        )
                     }
                 }
             }

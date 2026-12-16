@@ -44,7 +44,7 @@ object DeckPowerProfileAnalyzer {
     ): DeckPowerProfile {
         val manabase = ManabaseAnalyzer.analyze(
             cards = cards,
-            commanderMultiplayerDrawOnT1 = format.usesCommander,
+            commanderMultiplayerDrawOnT1 = format == MtgFormat.COMMANDER,
         )
         val salt = CommanderSaltAnalyzer.analyze(
             cards = cards,
@@ -320,9 +320,12 @@ object DeckPowerProfileAnalyzer {
         salt: DeckSaltReport,
     ): String = buildString {
         appendLine("📋 Scheda Rule 0 — $deckName")
-        if (format.usesCommander) {
+        if (format.usesCommanderBrackets) {
             appendLine("👑 Comandante: $commanderNames")
             appendLine("🏆 Bracket WotC: ${bracket.calculatedBracket.labelIt} · Power Level: $powerLevel / 10")
+        } else if (format == MtgFormat.DUEL_COMMANDER) {
+            appendLine("👑 Comandante: $commanderNames")
+            appendLine("🏆 Formato: Duel Commander (1v1 · 20 PV) · Power Level: $powerLevel / 10")
         } else {
             appendLine("🏆 Formato: ${format.displayName} · Power Level: $powerLevel / 10")
         }
@@ -332,10 +335,14 @@ object DeckPowerProfileAnalyzer {
             "🌍 Manabase: ${manabase.overallManabaseScore}/100 " +
                 "(Colori ${manabase.colorSupportScore} · Terre ${manabase.landQualityScore} · On-Time ${manabase.onTimeCastScore})",
         )
-        if (format.usesCommander) {
+        if (format.usesCommanderBrackets) {
             appendLine(
                 "⚡ Game Changers: ${bracket.gameChangers.size} · Fast Mana: ${bracket.permanentFastMana.size} · " +
                     "Combo: ${bracket.includedCombos.size} (${bracket.twoCardCombos.size} da 2 carte) · MLD: ${bracket.massLandDenial.size}",
+            )
+        } else if (format == MtgFormat.DUEL_COMMANDER && bracket.includedCombos.isNotEmpty()) {
+            appendLine(
+                "⚡ Combo rilevate: ${bracket.includedCombos.size} (${bracket.twoCardCombos.size} da 2 carte)",
             )
         }
         salt.loudestCard?.let { loudest ->
