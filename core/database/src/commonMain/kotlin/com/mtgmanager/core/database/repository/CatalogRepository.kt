@@ -464,7 +464,7 @@ class CatalogRepository(
                     primaryPrice = converted.amount,
                     priceCurrency = converted.currency,
                 )
-            }
+            }.distinctBy { it.scryfallId }
         }
     }
 

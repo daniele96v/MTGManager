@@ -83,8 +83,8 @@ android {
         applicationId = "com.mtgmanager"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 29
-        versionName = "1.8.2"
+        versionCode = 30
+        versionName = "1.8.3"
     }
 
     signingConfigs {
@@ -121,7 +121,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "MTGManager"
-            packageVersion = "1.8.2"
+            packageVersion = "1.8.3"
             vendor = "MTGManager"
             description = "Cross-platform Magic: The Gathering Collection & Deck Manager"
             includeAllModules = true

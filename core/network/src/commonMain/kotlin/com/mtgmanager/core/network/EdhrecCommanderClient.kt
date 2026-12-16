@@ -109,13 +109,16 @@ class EdhrecCommanderClient(
             .sortedBy { it.first }
             .toMap()
 
+        val usedSectionKeys = mutableSetOf<String>()
         val sections = page.container?.jsonDict?.cardlists.orEmpty()
             .filter { it.header.isNotBlank() && it.cardviews.isNotEmpty() }
-            .map { cl ->
+            .mapIndexed { idx, cl ->
                 val rawHeader = cl.header.trim()
-                val key = cl.tag?.takeIf { it.isNotBlank() } ?: rawHeader.lowercase().replace(" ", "_")
+                val baseKey = cl.tag?.takeIf { it.isNotBlank() } ?: rawHeader.lowercase().replace(" ", "_")
+                val key = if (usedSectionKeys.add(baseKey)) baseKey else "${baseKey}_$idx"
                 val cards = cl.cardviews
                     .filter { it.name.isNotBlank() }
+                    .distinctBy { it.name.trim().lowercase() }
                     .take(25)
                     .map { cv ->
                         val inc = if (cv.potentialDecks > 0) {

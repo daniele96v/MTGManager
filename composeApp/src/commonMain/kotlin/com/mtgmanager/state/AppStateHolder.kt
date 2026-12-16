@@ -80,6 +80,7 @@ import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 private const val SAME_CARD_RESCAN_COOLDOWN_MS = 2_000L
 
@@ -819,7 +820,9 @@ class AppStateHolder(
                 )
                 _uiState.update { it.copy(autoOpenEdhrecForDeckId = saved.id) }
             }
-            selectDeck(saved.id)
+            withContext(Dispatchers.Main.immediate) {
+                selectDeck(saved.id)
+            }
         }
     }
 

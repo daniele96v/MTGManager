@@ -418,7 +418,9 @@ object ManabaseAnalyzer {
             } else {
                 0
             }
-            val recommended = maxOf(minNeededBySpells, proportionalTarget).coerceIn(if (pips > 0) 6 else 0, librarySize)
+            val minRecommended = if (pips > 0) minOf(6, librarySize) else 0
+            val recommended = maxOf(minNeededBySpells, proportionalTarget)
+                .coerceIn(minRecommended, librarySize.coerceAtLeast(minRecommended))
 
             val coverageRatio = if (recommended > 0) (effSrc / recommended.toDouble()).coerceIn(0.0, 1.15) else 1.0
             val sharePenalty = if (totalWeightedDemand > 0.0 && totalEffectiveColoredSources > 0.0) {

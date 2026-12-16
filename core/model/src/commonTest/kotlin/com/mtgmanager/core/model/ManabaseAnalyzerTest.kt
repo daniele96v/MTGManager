@@ -243,4 +243,37 @@ class ManabaseAnalyzerTest {
         assertTrue(crypticRisk.additionalSourcesNeeded >= 10, "Cryptic Command should recommend significant extra Blue sources")
         assertTrue(monoReport.overallManabaseScore > greedyReport.overallManabaseScore + 25)
     }
+
+    @Test
+    fun singleCommanderOnlyNewDeckNeverCrashesOnSmallLibrarySize() {
+        val singleCommander = listOf(
+            deckCard(
+                id = "cmd-only",
+                name = "Y'shtola, Night's Blessed",
+                typeLine = "Legendary Creature — Cat Warlock",
+                manaCost = "{1}{W}{U}{B}",
+                cmc = 4.0,
+                colorsMask = ManaColor.WHITE.bit or ManaColor.BLUE.bit or ManaColor.BLACK.bit,
+                board = DeckBoard.COMMANDER,
+            ),
+        )
+        val manabase = ManabaseAnalyzer.analyze(singleCommander)
+        assertEquals(1, manabase.librarySize)
+        assertEquals(0, manabase.totalLands)
+        assertEquals(3, manabase.colorBreakdowns.size)
+
+        val stats = DeckStatsCalculator.calculate(singleCommander, Currency.EUR)
+        val roles = DeckRoleAnalyzer.analyze(MtgFormat.COMMANDER, singleCommander)
+        val bracket = OfflineCommanderBracketEstimator.estimate(singleCommander)
+        val profile = DeckPowerProfileAnalyzer.analyze(
+            deckName = "Nuovo Mazzo",
+            format = MtgFormat.COMMANDER,
+            cards = singleCommander,
+            stats = stats,
+            roleAnalysis = roles,
+            bracketAnalysis = bracket,
+        )
+        assertEquals(6, profile.radarAxes.size)
+        assertTrue(profile.powerLevel in 1.0..10.0)
+    }
 }

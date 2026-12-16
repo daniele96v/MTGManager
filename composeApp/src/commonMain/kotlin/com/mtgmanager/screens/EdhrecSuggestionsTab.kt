@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -296,10 +296,10 @@ fun EdhrecSuggestionsTab(
                 }
             }
         } else {
-            items(
+            itemsIndexed(
                 items = visibleCards,
-                key = { "${it.sectionKey}:${it.recommendation.name}" },
-            ) { item ->
+                key = { idx, item -> "${item.sectionKey}:${item.recommendation.name}:$idx" },
+            ) { _, item ->
                 val alreadyInDeck = (item.oracleId != null && item.oracleId in inDeckOracleIds) ||
                     CommanderBracketKnowledge.normalizeCardName(item.recommendation.name) in inDeckNormNames
                 EdhrecRecommendationRow(
