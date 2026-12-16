@@ -51,6 +51,7 @@ import com.mtgmanager.images.buildMtgImageLoader
 import com.mtgmanager.platform.getPlatformInfo
 import com.mtgmanager.platform.pickBackupJsonFile
 import com.mtgmanager.platform.rememberClipboardCopier
+import com.mtgmanager.platform.rememberNotificationPermissionRequester
 import com.mtgmanager.platform.saveExportTextFile
 import com.mtgmanager.preview.Fase1PreviewCards
 import com.mtgmanager.screens.BuildCollectionDeckDialog
@@ -80,6 +81,7 @@ fun MtgManagerApp(
     val platformInfo = remember { getPlatformInfo() }
     val uiScope = rememberCoroutineScope()
     val copyToClipboard = rememberClipboardCopier()
+    val requestNotificationsThenRun = rememberNotificationPermissionRequester()
     val copyCardName: (String) -> Unit = { name ->
         copyToClipboard(name)
         stateHolder.showBannerMessage("Copiato: $name")
@@ -129,7 +131,9 @@ fun MtgManagerApp(
                         onResetFilters = stateHolder::resetCatalogFilters,
                         onToggleTableView = stateHolder::toggleDesktopTableView,
                         onCardSelected = stateHolder::selectCard,
-                        onDownloadCatalogClick = { stateHolder.syncCatalogAndPrices(forceRefresh = false) },
+                        onDownloadCatalogClick = {
+                            requestNotificationsThenRun { stateHolder.syncCatalogAndPrices(forceRefresh = false) }
+                        },
                         onAddToCollection = stateHolder::addToCollection,
                         onAddToDeck = { deckId, scryfallId, oracleId, board, qty, tag ->
                             stateHolder.addCardToDeck(
@@ -263,8 +267,13 @@ fun MtgManagerApp(
                         onPriceMetricSelected = stateHolder::updatePriceMetric,
                         onWifiOnlyChanged = stateHolder::toggleWifiOnly,
                         onLegalityAlertsChanged = stateHolder::toggleLegalityAlerts,
-                        onSyncAllClick = { stateHolder.syncCatalogAndPrices(forceRefresh = false) },
-                        onSyncPricesOnlyClick = { stateHolder.syncPricesOnly(forceRefresh = false) },
+                        onSyncAllClick = {
+                            requestNotificationsThenRun { stateHolder.syncCatalogAndPrices(forceRefresh = false) }
+                        },
+                        onSyncPricesOnlyClick = {
+                            requestNotificationsThenRun { stateHolder.syncPricesOnly(forceRefresh = false) }
+                        },
+                        onCancelSyncClick = stateHolder::cancelCatalogSync,
                         onSaveSupabaseConfig = stateHolder::saveSupabaseConfig,
                         onSignInCloud = stateHolder::signInCloud,
                         onSignUpCloud = stateHolder::signUpCloud,
@@ -432,7 +441,9 @@ fun MtgManagerApp(
                     onCommitToDeck = stateHolder::commitStagedSessionToDeck,
                     onKeepInMemoryAndClose = stateHolder::keepScannerSessionInMemoryAndClose,
                     onDiscardSessionAndClose = stateHolder::discardScannerSessionAndClose,
-                    onDownloadCatalogClick = { stateHolder.syncCatalogAndPrices(forceRefresh = false) },
+                    onDownloadCatalogClick = {
+                        requestNotificationsThenRun { stateHolder.syncCatalogAndPrices(forceRefresh = false) }
+                    },
                 )
             }
         }

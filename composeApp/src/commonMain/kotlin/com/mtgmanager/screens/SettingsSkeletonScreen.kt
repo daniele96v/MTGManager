@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.DeleteForever
@@ -99,6 +100,7 @@ fun SettingsSkeletonScreen(
     onLegalityAlertsChanged: (Boolean) -> Unit,
     onSyncAllClick: () -> Unit,
     onSyncPricesOnlyClick: () -> Unit,
+    onCancelSyncClick: () -> Unit = {},
     onSaveSupabaseConfig: (projectUrl: String, publishableKey: String) -> Unit = { _, _ -> },
     onSignInCloud: (email: String, password: String) -> Unit = { _, _ -> },
     onSignUpCloud: (email: String, password: String, inviteCode: String) -> Unit = { _, _, _ -> },
@@ -489,6 +491,13 @@ fun SettingsSkeletonScreen(
                 } else {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
+                if (!platformInfo.isDesktop) {
+                    Text(
+                        text = "Il download continua anche in background o a schermo spento.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
             if (syncProgress.message.isNotBlank()) {
@@ -529,6 +538,18 @@ fun SettingsSkeletonScreen(
                     Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.size(6.dp))
                     Text("Solo Prezzi & FX")
+                }
+                if (syncProgress.isRunning) {
+                    OutlinedButton(
+                        onClick = onCancelSyncClick,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error,
+                        ),
+                    ) {
+                        Icon(Icons.Outlined.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text("Annulla")
+                    }
                 }
             }
         }

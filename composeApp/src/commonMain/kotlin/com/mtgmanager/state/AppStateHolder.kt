@@ -695,6 +695,11 @@ class AppStateHolder(
     }
 
     fun syncCatalogAndPrices(forceRefresh: Boolean = false) {
+        val scheduler = backgroundSyncScheduler
+        if (scheduler != null) {
+            scheduler.triggerImmediateSync(pricesOnly = false, forceRefresh = forceRefresh)
+            return
+        }
         val orchestrator = syncOrchestrator ?: return
         scope.launch(Dispatchers.IO) {
             orchestrator.syncAll(forceRefresh = forceRefresh)
@@ -702,10 +707,19 @@ class AppStateHolder(
     }
 
     fun syncPricesOnly(forceRefresh: Boolean = false) {
+        val scheduler = backgroundSyncScheduler
+        if (scheduler != null) {
+            scheduler.triggerImmediateSync(pricesOnly = true, forceRefresh = forceRefresh)
+            return
+        }
         val orchestrator = syncOrchestrator ?: return
         scope.launch(Dispatchers.IO) {
             orchestrator.syncPricesAndFxOnly(forceRefresh = forceRefresh)
         }
+    }
+
+    fun cancelCatalogSync() {
+        backgroundSyncScheduler?.cancelImmediateSync()
     }
 
     // =========================================================================

@@ -43,7 +43,7 @@ actual fun platformDiModule(): Module = module {
         MtgJsonMultiStorePriceSource(get(), get())
     }
 
-    single<BackgroundSyncScheduler> { AndroidBackgroundSyncScheduler(androidContext()) }
+    single<BackgroundSyncScheduler> { AndroidBackgroundSyncScheduler(androidContext(), get()) }
     single<CloudSessionStore> { AndroidCloudSessionStore(androidContext()) }
     single<AppUpdateInstaller> { AndroidAppUpdateInstaller(androidContext(), get()) }
     single<ScanSessionStore> { AndroidScanSessionStore(androidContext()) }

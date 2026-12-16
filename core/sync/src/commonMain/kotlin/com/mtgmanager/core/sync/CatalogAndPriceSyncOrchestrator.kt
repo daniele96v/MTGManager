@@ -6,6 +6,7 @@ import com.mtgmanager.core.model.CatalogSyncProgress
 import com.mtgmanager.core.model.CatalogSyncStage
 import com.mtgmanager.core.model.currentEpochMillis
 import com.mtgmanager.core.network.FxRatesApiClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,6 +24,29 @@ class CatalogAndPriceSyncOrchestrator(
     private val syncMutex = Mutex()
     private val _progress = MutableStateFlow(CatalogSyncProgress())
     val progress: StateFlow<CatalogSyncProgress> = _progress.asStateFlow()
+
+    val isRunning: Boolean
+        get() = syncMutex.isLocked || _progress.value.isRunning
+
+    fun markQueued(message: String = "Avvio aggiornamento in background…") {
+        if (!syncMutex.isLocked && !_progress.value.isRunning) {
+            _progress.value = CatalogSyncProgress(
+                stage = CatalogSyncStage.CHECKING,
+                isRunning = true,
+                message = message,
+            )
+        }
+    }
+
+    fun markCancelledIfIdle() {
+        if (!syncMutex.isLocked && _progress.value.isRunning) {
+            _progress.value = CatalogSyncProgress(
+                stage = CatalogSyncStage.IDLE,
+                isRunning = false,
+                message = "Aggiornamento annullato",
+            )
+        }
+    }
 
     /**
      * Full catalog + legalities + FX + multi-store prices sync.
@@ -107,6 +131,13 @@ class CatalogAndPriceSyncOrchestrator(
                 lastCompletedAt = completedAt,
             )
             Result.success(results)
+        } catch (ce: CancellationException) {
+            _progress.value = CatalogSyncProgress(
+                stage = CatalogSyncStage.IDLE,
+                isRunning = false,
+                message = "Aggiornamento annullato",
+            )
+            throw ce
         } catch (t: Throwable) {
             _progress.value = CatalogSyncProgress(
                 stage = CatalogSyncStage.ERROR,

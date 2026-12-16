@@ -30,6 +30,9 @@
 -dontwarn com.fasterxml.jackson.**
 -keep class com.fasterxml.jackson.core.** { *; }
 
+# WorkManager background sync worker
+-keep class com.mtgmanager.core.sync.CatalogSyncWorker { *; }
+
 # ML Kit & CameraX
 -dontwarn com.google.mlkit.**
 -dontwarn androidx.camera.**

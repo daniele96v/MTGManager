@@ -22,6 +22,7 @@ class DesktopBackgroundSyncScheduler(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var periodicJob: Job? = null
+    private var immediateJob: Job? = null
 
     override fun schedulePeriodicSync(wifiOnly: Boolean) {
         if (periodicJob?.isActive == true) return
@@ -44,6 +45,23 @@ class DesktopBackgroundSyncScheduler(
     override fun cancelPeriodicSync() {
         periodicJob?.cancel()
         periodicJob = null
+    }
+
+    override fun triggerImmediateSync(pricesOnly: Boolean, forceRefresh: Boolean) {
+        if (orchestrator.isRunning) return
+        immediateJob = scope.launch {
+            if (pricesOnly) {
+                orchestrator.syncPricesAndFxOnly(forceRefresh = forceRefresh)
+            } else {
+                orchestrator.syncAll(forceRefresh = forceRefresh)
+            }
+        }
+    }
+
+    override fun cancelImmediateSync() {
+        immediateJob?.cancel()
+        immediateJob = null
+        orchestrator.markCancelledIfIdle()
     }
 
     private suspend fun syncIfStale() {
