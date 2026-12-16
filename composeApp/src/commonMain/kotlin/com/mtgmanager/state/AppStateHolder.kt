@@ -830,6 +830,16 @@ class AppStateHolder(
         _uiState.update { it.copy(autoOpenEdhrecForDeckId = null) }
     }
 
+    fun duplicateDeck(deckId: String) {
+        val repo = deckRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            val copy = repo.duplicateDeck(deckId)
+            if (copy != null) {
+                showBannerMessage("Mazzo duplicato: ${copy.name}")
+            }
+        }
+    }
+
     fun deleteDeck(deckId: String) {
         val repo = deckRepository ?: return
         scope.launch(Dispatchers.IO) {
@@ -1238,6 +1248,24 @@ class AppStateHolder(
             ?: return null
         val safeName = deck.deck.name.replace(Regex("[^A-Za-z0-9_-]"), "_")
         return "${safeName}.txt" to CardListExporter.exportDeckToTxt(s.selectedDeckCards)
+    }
+
+    suspend fun buildDeckTxtForClipboard(deckId: String): Pair<String, String>? {
+        val s = _uiState.value
+        val summary = s.deckSummaries.firstOrNull { it.deck.id == deckId } ?: return null
+        val cards = if (deckId == s.selectedDeckId && s.selectedDeckCards.isNotEmpty()) {
+            s.selectedDeckCards
+        } else {
+            deckRepository?.getDeckCardsSnapshot(
+                deckId = deckId,
+                format = summary.deck.format,
+                store = s.priceStore,
+                metric = s.priceMetric,
+                displayCurrency = s.displayCurrency,
+            ).orEmpty()
+        }
+        if (cards.isEmpty()) return null
+        return summary.deck.name to CardListExporter.exportDeckToTxt(cards)
     }
 
     fun showBannerMessage(message: String) {
@@ -2600,10 +2628,34 @@ class AppStateHolder(
         }
     }
 
-    fun signUpCloud(email: String, password: String) {
+    fun signUpCloud(email: String, password: String, inviteCode: String = "") {
         val engine = cloudSyncEngine ?: return
         scope.launch(Dispatchers.IO) {
-            val result = engine.signUp(email, password)
+            val result = engine.signUp(email, password, inviteCode)
+            result.onSuccess { msg -> showBannerMessage(msg) }
+        }
+    }
+
+    fun requestPasswordResetCloud(email: String) {
+        val engine = cloudSyncEngine ?: return
+        scope.launch(Dispatchers.IO) {
+            val result = engine.requestPasswordReset(email)
+            result.onSuccess { msg -> showBannerMessage(msg) }
+        }
+    }
+
+    fun changePasswordCloud(newPassword: String) {
+        val engine = cloudSyncEngine ?: return
+        scope.launch(Dispatchers.IO) {
+            val result = engine.changePassword(newPassword)
+            result.onSuccess { msg -> showBannerMessage(msg) }
+        }
+    }
+
+    fun deleteCloudAccount() {
+        val engine = cloudSyncEngine ?: return
+        scope.launch(Dispatchers.IO) {
+            val result = engine.deleteCloudAccount()
             result.onSuccess { msg -> showBannerMessage(msg) }
         }
     }

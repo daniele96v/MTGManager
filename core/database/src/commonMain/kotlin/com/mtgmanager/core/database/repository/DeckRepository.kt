@@ -203,6 +203,49 @@ class DeckRepository(
                 }
             }
 
+    /**
+     * One-shot snapshot of a deck's cards (used for quick TXT copy/export from the deck list without opening the deck).
+     */
+    suspend fun getDeckCardsSnapshot(
+        deckId: String,
+        format: MtgFormat,
+        store: PriceStore,
+        metric: PriceMetric,
+        displayCurrency: Currency,
+    ): List<DeckCardView> = withContext(ioDispatcher) {
+        val entries = queries.selectActiveDeckCards(deckId).executeAsList().map { it.toModel() }
+        if (entries.isEmpty()) return@withContext emptyList()
+        val lookups = catalogRepository.getCardsMetadataByIds(
+            scryfallIds = entries.map { it.scryfallId },
+            store = store,
+            metric = metric,
+            displayCurrency = displayCurrency,
+        )
+        val currency = if (store == PriceStore.CARDHOARDER) Currency.TIX else displayCurrency
+        entries.map { entry ->
+            val meta = lookups[entry.scryfallId]
+            DeckCardView(
+                entry = entry,
+                cardName = meta?.name ?: entry.scryfallId,
+                manaCost = meta?.manaCost,
+                cmc = meta?.cmc ?: 0.0,
+                typeLine = meta?.typeLine ?: "",
+                oracleText = meta?.oracleText,
+                colorsMask = meta?.colorsMask ?: 0,
+                colorIdentityMask = meta?.colorIdentityMask ?: 0,
+                setCode = meta?.setCode ?: "---",
+                collectorNumber = meta?.collectorNumber ?: "",
+                rarity = meta?.rarity ?: CardRarity.COMMON,
+                imageUriSmall = meta?.imageUriSmall,
+                imageUriNormal = meta?.imageUriNormal,
+                unitPrice = meta?.priceForFinish(entry.finish),
+                priceCurrency = meta?.priceCurrency ?: currency,
+                legalityStatus = LegalityStatus.LEGAL,
+                ownedQuantity = 0,
+            )
+        }
+    }
+
     fun observeActiveLegalityAlerts(): Flow<List<DeckLegalityAlertModel>> =
         queries.selectAllActiveLegalityAlerts()
             .asFlow()
@@ -271,6 +314,63 @@ class DeckRepository(
             reconcileDeckLegality(deck)
         }
         deck
+    }
+
+    /**
+     * Duplicates an existing deck (metadata + all active cards across all boards) as an independent
+     * digital decklist (never steals physical collection cards from a linked DECK_BINDER).
+     */
+    suspend fun duplicateDeck(sourceDeckId: String): DeckRecord? = withContext(ioDispatcher) {
+        val source = queries.selectDeckById(sourceDeckId).executeAsOneOrNull()?.toModel()
+            ?: return@withContext null
+        val sourceCards = queries.selectActiveDeckCards(sourceDeckId).executeAsList().map { it.toModel() }
+        val existingNamesLower = queries.selectActiveDecks().executeAsList()
+            .map { it.name.trim().lowercase() }
+            .toSet()
+
+        val baseCopyName = "${source.name.trim()} (Copia)"
+        val copyName = if (baseCopyName.lowercase() !in existingNamesLower) {
+            baseCopyName
+        } else {
+            var idx = 2
+            while ("${source.name.trim()} (Copia $idx)".lowercase() in existingNamesLower) {
+                idx++
+            }
+            "${source.name.trim()} (Copia $idx)"
+        }
+
+        val now = clockMillis()
+        val newDeckId = generateUuidV7()
+        val copyDeck = DeckRecord(
+            id = newDeckId,
+            name = copyName,
+            format = source.format,
+            description = source.description,
+            coverScryfallId = source.coverScryfallId,
+            colorIdentityMask = source.colorIdentityMask,
+            createdAt = now,
+            updatedAt = now,
+            deletedAt = null,
+            updatedByDevice = deviceId,
+        )
+
+        userDb.transaction {
+            persistDeck(copyDeck, now)
+            sourceCards.forEach { card ->
+                persistDeckCard(
+                    card.copy(
+                        id = generateUuidV7(),
+                        deckId = newDeckId,
+                        createdAt = now,
+                        updatedAt = now,
+                        deletedAt = null,
+                        updatedByDevice = deviceId,
+                    ),
+                    now,
+                )
+            }
+        }
+        copyDeck
     }
 
     /**

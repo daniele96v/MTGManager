@@ -86,14 +86,23 @@ class CloudSyncEngine(
         }
     }
 
-    suspend fun signUp(email: String, password: String): Result<String> = withContext(ioDispatcher) {
+    suspend fun signUp(
+        email: String,
+        password: String,
+        inviteCode: String = "",
+    ): Result<String> = withContext(ioDispatcher) {
         val config = _status.value.config
         if (!config.isConfigured) {
             return@withContext Result.failure(IllegalStateException("Inserisci prima l'URL e la Publishable Key di Supabase."))
         }
+        if (password.length < MIN_PASSWORD_LENGTH) {
+            val msg = "La password deve essere lunga almeno $MIN_PASSWORD_LENGTH caratteri."
+            _status.update { it.copy(lastError = msg) }
+            return@withContext Result.failure(IllegalArgumentException(msg))
+        }
         _status.update { it.copy(isAuthBusy = true, lastError = null, lastSummary = null) }
         try {
-            when (val outcome = supabaseClient.signUp(config, email, password)) {
+            when (val outcome = supabaseClient.signUp(config, email, password, inviteCode.ifBlank { null })) {
                 is SupabaseSignUpOutcome.ConfirmationEmailRequired -> {
                     val msg = "Account creato! Conferma l'email inviata a ${outcome.email} e poi accedi."
                     _status.update { it.copy(isAuthBusy = false, lastSummary = msg) }
@@ -109,6 +118,117 @@ class CloudSyncEngine(
             val msg = t.message ?: "Registrazione fallita"
             _status.update { it.copy(isAuthBusy = false, lastError = msg) }
             Result.failure(t)
+        }
+    }
+
+    suspend fun requestPasswordReset(email: String): Result<String> = withContext(ioDispatcher) {
+        val config = _status.value.config
+        if (!config.isConfigured) {
+            return@withContext Result.failure(IllegalStateException("Configurazione server Supabase assente."))
+        }
+        val cleanEmail = email.trim()
+        if (!cleanEmail.contains("@")) {
+            val msg = "Inserisci prima l'indirizzo email del tuo account."
+            _status.update { it.copy(lastError = msg) }
+            return@withContext Result.failure(IllegalArgumentException(msg))
+        }
+        _status.update { it.copy(isAuthBusy = true, lastError = null, lastSummary = null) }
+        try {
+            supabaseClient.requestPasswordReset(config, cleanEmail)
+            val msg = "Se l'account esiste, abbiamo inviato un'email di ripristino a $cleanEmail."
+            _status.update { it.copy(isAuthBusy = false, lastSummary = msg) }
+            Result.success(msg)
+        } catch (t: Throwable) {
+            val msg = t.message ?: "Impossibile inviare l'email di ripristino"
+            _status.update { it.copy(isAuthBusy = false, lastError = msg) }
+            Result.failure(t)
+        }
+    }
+
+    suspend fun changePassword(newPassword: String): Result<String> = withContext(ioDispatcher) {
+        val config = _status.value.config
+        if (!config.isConfigured || currentSession == null) {
+            return@withContext Result.failure(IllegalStateException("Devi prima effettuare l'accesso."))
+        }
+        if (newPassword.length < MIN_PASSWORD_LENGTH) {
+            val msg = "La nuova password deve essere lunga almeno $MIN_PASSWORD_LENGTH caratteri."
+            _status.update { it.copy(lastError = msg) }
+            return@withContext Result.failure(IllegalArgumentException(msg))
+        }
+        _status.update { it.copy(isAuthBusy = true, lastError = null, lastSummary = null) }
+        try {
+            var session = ensureFreshSession(config)
+            try {
+                supabaseClient.updatePassword(config, session.accessToken, newPassword)
+            } catch (e: SupabaseHttpException) {
+                if (e.statusCode == 401) {
+                    session = forceRefreshSession(config, session)
+                    supabaseClient.updatePassword(config, session.accessToken, newPassword)
+                } else {
+                    throw e
+                }
+            }
+            val msg = "Password aggiornata con successo."
+            _status.update { it.copy(isAuthBusy = false, lastSummary = msg, lastError = null) }
+            Result.success(msg)
+        } catch (t: Throwable) {
+            val msg = t.message ?: "Impossibile aggiornare la password"
+            _status.update { it.copy(isAuthBusy = false, lastError = msg) }
+            Result.failure(t)
+        }
+    }
+
+    suspend fun deleteCloudAccount(): Result<String> = withContext(ioDispatcher) {
+        val config = _status.value.config
+        if (!config.isConfigured || currentSession == null) {
+            return@withContext Result.failure(IllegalStateException("Devi prima effettuare l'accesso."))
+        }
+        syncMutex.withLock {
+            _status.update { it.copy(isAuthBusy = true, lastError = null, lastSummary = null) }
+            try {
+                var session = ensureFreshSession(config)
+                try {
+                    supabaseClient.deleteMyAccount(config, session.accessToken)
+                } catch (e: SupabaseHttpException) {
+                    if (e.statusCode == 401) {
+                        session = forceRefreshSession(config, session)
+                        supabaseClient.deleteMyAccount(config, session.accessToken)
+                    } else {
+                        throw e
+                    }
+                }
+                currentSession = null
+                localStore.clearAllSyncCursors()
+                sessionStore.save(
+                    sessionStore.load().copy(
+                        config = config,
+                        session = null,
+                        lastSyncedAt = null,
+                    ),
+                )
+                val msg = "Account cloud eliminato definitivamente. I dati locali rimangono sul dispositivo."
+                _status.update {
+                    it.copy(
+                        connectionState = SyncConnectionState.LOCAL_ONLY,
+                        userEmail = null,
+                        userId = null,
+                        isSignedIn = false,
+                        isAuthBusy = false,
+                        isSyncing = false,
+                        pendingMigrationPrompt = false,
+                        localDataSummary = null,
+                        cloudDataSummary = null,
+                        lastSyncedAt = null,
+                        lastSummary = msg,
+                        lastError = null,
+                    )
+                }
+                Result.success(msg)
+            } catch (t: Throwable) {
+                val msg = t.message ?: "Impossibile eliminare l'account cloud"
+                _status.update { it.copy(isAuthBusy = false, lastError = msg) }
+                Result.failure(t)
+            }
         }
     }
 
@@ -830,4 +950,8 @@ class CloudSyncEngine(
         deleted_at = deletedAt,
         updated_by_device = updatedByDevice,
     )
+
+    companion object {
+        const val MIN_PASSWORD_LENGTH = 8
+    }
 }

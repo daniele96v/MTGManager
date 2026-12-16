@@ -1,0 +1,109 @@
+name: Supabase Free-Tier Maintenance (Keep-Alive, Size Monitor & Encrypted Backup)
+
+on:
+  schedule:
+    # Runs every 4 days at 04:00 UTC to prevent Supabase Free Tier 7-day auto-pause
+    - cron: '0 4 */4 * *'
+  workflow_dispatch:
+    inputs:
+      run_backup:
+        description: 'Esegui backup cifrato del database ora'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  keep-alive:
+    name: Keep-Alive Ping
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase Auth health endpoint
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_PUBLISHABLE_KEY" ]; then
+            echo "::notice::SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY secrets not configured yet; skipping keep-alive."
+            exit 0
+          fi
+          URL="${SUPABASE_URL%/}/auth/v1/health"
+          HTTP_CODE=$(curl -sS -o /dev/null -w "%{http_code}" -H "apikey: $SUPABASE_PUBLISHABLE_KEY" "$URL")
+          echo "Keep-alive HTTP status: $HTTP_CODE"
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 400 ]; then
+            echo "::error::Supabase health check failed with HTTP $HTTP_CODE"
+            exit 1
+          fi
+
+  monitor-and-backup:
+    name: DB Size Monitor & Encrypted Backup
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check required DB secrets
+        id: check
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::notice::SUPABASE_DB_URL secret not configured yet; skipping DB size monitor and backup (see supabase/HARDENING_SETUP.md)."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+          if [ -n "$BACKUP_ENCRYPTION_PASSPHRASE" ]; then
+            echo "can_backup=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::BACKUP_ENCRYPTION_PASSPHRASE not configured; skipping encrypted backup."
+            echo "can_backup=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install PostgreSQL client tools
+        if: steps.check.outputs.enabled == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client openssl
+
+      - name: Check PostgreSQL database size (500 MB Free Tier threshold = 375 MB)
+        if: steps.check.outputs.enabled == 'true'
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          WARN_LIMIT_MB: 375
+        run: |
+          SIZE_BYTES=$(psql "$SUPABASE_DB_URL" -tAc "SELECT pg_database_size(current_database());")
+          SIZE_MB=$((SIZE_BYTES / 1024 / 1024))
+          echo "Current Supabase DB size: ${SIZE_MB} MB (${SIZE_BYTES} bytes) / 500 MB Free Tier limit"
+          if [ "$SIZE_MB" -ge "$WARN_LIMIT_MB" ]; then
+            echo "::error::Database size (${SIZE_MB} MB) reached >= ${WARN_LIMIT_MB} MB (75% of 500 MB Free Tier limit)!"
+            exit 1
+          fi
+
+      - name: Create AES-256 encrypted pg_dump backup (public & private schemas)
+        id: backup
+        if: steps.check.outputs.enabled == 'true' && steps.check.outputs.can_backup == 'true' && (github.event_name != 'workflow_dispatch' || inputs.run_backup != false)
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+        run: |
+          TIMESTAMP=$(date -u +%Y%m%dT%H%M%SZ)
+          OUT_FILE="mtgmanager-backup-${TIMESTAMP}.sql.gz.enc"
+          pg_dump "$SUPABASE_DB_URL" \
+            --schema=public \
+            --schema=private \
+            --no-owner \
+            --no-privileges \
+            | gzip -9 \
+            | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_ENCRYPTION_PASSPHRASE \
+            > "$OUT_FILE"
+          ls -lh "$OUT_FILE"
+          echo "file=$OUT_FILE" >> "$GITHUB_OUTPUT"
+
+      - name: Upload encrypted backup artifact (private repo only, 30 days retention)
+        if: steps.backup.outputs.file != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: supabase-encrypted-backup-${{ github.run_id }}
+          path: ${{ steps.backup.outputs.file }}
+          retention-days: 30

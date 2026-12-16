@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Never back up cloud authentication tokens or session secrets -->
+    <exclude domain="sharedpref" path="mtgmanager_cloud_auth.xml" />
+</full-backup-content>

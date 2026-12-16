@@ -1,7 +1,9 @@
 package com.mtgmanager.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +41,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
@@ -81,6 +84,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -159,6 +167,8 @@ fun DecksScreen(
     onRefreshEdhrecProfile: () -> Unit = {},
     onSelectDeck: (String?) -> Unit,
     onSaveDeck: (id: String?, name: String, format: MtgFormat, description: String?, initialCommander: CatalogCardSummary?) -> Unit,
+    onDuplicateDeck: (String) -> Unit = {},
+    onCopyDeckListTxt: (String) -> Unit = {},
     onDeleteDeck: (String) -> Unit,
     onAddCardToDeck: (deckId: String, scryfallId: String, oracleId: String, board: DeckBoard) -> Unit,
     onAdjustDeckCardQty: (deckCardId: String, delta: Int) -> Unit,
@@ -190,6 +200,7 @@ fun DecksScreen(
 
     var showDeckEditor by remember { mutableStateOf(false) }
     var editingDeck by remember { mutableStateOf<DeckRecord?>(null) }
+    var deckPendingDelete by remember { mutableStateOf<DeckSummary?>(null) }
     var showAddCardPicker by remember { mutableStateOf(false) }
     var addCardPickerInitialBoard by remember { mutableStateOf(DeckBoard.MAIN) }
     var showBracketBreakdownDialog by remember { mutableStateOf(false) }
@@ -312,6 +323,16 @@ fun DecksScreen(
                             bracket = if (summary.deck.format.usesCommander) resolvedBracket else null,
                             selected = isSelected,
                             onClick = { onSelectDeck(summary.deck.id) },
+                            onDuplicate = { onDuplicateDeck(summary.deck.id) },
+                            onCopyListTxt = { onCopyDeckListTxt(summary.deck.id) },
+                            onRename = { editingDeck = summary.deck },
+                            onDeleteOrDisassemble = {
+                                if (summary.isBuiltInCollection) {
+                                    onOpenDisassembleCollectionDeck(summary.deck.id)
+                                } else {
+                                    deckPendingDelete = summary
+                                }
+                            },
                         )
                     }
                 }
@@ -785,6 +806,33 @@ fun DecksScreen(
         )
     }
 
+    deckPendingDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deckPendingDelete = null },
+            title = { Text("Eliminare mazzo?") },
+            text = {
+                Text(
+                    "Vuoi eliminare definitivamente \"${target.deck.name}\" (${target.mainCardCount + target.commanderCount} carte)? L'operazione non intacca le carte nella tua Collezione.",
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { deckPendingDelete = null }) {
+                    Text("Annulla")
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteDeck(target.deck.id)
+                        deckPendingDelete = null
+                    },
+                ) {
+                    Text("Elimina")
+                }
+            },
+        )
+    }
+
     if (showBracketBreakdownDialog && effectiveDeck != null) {
         val analysis = deckBracketAnalyses[effectiveDeck.deck.id]
         if (analysis != null) {
@@ -1162,14 +1210,22 @@ private fun LegalityAlertsBox(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DeckSummaryCard(
     summary: DeckSummary,
     bracket: CommanderBracket?,
     selected: Boolean,
     onClick: () -> Unit,
+    onDuplicate: () -> Unit,
+    onCopyListTxt: () -> Unit,
+    onRename: () -> Unit,
+    onDeleteOrDisassemble: () -> Unit,
 ) {
     val ext = MtgTheme.extendedColors
+    val haptic = LocalHapticFeedback.current
+    var menuExpanded by remember { mutableStateOf(false) }
+
     Card(
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
@@ -1182,12 +1238,29 @@ private fun DeckSummaryCard(
         border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .pointerInput(summary.deck.id) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                            event.changes.forEach { it.consume() }
+                            menuExpanded = true
+                        }
+                    }
+                }
+            }
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    menuExpanded = true
+                },
+            ),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
         ) {
             CardThumbnail(
                 imageUrl = summary.coverImageUri,
@@ -1236,6 +1309,68 @@ private fun DeckSummaryCard(
                     tint = if (summary.isValid) ext.legalFg else ext.bannedFg,
                     modifier = Modifier.size(16.dp),
                 )
+            }
+            Box {
+                IconButton(
+                    onClick = { menuExpanded = true },
+                    modifier = Modifier.size(30.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.MoreVert,
+                        contentDescription = "Azioni mazzo",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Duplica mazzo") },
+                        leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onDuplicate()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Copia lista (TXT)") },
+                        leadingIcon = { Icon(Icons.Outlined.Description, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onCopyListTxt()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Rinomina / Formato") },
+                        leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onRename()
+                        },
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = if (summary.isBuiltInCollection) "Smonta per eliminare" else "Elimina mazzo",
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onDeleteOrDisassemble()
+                        },
+                    )
+                }
             }
         }
     }

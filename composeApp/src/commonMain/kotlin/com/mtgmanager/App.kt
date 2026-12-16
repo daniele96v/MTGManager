@@ -201,6 +201,18 @@ fun MtgManagerApp(
                         onRefreshEdhrecProfile = stateHolder::refreshSelectedDeckEdhrecProfile,
                         onSelectDeck = stateHolder::selectDeck,
                         onSaveDeck = stateHolder::createOrUpdateDeck,
+                        onDuplicateDeck = stateHolder::duplicateDeck,
+                        onCopyDeckListTxt = { deckId ->
+                            uiScope.launch {
+                                val exported = stateHolder.buildDeckTxtForClipboard(deckId)
+                                if (exported != null) {
+                                    copyToClipboard(exported.second)
+                                    stateHolder.showBannerMessage("Lista copiata negli appunti: ${exported.first}")
+                                } else {
+                                    stateHolder.showBannerMessage("Questo mazzo è vuoto: nessuna carta da copiare.")
+                                }
+                            }
+                        },
                         onDeleteDeck = stateHolder::deleteDeck,
                         onAddCardToDeck = { deckId, scryfallId, oracleId, board ->
                             stateHolder.addCardToDeck(deckId, scryfallId, oracleId, board)
@@ -250,6 +262,9 @@ fun MtgManagerApp(
                         onSaveSupabaseConfig = stateHolder::saveSupabaseConfig,
                         onSignInCloud = stateHolder::signInCloud,
                         onSignUpCloud = stateHolder::signUpCloud,
+                        onRequestPasswordReset = stateHolder::requestPasswordResetCloud,
+                        onChangePassword = stateHolder::changePasswordCloud,
+                        onDeleteCloudAccount = stateHolder::deleteCloudAccount,
                         onSignOutCloud = stateHolder::signOutCloud,
                         onSyncCloudNow = stateHolder::syncCloudNow,
                         onExportLocalBackup = {

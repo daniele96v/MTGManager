@@ -8,6 +8,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
@@ -45,7 +46,13 @@ class SupabaseRestClient(
         config: SupabaseConfig,
         email: String,
         password: String,
+        inviteCode: String? = null,
     ): SupabaseSignUpOutcome {
+        val cleanedInvite = inviteCode?.trim().orEmpty()
+        if (cleanedInvite.isNotEmpty()) {
+            return signUpWithInvite(config, email, password, cleanedInvite)
+        }
+
         val response = httpClient.post("${config.normalizedUrl}/auth/v1/signup") {
             header("apikey", config.publishableKey.trim())
             contentType(ContentType.Application.Json)
@@ -61,6 +68,87 @@ class SupabaseRestClient(
         } else {
             SupabaseSignUpOutcome.ConfirmationEmailRequired(email.trim())
         }
+    }
+
+    /**
+     * Invite-only registration via the `register-with-invite` Edge Function.
+     * Works even when public signups are disabled in Supabase Auth.
+     */
+    suspend fun signUpWithInvite(
+        config: SupabaseConfig,
+        email: String,
+        password: String,
+        inviteCode: String,
+    ): SupabaseSignUpOutcome {
+        val cleanEmail = email.trim()
+        val response = httpClient.post("${config.normalizedUrl}/functions/v1/register-with-invite") {
+            header("apikey", config.publishableKey.trim())
+            contentType(ContentType.Application.Json)
+            setBody(
+                json.encodeToString(
+                    SupabaseInviteSignUpRequest(
+                        email = cleanEmail,
+                        password = password,
+                        inviteCode = inviteCode.trim().uppercase(),
+                    ),
+                ),
+            )
+        }
+        val body = response.bodyAsText()
+        ensureSuccess(response, body)
+
+        val dto = runCatching {
+            json.decodeFromString<SupabaseInviteSignUpResponseDto>(body)
+        }.getOrNull()
+
+        return if (dto?.emailConfirmationRequired == true) {
+            SupabaseSignUpOutcome.ConfirmationEmailRequired(dto.email ?: cleanEmail)
+        } else {
+            val session = signIn(config, cleanEmail, password)
+            SupabaseSignUpOutcome.SignedIn(session)
+        }
+    }
+
+    suspend fun requestPasswordReset(
+        config: SupabaseConfig,
+        email: String,
+    ) {
+        val response = httpClient.post("${config.normalizedUrl}/auth/v1/recover") {
+            header("apikey", config.publishableKey.trim())
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(SupabaseRecoverRequest(email.trim())))
+        }
+        val body = response.bodyAsText()
+        ensureSuccess(response, body)
+    }
+
+    suspend fun updatePassword(
+        config: SupabaseConfig,
+        accessToken: String,
+        newPassword: String,
+    ) {
+        val response = httpClient.put("${config.normalizedUrl}/auth/v1/user") {
+            header("apikey", config.publishableKey.trim())
+            header(HttpHeaders.Authorization, "Bearer $accessToken")
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(SupabaseUpdatePasswordRequest(newPassword)))
+        }
+        val body = response.bodyAsText()
+        ensureSuccess(response, body)
+    }
+
+    suspend fun deleteMyAccount(
+        config: SupabaseConfig,
+        accessToken: String,
+    ) {
+        val response = httpClient.post("${config.normalizedUrl}/rest/v1/rpc/mtg_delete_my_account") {
+            header("apikey", config.publishableKey.trim())
+            header(HttpHeaders.Authorization, "Bearer $accessToken")
+            contentType(ContentType.Application.Json)
+            setBody("{}")
+        }
+        val body = response.bodyAsText()
+        ensureSuccess(response, body)
     }
 
     suspend fun signIn(
@@ -184,11 +272,19 @@ class SupabaseRestClient(
             rawMsg.contains("Invalid login credentials", ignoreCase = true) ->
                 "Email o password non validi."
             rawMsg.contains("Email not confirmed", ignoreCase = true) ->
-                "Email non ancora confermata: controlla la posta (oppure disattiva 'Confirm email' su Supabase)."
+                "Email non ancora confermata: controlla la posta prima di accedere."
             rawMsg.contains("User already registered", ignoreCase = true) ->
                 "Esiste già un account con questa email: usa 'Accedi'."
+            rawMsg.contains("Signups not allowed", ignoreCase = true) ||
+                rawMsg.contains("signup is disabled", ignoreCase = true) ->
+                "Registrazione aperta solo su invito: inserisci il codice invito della tua community."
+            rawMsg.contains("Email rate limit exceeded", ignoreCase = true) ||
+                rawMsg.contains("over_email_send_rate_limit", ignoreCase = true) ->
+                "Limite invio email raggiunto: attendi qualche minuto e riprova."
             rawMsg.contains("Password should be at least", ignoreCase = true) ->
-                "La password deve essere lunga almeno 6 caratteri."
+                "La password deve essere lunga almeno 8 caratteri."
+            rawMsg.contains("New password should be different", ignoreCase = true) ->
+                "La nuova password deve essere diversa da quella attuale."
             else -> rawMsg
         }
         throw SupabaseHttpException(response.status.value, friendly)

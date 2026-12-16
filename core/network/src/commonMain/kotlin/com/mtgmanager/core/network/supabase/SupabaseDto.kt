@@ -10,6 +10,33 @@ data class SupabaseAuthRequest(
 )
 
 @Serializable
+data class SupabaseInviteSignUpRequest(
+    val email: String,
+    val password: String,
+    val inviteCode: String,
+)
+
+@Serializable
+data class SupabaseInviteSignUpResponseDto(
+    val ok: Boolean = false,
+    val userId: String? = null,
+    val email: String? = null,
+    val emailConfirmationRequired: Boolean = false,
+    val message: String? = null,
+    val error: String? = null,
+)
+
+@Serializable
+data class SupabaseRecoverRequest(
+    val email: String,
+)
+
+@Serializable
+data class SupabaseUpdatePasswordRequest(
+    val password: String,
+)
+
+@Serializable
 data class SupabaseRefreshRequest(
     @SerialName("refresh_token") val refreshToken: String,
 )

@@ -18,17 +18,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MailOutline
+import androidx.compose.material.icons.outlined.Password
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -81,7 +85,10 @@ fun SettingsSkeletonScreen(
     onSyncPricesOnlyClick: () -> Unit,
     onSaveSupabaseConfig: (projectUrl: String, publishableKey: String) -> Unit = { _, _ -> },
     onSignInCloud: (email: String, password: String) -> Unit = { _, _ -> },
-    onSignUpCloud: (email: String, password: String) -> Unit = { _, _ -> },
+    onSignUpCloud: (email: String, password: String, inviteCode: String) -> Unit = { _, _, _ -> },
+    onRequestPasswordReset: (email: String) -> Unit = {},
+    onChangePassword: (newPassword: String) -> Unit = {},
+    onDeleteCloudAccount: () -> Unit = {},
     onSignOutCloud: () -> Unit = {},
     onSyncCloudNow: (forceFullUpload: Boolean) -> Unit = {},
     onExportLocalBackup: () -> Unit = {},
@@ -95,9 +102,15 @@ fun SettingsSkeletonScreen(
     var supabaseUrlInput by remember(cloud.config.projectUrl) { mutableStateOf(cloud.config.projectUrl) }
     var supabaseKeyInput by remember(cloud.config.publishableKey) { mutableStateOf(cloud.config.publishableKey) }
     var showServerConfig by remember(cloud.config.isConfigured) { mutableStateOf(!cloud.config.isConfigured) }
+    var isSignUpMode by remember { mutableStateOf(false) }
     var emailInput by remember { mutableStateOf("") }
     var passwordInput by remember { mutableStateOf("") }
+    var inviteCodeInput by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var showChangePasswordDialog by remember { mutableStateOf(false) }
+    var newPasswordInput by remember { mutableStateOf("") }
+    var confirmPasswordInput by remember { mutableStateOf("") }
+    var showDeleteAccountDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -124,7 +137,229 @@ fun SettingsSkeletonScreen(
                 }
             }
 
-            // Expandable Supabase Server Configuration (URL + Publishable/Anon Key)
+            if (cloud.isSignedIn) {
+                Text(
+                    text = "Account connesso: ${cloud.userEmail ?: cloud.userId ?: "Utente"}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "Collezione, raccoglitori, mazzi e impostazioni si sincronizzano automaticamente ad ogni modifica e all'avvio.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                if (cloud.isSyncing || cloud.isAuthBusy) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+
+                cloud.lastSummary?.let { summary ->
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                cloud.lastError?.let { error ->
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = { onSyncCloudNow(false) },
+                        enabled = !cloud.isSyncing && !cloud.isAuthBusy,
+                    ) {
+                        Icon(Icons.Outlined.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text("Sincronizza ora")
+                    }
+                    OutlinedButton(
+                        onClick = { onSyncCloudNow(true) },
+                        enabled = !cloud.isSyncing && !cloud.isAuthBusy,
+                    ) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text("Forza sync completo")
+                    }
+                    OutlinedButton(
+                        onClick = onSignOutCloud,
+                        enabled = !cloud.isSyncing && !cloud.isAuthBusy,
+                    ) {
+                        Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text("Esci")
+                    }
+                }
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    TextButton(
+                        onClick = {
+                            newPasswordInput = ""
+                            confirmPasswordInput = ""
+                            showChangePasswordDialog = true
+                        },
+                        enabled = !cloud.isSyncing && !cloud.isAuthBusy,
+                    ) {
+                        Icon(Icons.Outlined.Password, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.size(4.dp))
+                        Text("Cambia password")
+                    }
+                    TextButton(
+                        onClick = { showDeleteAccountDialog = true },
+                        enabled = !cloud.isSyncing && !cloud.isAuthBusy,
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error,
+                        ),
+                    ) {
+                        Icon(Icons.Outlined.DeleteForever, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.size(4.dp))
+                        Text("Elimina account cloud")
+                    }
+                }
+            } else {
+                Text(
+                    text = "Accedi o crea un account su invito per sincronizzare automaticamente PC e smartphone.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    FilterChip(
+                        selected = !isSignUpMode,
+                        onClick = { isSignUpMode = false },
+                        label = { Text("Accedi") },
+                    )
+                    FilterChip(
+                        selected = isSignUpMode,
+                        onClick = { isSignUpMode = true },
+                        label = { Text("Nuovo account (su invito)") },
+                    )
+                }
+
+                OutlinedTextField(
+                    value = emailInput,
+                    onValueChange = { emailInput = it },
+                    label = { Text("Email") },
+                    leadingIcon = { Icon(Icons.Outlined.MailOutline, contentDescription = null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = passwordInput,
+                    onValueChange = { passwordInput = it },
+                    label = {
+                        Text(
+                            if (isSignUpMode) "Password (min. 8 caratteri)" else "Password",
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
+                    trailingIcon = {
+                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                            Icon(
+                                imageVector = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                contentDescription = if (passwordVisible) "Nascondi password" else "Mostra password",
+                            )
+                        }
+                    },
+                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                if (isSignUpMode) {
+                    OutlinedTextField(
+                        value = inviteCodeInput,
+                        onValueChange = { inviteCodeInput = it.uppercase() },
+                        label = { Text("Codice invito community") },
+                        placeholder = { Text("Es. POD-AMICI-2026") },
+                        supportingText = {
+                            Text("Richiesto per accedere al server della community (opzionale su server self-hosted).")
+                        },
+                        leadingIcon = { Icon(Icons.Outlined.Key, contentDescription = null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                cloud.lastSummary?.let { summary ->
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                cloud.lastError?.let { error ->
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+
+                val minPwdLen = if (isSignUpMode) 8 else 6
+                val canAuth = cloud.config.isConfigured &&
+                    emailInput.trim().contains("@") &&
+                    passwordInput.length >= minPwdLen &&
+                    !cloud.isAuthBusy
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (!isSignUpMode) {
+                        Button(
+                            onClick = { onSignInCloud(emailInput, passwordInput) },
+                            enabled = canAuth,
+                        ) {
+                            if (cloud.isAuthBusy) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Spacer(modifier = Modifier.size(8.dp))
+                            }
+                            Text("Accedi")
+                        }
+                        TextButton(
+                            onClick = { onRequestPasswordReset(emailInput) },
+                            enabled = cloud.config.isConfigured &&
+                                emailInput.trim().contains("@") &&
+                                !cloud.isAuthBusy,
+                        ) {
+                            Text("Password dimenticata?")
+                        }
+                    } else {
+                        Button(
+                            onClick = { onSignUpCloud(emailInput, passwordInput, inviteCodeInput) },
+                            enabled = canAuth,
+                        ) {
+                            if (cloud.isAuthBusy) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Spacer(modifier = Modifier.size(8.dp))
+                            }
+                            Text("Crea account")
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            // Advanced self-hosted server configuration (collapsed by default for community users)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -132,18 +367,22 @@ fun SettingsSkeletonScreen(
             ) {
                 Text(
                     text = if (cloud.config.isConfigured) {
-                        "Server Supabase configurato (${cloud.config.normalizedUrl.removePrefix("https://")})"
+                        "Avanzate · Server cloud personalizzato (self-hosted)"
                     } else {
                         "Configura URL e chiave pubblica Supabase"
                     },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (cloud.config.isConfigured) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (cloud.config.isConfigured) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = { showServerConfig = !showServerConfig }) {
                     Icon(Icons.Outlined.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.size(4.dp))
-                    Text(if (showServerConfig) "Nascondi" else "Modifica")
+                    Text(if (showServerConfig) "Nascondi" else "Avanzate")
                 }
             }
 
@@ -179,145 +418,6 @@ fun SettingsSkeletonScreen(
                     Icon(Icons.Outlined.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.size(6.dp))
                     Text("Salva configurazione server")
-                }
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-            if (cloud.isSignedIn) {
-                Text(
-                    text = "Account connesso: ${cloud.userEmail ?: cloud.userId ?: "Utente"}",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = "Collezione, raccoglitori, mazzi e impostazioni si sincronizzano automaticamente ad ogni modifica e all'avvio.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                if (cloud.isSyncing) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                }
-
-                cloud.lastSummary?.let { summary ->
-                    Text(
-                        text = summary,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                cloud.lastError?.let { error ->
-                    Text(
-                        text = error,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Button(
-                        onClick = { onSyncCloudNow(false) },
-                        enabled = !cloud.isSyncing,
-                    ) {
-                        Icon(Icons.Outlined.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.size(6.dp))
-                        Text("Sincronizza ora")
-                    }
-                    OutlinedButton(
-                        onClick = { onSyncCloudNow(true) },
-                        enabled = !cloud.isSyncing,
-                    ) {
-                        Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.size(6.dp))
-                        Text("Forza sync completo")
-                    }
-                    OutlinedButton(
-                        onClick = onSignOutCloud,
-                        enabled = !cloud.isSyncing,
-                    ) {
-                        Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.size(6.dp))
-                        Text("Esci")
-                    }
-                }
-            } else {
-                Text(
-                    text = "Accedi o crea un account per sincronizzare automaticamente PC e smartphone.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedTextField(
-                    value = emailInput,
-                    onValueChange = { emailInput = it },
-                    label = { Text("Email") },
-                    leadingIcon = { Icon(Icons.Outlined.MailOutline, contentDescription = null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = passwordInput,
-                    onValueChange = { passwordInput = it },
-                    label = { Text("Password (min. 6 caratteri)") },
-                    leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
-                    trailingIcon = {
-                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                            Icon(
-                                imageVector = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                                contentDescription = if (passwordVisible) "Nascondi password" else "Mostra password",
-                            )
-                        }
-                    },
-                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                cloud.lastSummary?.let { summary ->
-                    Text(
-                        text = summary,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                cloud.lastError?.let { error ->
-                    Text(
-                        text = error,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-
-                val canAuth = cloud.config.isConfigured &&
-                    emailInput.trim().contains("@") &&
-                    passwordInput.length >= 6 &&
-                    !cloud.isAuthBusy
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Button(
-                        onClick = { onSignInCloud(emailInput, passwordInput) },
-                        enabled = canAuth,
-                    ) {
-                        if (cloud.isAuthBusy) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                            Spacer(modifier = Modifier.size(8.dp))
-                        }
-                        Text("Accedi")
-                    }
-                    OutlinedButton(
-                        onClick = { onSignUpCloud(emailInput, passwordInput) },
-                        enabled = canAuth,
-                    ) {
-                        Text("Registrati")
-                    }
                 }
             }
         }
@@ -570,6 +670,92 @@ fun SettingsSkeletonScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+
+    if (showChangePasswordDialog) {
+        val passwordsMatch = newPasswordInput.isNotEmpty() && newPasswordInput == confirmPasswordInput
+        val canSave = newPasswordInput.length >= 8 && passwordsMatch && !cloud.isAuthBusy
+        AlertDialog(
+            onDismissRequest = { showChangePasswordDialog = false },
+            title = { Text("Cambia password") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = newPasswordInput,
+                        onValueChange = { newPasswordInput = it },
+                        label = { Text("Nuova password (min. 8 caratteri)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = confirmPasswordInput,
+                        onValueChange = { confirmPasswordInput = it },
+                        label = { Text("Conferma nuova password") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        isError = confirmPasswordInput.isNotEmpty() && !passwordsMatch,
+                        supportingText = if (confirmPasswordInput.isNotEmpty() && !passwordsMatch) {
+                            { Text("Le password non coincidono") }
+                        } else {
+                            null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = canSave,
+                    onClick = {
+                        onChangePassword(newPasswordInput)
+                        showChangePasswordDialog = false
+                        newPasswordInput = ""
+                        confirmPasswordInput = ""
+                    },
+                ) {
+                    Text("Aggiorna")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showChangePasswordDialog = false }) {
+                    Text("Annulla")
+                }
+            },
+        )
+    }
+
+    if (showDeleteAccountDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteAccountDialog = false },
+            title = { Text("Eliminare l'account cloud?") },
+            text = {
+                Text(
+                    "Tutti i tuoi dati salvati sul server cloud (${cloud.userEmail ?: "account corrente"}) " +
+                        "verranno eliminati definitivamente e non potranno essere recuperati.\n\n" +
+                        "I dati locali salvati su questo dispositivo rimarranno intatti.",
+                )
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                    onClick = {
+                        showDeleteAccountDialog = false
+                        onDeleteCloudAccount()
+                    },
+                ) {
+                    Text("Elimina definitivamente")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteAccountDialog = false }) {
+                    Text("Annulla")
+                }
+            },
+        )
     }
 }
 
