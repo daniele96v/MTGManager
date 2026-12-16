@@ -668,6 +668,14 @@ class CatalogRepository(
                 )
             }
         }
+        val effectiveCurrency = if (store == PriceStore.CARDHOARDER) Currency.TIX else displayCurrency
+        uniqueIds.forEach { scryfallId ->
+            if (scryfallId !in result) {
+                StarterSeedData.fallbackMetadataByScryfallId[scryfallId]?.let { fallback ->
+                    result[scryfallId] = fallback.toLookup(effectiveCurrency)
+                }
+            }
+        }
         result
     }
 

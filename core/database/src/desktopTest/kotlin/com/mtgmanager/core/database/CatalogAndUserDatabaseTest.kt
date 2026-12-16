@@ -1,6 +1,7 @@
 package com.mtgmanager.core.database
 
 import com.mtgmanager.core.database.repository.CatalogRepository
+import com.mtgmanager.core.database.repository.StarterSeedData
 import com.mtgmanager.core.database.repository.UserSettingsRepository
 import com.mtgmanager.core.model.AppAccentColor
 import com.mtgmanager.core.model.AppThemeMode
@@ -248,5 +249,47 @@ class CatalogAndUserDatabaseTest {
         val oledNative = settingsRepo.getCurrentSettings()
         assertEquals(AppThemeMode.OLED, oledNative.themeMode)
         assertEquals(AppAccentColor.COBALT, oledNative.accentColor)
+    }
+
+    @Test
+    fun firstRunStarterSeedPopulatesUrzaDeckAndThreeCollectionStaplesOnce() = runTest {
+        val bundle = DesktopDatabaseDriverFactory.createInMemory()
+        val settingsRepo = UserSettingsRepository(bundle.userDatabase, deviceId = "fresh-install")
+        val catalogRepo = CatalogRepository(bundle.catalogDatabase)
+
+        settingsRepo.ensureInitialized(seedStarterContent = true)
+
+        val entries = bundle.userDatabase.userDataQueries.selectAllActiveEntries().executeAsList()
+        assertEquals(3, entries.size)
+        val lookups = catalogRepo.getCardsMetadataByIds(
+            scryfallIds = entries.map { it.scryfall_id },
+            store = PriceStore.CARDMARKET,
+            metric = PriceMetric.TREND,
+            displayCurrency = Currency.EUR,
+        )
+        val stapleNames = entries.map { lookups[it.scryfall_id]?.name }.toSet()
+        assertEquals(setOf("Lightning Bolt", "Sol Ring", "Dark Ritual"), stapleNames)
+
+        val decks = bundle.userDatabase.userDataQueries.selectActiveDecks().executeAsList()
+        assertEquals(1, decks.size)
+        assertEquals("Urza", decks.first().name)
+        val deckCards = bundle.userDatabase.userDataQueries.selectActiveDeckCards(decks.first().id).executeAsList()
+        assertEquals(100L, deckCards.sumOf { it.quantity })
+
+        // Deleting starter deck and calling ensureInitialized again must NOT re-seed it
+        bundle.userDatabase.userDataQueries.upsertDeck(
+            id = StarterSeedData.STARTER_DECK_ID,
+            name = StarterSeedData.STARTER_DECK_NAME,
+            format = StarterSeedData.STARTER_DECK_FORMAT,
+            description = StarterSeedData.STARTER_DECK_DESCRIPTION,
+            cover_scryfall_id = StarterSeedData.STARTER_DECK_COVER_SCRYFALL_ID,
+            color_identity_mask = StarterSeedData.STARTER_DECK_COLOR_MASK,
+            created_at = 1L,
+            updated_at = 999L,
+            deleted_at = 999L,
+            updated_by_device = "fresh-install",
+        )
+        settingsRepo.ensureInitialized(seedStarterContent = true)
+        assertEquals(0, bundle.userDatabase.userDataQueries.selectActiveDecks().executeAsList().size)
     }
 }

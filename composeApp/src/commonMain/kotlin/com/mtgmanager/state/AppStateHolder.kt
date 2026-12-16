@@ -264,7 +264,7 @@ class AppStateHolder(
     init {
         if (userSettingsRepository != null) {
             scope.launch(Dispatchers.IO) {
-                userSettingsRepository.ensureInitialized()
+                userSettingsRepository.ensureInitialized(seedStarterContent = true)
                 val initial = userSettingsRepository.getCurrentSettings()
                 backgroundSyncScheduler?.triggerStartupCheckIfStale(initial.autoUpdateWifiOnly)
             }

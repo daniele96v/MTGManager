@@ -30,11 +30,15 @@ class UserSettingsRepository(
 
     /**
      * Ensures default settings and the 3 standard binders (Collezione, Scambi, Wishlist) exist on first run.
+     * When [seedStarterContent] is true and this is a brand-new installation (`user_settings` did not exist yet),
+     * also seeds the starter Commander deck (Urza, 100 cards) and 3 iconic staples in Collezione Principale
+     * (Lightning Bolt, Sol Ring, Dark Ritual).
      */
-    suspend fun ensureInitialized() = withContext(ioDispatcher) {
+    suspend fun ensureInitialized(seedStarterContent: Boolean = false) = withContext(ioDispatcher) {
         val now = clockMillis()
         db.transaction {
-            if (queries.selectSettings().executeAsOneOrNull() == null) {
+            val isFirstRun = queries.selectSettings().executeAsOneOrNull() == null
+            if (isFirstRun) {
                 queries.upsertSettings(
                     price_provider = PriceStore.DEFAULT.dbKey,
                     price_metric = PriceMetric.TREND.dbKey,
@@ -88,6 +92,68 @@ class UserSettingsRepository(
                     updated_at = now,
                     updated_by_device = deviceId,
                 )
+            }
+
+            if (isFirstRun && seedStarterContent) {
+                StarterSeedData.starterCollectionCards.forEachIndexed { idx, staple ->
+                    val ts = now + idx
+                    queries.upsertCollectionEntry(
+                        id = staple.entryId,
+                        binder_id = StarterSeedData.MAIN_COLLECTION_BINDER_ID,
+                        scryfall_id = staple.scryfallId,
+                        oracle_id = staple.oracleId,
+                        quantity = staple.quantity.toLong(),
+                        finish = "nonfoil",
+                        condition = "NM",
+                        language = "en",
+                        is_altered = 0L,
+                        is_signed = 0L,
+                        is_misprint = 0L,
+                        is_proxy = 0L,
+                        source_binder_id = null,
+                        purchase_price = null,
+                        purchase_currency = null,
+                        purchased_at = null,
+                        notes = null,
+                        created_at = ts,
+                        updated_at = ts,
+                        deleted_at = null,
+                        updated_by_device = deviceId,
+                    )
+                }
+
+                queries.upsertDeck(
+                    id = StarterSeedData.STARTER_DECK_ID,
+                    name = StarterSeedData.STARTER_DECK_NAME,
+                    format = StarterSeedData.STARTER_DECK_FORMAT,
+                    description = StarterSeedData.STARTER_DECK_DESCRIPTION,
+                    cover_scryfall_id = StarterSeedData.STARTER_DECK_COVER_SCRYFALL_ID,
+                    color_identity_mask = StarterSeedData.STARTER_DECK_COLOR_MASK,
+                    created_at = now,
+                    updated_at = now,
+                    deleted_at = null,
+                    updated_by_device = deviceId,
+                )
+
+                StarterSeedData.starterDeckCards.forEachIndexed { idx, card ->
+                    val ts = now + idx
+                    queries.upsertDeckCard(
+                        id = card.deckCardId,
+                        deck_id = StarterSeedData.STARTER_DECK_ID,
+                        scryfall_id = card.scryfallId,
+                        oracle_id = card.oracleId,
+                        board = card.board,
+                        quantity = card.quantity.toLong(),
+                        proxy_quantity = 0L,
+                        finish = "nonfoil",
+                        category_tag = card.categoryTag,
+                        is_proxy = 0L,
+                        created_at = ts,
+                        updated_at = ts,
+                        deleted_at = null,
+                        updated_by_device = deviceId,
+                    )
+                }
             }
         }
     }
