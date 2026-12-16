@@ -19,8 +19,8 @@ data class SupabaseConfig(
     )
 
     companion object {
-        const val DEFAULT_SUPABASE_URL: String = "https://culhncyoalwsurwjpokl.supabase.co"
-        const val DEFAULT_PUBLISHABLE_KEY: String = "sb_publishable_l_8dgN_FxwoWjbUOxjJYmw_dafAMo8_"
+        const val DEFAULT_SUPABASE_URL: String = ""
+        const val DEFAULT_PUBLISHABLE_KEY: String = ""
     }
 }
 

@@ -250,7 +250,11 @@ fun SettingsSkeletonScreen(
                 }
             } else {
                 Text(
-                    text = "Accedi o crea un account su invito per sincronizzare automaticamente PC e smartphone.",
+                    text = if (cloud.config.isConfigured) {
+                        "Accedi o crea un account sul tuo server Supabase per sincronizzare automaticamente PC e smartphone."
+                    } else {
+                        "Collega il tuo progetto Supabase gratuito (Project URL + Publishable Key) per sincronizzare collezione e mazzi tra PC e smartphone. Trovi lo script supabase_setup.sql e la guida nella pagina Release."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -267,7 +271,7 @@ fun SettingsSkeletonScreen(
                     FilterChip(
                         selected = isSignUpMode,
                         onClick = { isSignUpMode = true },
-                        label = { Text("Nuovo account (su invito)") },
+                        label = { Text("Nuovo account") },
                     )
                 }
 
@@ -307,10 +311,10 @@ fun SettingsSkeletonScreen(
                     OutlinedTextField(
                         value = inviteCodeInput,
                         onValueChange = { inviteCodeInput = it.uppercase() },
-                        label = { Text("Codice invito community") },
-                        placeholder = { Text("Es. POD-AMICI-2026") },
+                        label = { Text("Codice invito (opzionale)") },
+                        placeholder = { Text("Lascia vuoto su Supabase personale") },
                         supportingText = {
-                            Text("Richiesto per accedere al server della community (opzionale su server self-hosted).")
+                            Text("Opzionale: necessario solo se il server richiede registrazione su invito.")
                         },
                         leadingIcon = { Icon(Icons.Outlined.Key, contentDescription = null) },
                         singleLine = true,
@@ -393,9 +397,9 @@ fun SettingsSkeletonScreen(
             ) {
                 Text(
                     text = if (cloud.config.isConfigured) {
-                        "Avanzate · Server cloud personalizzato (self-hosted)"
+                        "Server Supabase configurato (${cloud.config.normalizedUrl.removePrefix("https://")})"
                     } else {
-                        "Configura URL e chiave pubblica Supabase"
+                        "1. Configura il tuo server Supabase (Project URL e Publishable Key)"
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = if (cloud.config.isConfigured) {
@@ -408,7 +412,7 @@ fun SettingsSkeletonScreen(
                 TextButton(onClick = { showServerConfig = !showServerConfig }) {
                     Icon(Icons.Outlined.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.size(4.dp))
-                    Text(if (showServerConfig) "Nascondi" else "Avanzate")
+                    Text(if (showServerConfig) "Nascondi" else "Modifica server")
                 }
             }
 
