@@ -1781,7 +1781,7 @@ private fun DeckArtGridCard(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun DeckSummaryCard(
     summary: DeckSummary,
@@ -1838,48 +1838,76 @@ private fun DeckSummaryCard(
                 contentDescription = summary.deck.name,
                 modifier = Modifier.width(40.dp),
             )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = summary.deck.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (summary.unreadAlertCount > 0) {
-                        Badge(containerColor = MaterialTheme.colorScheme.error) {
-                            Text(summary.unreadAlertCount.toString())
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(
+                            text = summary.deck.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (summary.unreadAlertCount > 0) {
+                            Badge(containerColor = MaterialTheme.colorScheme.error) {
+                                Text(summary.unreadAlertCount.toString())
+                            }
                         }
                     }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ColorIdentityRow(colorIdentityMask = summary.deck.colorIdentityMask, pipSize = 14.dp)
-                    if (bracket != null) {
-                        CommanderBracketBadge(bracket = bracket, compact = true)
-                    }
                     Text(
-                        text = "${summary.mainCardCount + summary.commanderCount} carte",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = MoneyFormatter.format(summary.estimatedValue, summary.currency),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        ColorIdentityRow(
+                            colorIdentityMask = summary.deck.colorIdentityMask,
+                            pipSize = 14.dp,
+                            spacing = 3.dp,
+                        )
+                        if (bracket != null) {
+                            CommanderBracketBadge(bracket = bracket, compact = true)
+                        }
+                        Text(
+                            text = "${summary.mainCardCount + summary.commanderCount} carte",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Icon(
+                        imageVector = if (summary.isValid) Icons.Outlined.CheckCircleOutline else Icons.Outlined.ErrorOutline,
+                        contentDescription = if (summary.isValid) "Mazzo valido" else "${summary.errorCount} problemi",
+                        tint = if (summary.isValid) ext.legalFg else ext.bannedFg,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
                 if (summary.isBuiltInCollection) {
                     CollectionDeckStatusBadge(mismatchCount = summary.collectionMismatchCount)
                 }
-            }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = MoneyFormatter.format(summary.estimatedValue, summary.currency),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-                Icon(
-                    imageVector = if (summary.isValid) Icons.Outlined.CheckCircleOutline else Icons.Outlined.ErrorOutline,
-                    contentDescription = if (summary.isValid) "Mazzo valido" else "${summary.errorCount} problemi",
-                    tint = if (summary.isValid) ext.legalFg else ext.bannedFg,
-                    modifier = Modifier.size(16.dp),
-                )
             }
             Box {
                 IconButton(
