@@ -4,6 +4,7 @@ import com.mtgmanager.core.network.supabase.SupabaseInviteSignUpRequest
 import com.mtgmanager.core.network.supabase.SupabaseInviteSignUpResponseDto
 import com.mtgmanager.core.network.supabase.SupabaseRecoverRequest
 import com.mtgmanager.core.network.supabase.SupabaseUpdatePasswordRequest
+import com.mtgmanager.core.network.supabase.SupabaseVerifyOtpRequest
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
@@ -49,5 +50,8 @@ class SupabaseHardeningAuthTest {
 
         val updatePwd = json.encodeToString(SupabaseUpdatePasswordRequest("NewSecurePass99"))
         assertEquals("""{"password":"NewSecurePass99"}""", updatePwd)
+
+        val verifyOtp = json.encodeToString(SupabaseVerifyOtpRequest("player@example.com", "123456"))
+        assertEquals("""{"email":"player@example.com","token":"123456","type":"recovery"}""", verifyOtp)
     }
 }

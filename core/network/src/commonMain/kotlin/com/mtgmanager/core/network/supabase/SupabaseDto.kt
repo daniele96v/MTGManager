@@ -32,6 +32,13 @@ data class SupabaseRecoverRequest(
 )
 
 @Serializable
+data class SupabaseVerifyOtpRequest(
+    val email: String,
+    val token: String,
+    val type: String = "recovery",
+)
+
+@Serializable
 data class SupabaseUpdatePasswordRequest(
     val password: String,
 )

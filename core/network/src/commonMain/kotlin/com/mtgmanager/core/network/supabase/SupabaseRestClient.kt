@@ -122,6 +122,37 @@ class SupabaseRestClient(
         ensureSuccess(response, body)
     }
 
+    /**
+     * Verifies an email recovery OTP code (`{{ .Token }}` from the Reset Password email template)
+     * and returns an authenticated [AuthSession] so the user can set a new password right inside the app.
+     */
+    suspend fun verifyRecoveryOtp(
+        config: SupabaseConfig,
+        email: String,
+        otpToken: String,
+    ): AuthSession {
+        val cleanEmail = email.trim()
+        val response = httpClient.post("${config.normalizedUrl}/auth/v1/verify") {
+            header("apikey", config.publishableKey.trim())
+            contentType(ContentType.Application.Json)
+            setBody(
+                json.encodeToString(
+                    SupabaseVerifyOtpRequest(
+                        email = cleanEmail,
+                        token = otpToken.trim(),
+                        type = "recovery",
+                    ),
+                ),
+            )
+        }
+        val body = response.bodyAsText()
+        ensureSuccess(response, body)
+
+        val dto = json.decodeFromString<SupabaseAuthResponseDto>(body)
+        return dto.toAuthSession(fallbackEmail = cleanEmail)
+            ?: throw SupabaseHttpException(400, "Codice di ripristino non valido o scaduto.")
+    }
+
     suspend fun updatePassword(
         config: SupabaseConfig,
         accessToken: String,

@@ -135,11 +135,47 @@ class CloudSyncEngine(
         _status.update { it.copy(isAuthBusy = true, lastError = null, lastSummary = null) }
         try {
             supabaseClient.requestPasswordReset(config, cleanEmail)
-            val msg = "Se l'account esiste, abbiamo inviato un'email di ripristino a $cleanEmail."
+            val msg = "Se l'account esiste, abbiamo inviato un codice di ripristino a $cleanEmail."
             _status.update { it.copy(isAuthBusy = false, lastSummary = msg) }
             Result.success(msg)
         } catch (t: Throwable) {
             val msg = t.message ?: "Impossibile inviare l'email di ripristino"
+            _status.update { it.copy(isAuthBusy = false, lastError = msg) }
+            Result.failure(t)
+        }
+    }
+
+    suspend fun completePasswordResetWithOtp(
+        email: String,
+        otpCode: String,
+        newPassword: String,
+    ): Result<String> = withContext(ioDispatcher) {
+        val config = _status.value.config
+        if (!config.isConfigured) {
+            return@withContext Result.failure(IllegalStateException("Configurazione server Supabase assente."))
+        }
+        val cleanEmail = email.trim()
+        val cleanCode = otpCode.trim()
+        if (!cleanEmail.contains("@") || cleanCode.length < 6) {
+            val msg = "Inserisci email e codice di ripristino ricevuto via email."
+            _status.update { it.copy(lastError = msg) }
+            return@withContext Result.failure(IllegalArgumentException(msg))
+        }
+        if (newPassword.length < MIN_PASSWORD_LENGTH) {
+            val msg = "La nuova password deve essere lunga almeno $MIN_PASSWORD_LENGTH caratteri."
+            _status.update { it.copy(lastError = msg) }
+            return@withContext Result.failure(IllegalArgumentException(msg))
+        }
+        _status.update { it.copy(isAuthBusy = true, lastError = null, lastSummary = null) }
+        try {
+            val session = supabaseClient.verifyRecoveryOtp(config, cleanEmail, cleanCode)
+            supabaseClient.updatePassword(config, session.accessToken, newPassword)
+            handleAuthenticatedSession(session)
+            val msg = "Password aggiornata! Connesso come ${session.email}"
+            _status.update { it.copy(isAuthBusy = false, lastSummary = msg, lastError = null) }
+            Result.success(msg)
+        } catch (t: Throwable) {
+            val msg = t.message ?: "Codice non valido o scaduto: richiedi un nuovo codice."
             _status.update { it.copy(isAuthBusy = false, lastError = msg) }
             Result.failure(t)
         }
