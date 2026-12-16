@@ -1,6 +1,6 @@
-# Riepilogo Modifiche — Upgrade Architettura, Scanner Android e UI (Stile ManaBox)
+# Riepilogo Modifiche — Upgrade Architettura, Scanner Android e UI (APP_LEGACY)
 
-Questo documento riassume tutte le modifiche implementate su **MTG_manager** per introdurre l'architettura a 6 pilastri per mazzi e collezione, ottimizzare la pipeline Android CameraX dello scanner carte e avvicinare l'interfaccia grafica allo stile semplice, tonale ed elementare di ManaBox.
+Questo documento riassume tutte le modifiche implementate su **MTG_manager** per introdurre l'architettura a 6 pilastri per mazzi e collezione, ottimizzare la pipeline Android CameraX dello scanner carte e avvicinare l'interfaccia grafica a uno stile semplice, tonale ed elementare.
 
 ---
 
@@ -16,7 +16,7 @@ Questo documento riassume tutte le modifiche implementate su **MTG_manager** per
   - vincolo `CHECK ((type = 'deck_binder' AND linked_deck_id IS NOT NULL) OR (type <> 'deck_binder' AND linked_deck_id IS NULL))`
   - indice univoco parziale `idx_binders_linked_deck_active` (relazione 1-a-1 attiva tra un mazzo e il suo contenitore fisico)
   - FK `ON DELETE CASCADE` su `collection_entries(binder_id)` e `deck_cards(deck_id)`.
-- Aggiunta migrazione SQLDelight non distruttiva (`1.sqm`) e migrazione PostgreSQL/Supabase (`002_manabox_collection_decks_and_proxies.sql`).
+- Aggiunta migrazione SQLDelight non distruttiva (`1.sqm`) e migrazione PostgreSQL/Supabase (`002_app_legacy_collection_decks_and_proxies.sql`).
 
 ### Pilastro 3 — Tracciamento `source_binder_id` per smontaggio 1-tap
 - Aggiunta colonna `source_binder_id TEXT` su `collection_entries`.
@@ -60,7 +60,7 @@ Questo documento riassume tutte le modifiche implementate su **MTG_manager** per
 
 ---
 
-## 3. Restyling Grafico Minimale (Stile ManaBox)
+## 3. Restyling Grafico Minimale (APP_LEGACY)
 
 - **Nuovo tema Nero OLED (`AppThemeMode.OLED`)**: sfondo nero puro `#000000` con superfici tonali scure, affiancato a temi Scuro (grafite/carbone neutro), Chiaro e Sistema.
 - **Gerarchia tonale senza rumore visivo**: rimossi i bordi `1.dp` ripetitivi su tile griglia, righe lista e card delle impostazioni, sostituiti da superfici tonali (`surfaceContainerLow` / `surfaceContainerHigh`) con un unico accento coerente.
@@ -81,7 +81,7 @@ Questo documento riassume tutte le modifiche implementate su **MTG_manager** per
 ### Nuovi file (4)
 - `core/model/src/commonMain/kotlin/com/mtgmanager/core/model/CollectionDeckModels.kt`
 - `core/database/src/commonMain/sqldelight/user/com/mtgmanager/core/database/user/1.sqm`
-- `supabase/migrations/002_manabox_collection_decks_and_proxies.sql`
+- `supabase/migrations/002_app_legacy_collection_decks_and_proxies.sql`
 - `composeApp/src/commonMain/kotlin/com/mtgmanager/screens/CollectionDeckDialogs.kt`
 
 ### File modificati (32)
@@ -143,4 +143,4 @@ Questo documento riassume tutte le modifiche implementate su **MTG_manager** per
   - `:composeApp:desktopTest`
   - `:composeApp:compileDebugKotlinAndroid`
 
-> **Nota per Cloud Sync (Supabase)**: se utilizzi la sincronizzazione cloud, esegui il file `supabase/migrations/002_manabox_collection_decks_and_proxies.sql` nello SQL Editor del tuo progetto Supabase.
+> **Nota per Cloud Sync (Supabase)**: se utilizzi la sincronizzazione cloud, esegui il file `supabase/migrations/002_app_legacy_collection_decks_and_proxies.sql` nello SQL Editor del tuo progetto Supabase.
