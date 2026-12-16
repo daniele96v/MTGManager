@@ -106,7 +106,8 @@ import com.mtgmanager.core.ui.components.ColorIdentityRow
 import com.mtgmanager.core.ui.components.FlippableCardArtwork
 import com.mtgmanager.core.ui.components.GridSizeSelector
 import com.mtgmanager.core.ui.components.LegalityBadge
-import com.mtgmanager.core.ui.components.ManaPip
+import com.mtgmanager.core.ui.components.ManaCostRow
+import com.mtgmanager.core.ui.components.ManaSymbolToggle
 import com.mtgmanager.core.ui.components.PriceBadge
 import com.mtgmanager.platform.PlatformBackHandler
 import com.mtgmanager.preview.Fase1PreviewCards
@@ -440,17 +441,20 @@ private fun QuickFilterBar(
             .horizontalScroll(rememberScrollState()),
     ) {
         ManaColor.entries.forEach { color ->
-            val selected = (filter.selectedColorsMask and color.bit) != 0
-            ManaToggleButton(
+            val selected = filter.colorMatchMode != ColorMatchMode.COLORLESS &&
+                (filter.selectedColorsMask and color.bit) != 0
+            ManaSymbolToggle(
                 color = color,
                 selected = selected,
                 onClick = { onToggleColor(color) },
+                size = 30.dp,
             )
         }
-        ManaToggleButton(
+        ManaSymbolToggle(
             color = null,
             selected = filter.colorMatchMode == ColorMatchMode.COLORLESS,
             onClick = onToggleColorless,
+            size = 30.dp,
         )
 
         Spacer(modifier = Modifier.width(4.dp))
@@ -511,29 +515,6 @@ private fun QuickFilterBar(
                 Text("Reset")
             }
         }
-    }
-}
-
-@Composable
-private fun ManaToggleButton(
-    color: ManaColor?,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(30.dp)
-            .clip(CircleShape)
-            .border(
-                width = if (selected) 2.dp else 1.dp,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                shape = CircleShape,
-            )
-            .clickable(onClick = onClick)
-            .alpha(if (selected) 1f else 0.55f),
-    ) {
-        ManaPip(color = color, size = 22.dp)
     }
 }
 
@@ -902,7 +883,10 @@ private fun RealCatalogCardDetailPane(
 
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (!displayedMana.isNullOrBlank()) {
-                        AssistChip(onClick = {}, label = { Text(displayedMana) })
+                        AssistChip(
+                            onClick = {},
+                            label = { ManaCostRow(manaCost = displayedMana, symbolSize = 16.dp) },
+                        )
                     }
                     if (!displayedPower.isNullOrBlank() && !displayedToughness.isNullOrBlank()) {
                         AssistChip(onClick = {}, label = { Text("$displayedPower / $displayedToughness") })

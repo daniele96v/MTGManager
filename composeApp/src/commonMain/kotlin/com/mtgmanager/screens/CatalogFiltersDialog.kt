@@ -32,9 +32,9 @@ import com.mtgmanager.core.model.CatalogSearchFilter
 import com.mtgmanager.core.model.CatalogSortOption
 import com.mtgmanager.core.model.ColorMatchMode
 import com.mtgmanager.core.model.Currency
-import com.mtgmanager.core.model.ManaColor
 import com.mtgmanager.core.model.MtgFormat
 import com.mtgmanager.core.model.SetRecord
+import com.mtgmanager.core.ui.components.ManaColorFilterRow
 
 private val CommonCardTypes = listOf(
     "Creature",
@@ -88,24 +88,27 @@ fun CatalogFiltersDialog(
             ) {
                 // Colors & Match Mode
                 Text("Colori & Identità Colore", style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ManaColor.entries.forEach { color ->
-                        val selected = (draft.selectedColorsMask and color.bit) != 0
-                        FilterChip(
-                            selected = selected,
-                            onClick = {
-                                val nextMask = draft.selectedColorsMask xor color.bit
-                                val nextMode = if (draft.colorMatchMode == ColorMatchMode.COLORLESS) {
-                                    ColorMatchMode.ANY
-                                } else {
-                                    draft.colorMatchMode
-                                }
-                                draft = draft.copy(selectedColorsMask = nextMask, colorMatchMode = nextMode)
-                            },
-                            label = { Text("${color.code} · ${color.labelIt}") },
-                        )
-                    }
-                }
+                ManaColorFilterRow(
+                    selectedColorsMask = draft.selectedColorsMask,
+                    colorlessSelected = draft.colorMatchMode == ColorMatchMode.COLORLESS,
+                    onToggleColor = { color ->
+                        val nextMask = draft.selectedColorsMask xor color.bit
+                        val nextMode = if (draft.colorMatchMode == ColorMatchMode.COLORLESS) {
+                            ColorMatchMode.ANY
+                        } else {
+                            draft.colorMatchMode
+                        }
+                        draft = draft.copy(selectedColorsMask = nextMask, colorMatchMode = nextMode)
+                    },
+                    onToggleColorless = {
+                        draft = if (draft.colorMatchMode == ColorMatchMode.COLORLESS) {
+                            draft.copy(colorMatchMode = ColorMatchMode.ANY)
+                        } else {
+                            draft.copy(selectedColorsMask = 0, colorMatchMode = ColorMatchMode.COLORLESS)
+                        }
+                    },
+                    iconSize = 38.dp,
+                )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ColorMatchMode.entries.forEach { mode ->
                         FilterChip(

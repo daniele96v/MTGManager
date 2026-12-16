@@ -71,6 +71,7 @@ import com.mtgmanager.core.ui.components.CardZoomLightbox
 import com.mtgmanager.core.ui.components.ColorIdentityRow
 import com.mtgmanager.core.ui.components.FlippableCardArtwork
 import com.mtgmanager.core.ui.components.LegalityBadge
+import com.mtgmanager.core.ui.components.ManaCostRow
 
 /**
  * In-place overlay card inspector & printing/version selector opened directly over Decks or Collection
@@ -378,7 +379,12 @@ fun CardInspectorOverlayDialog(
                                             }
                                         }
                                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            if (!displayedMana.isNullOrBlank()) AssistChip(onClick = {}, label = { Text(displayedMana) })
+                                            if (!displayedMana.isNullOrBlank()) {
+                                                AssistChip(
+                                                    onClick = {},
+                                                    label = { ManaCostRow(manaCost = displayedMana, symbolSize = 16.dp) },
+                                                )
+                                            }
                                             if (!displayedPower.isNullOrBlank() && !displayedToughness.isNullOrBlank()) {
                                                 AssistChip(onClick = {}, label = { Text("$displayedPower / $displayedToughness") })
                                             }
