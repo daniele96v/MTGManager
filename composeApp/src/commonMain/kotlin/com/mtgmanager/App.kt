@@ -222,6 +222,7 @@ fun MtgManagerApp(
                         onDeckCardSearchChange = stateHolder::updateDeckCardSearchQuery,
                         onCheckLegalityNow = stateHolder::checkDecksLegalityNow,
                         onDismissAlert = stateHolder::dismissLegalityAlert,
+                        onDismissAllAlerts = stateHolder::dismissAllLegalityAlerts,
                         onOpenImport = { stateHolder.setManualImportOpen(true) },
                         onExportSelectedDeck = {
                             val export = stateHolder.buildSelectedDeckTxtExport()

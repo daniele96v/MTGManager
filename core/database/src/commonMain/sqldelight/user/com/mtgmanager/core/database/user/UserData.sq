@@ -504,6 +504,11 @@ UPDATE deck_legality_alerts
 SET dismissed_at = ?
 WHERE id = ?;
 
+dismissAllLegalityAlerts:
+UPDATE deck_legality_alerts
+SET dismissed_at = ?, is_read = 1
+WHERE dismissed_at IS NULL;
+
 -- ============================================================================
 -- Fase 6: Cloud Sync Outbox, Cursor State & Full-Table Snapshots
 -- ============================================================================

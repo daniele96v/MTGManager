@@ -1074,6 +1074,13 @@ class AppStateHolder(
         }
     }
 
+    fun dismissAllLegalityAlerts() {
+        val repo = deckRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            repo.dismissAllAlerts()
+        }
+    }
+
     // =========================================================================
     // Drag & Drop + TXT / CSV Import & Export
     // =========================================================================

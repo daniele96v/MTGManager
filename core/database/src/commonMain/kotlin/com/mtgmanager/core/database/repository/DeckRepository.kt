@@ -107,9 +107,16 @@ class DeckRepository(
 
             val issues = DeckRuleValidator.validate(deck.format, views)
             val errorCount = issues.count { it.severity == ValidationSeverity.ERROR }
-            val coverUrl = deck.coverScryfallId?.let { lookups[it]?.imageUriNormal ?: lookups[it]?.imageUriSmall }
+            val coverCardId = deck.coverScryfallId
+                ?: views.firstOrNull { it.entry.board == DeckBoard.COMMANDER }?.entry?.scryfallId
+                ?: views.firstOrNull()?.entry?.scryfallId
+            val coverLookup = coverCardId?.let { lookups[it] }
+            val coverUrl = coverLookup?.imageUriNormal ?: coverLookup?.imageUriSmall
                 ?: views.firstOrNull { it.entry.board == DeckBoard.COMMANDER }?.imageUriSmall
                 ?: views.firstOrNull()?.imageUriSmall
+            val coverArtCropUrl = coverLookup?.imageUriArtCrop
+                ?: views.firstOrNull { it.entry.board == DeckBoard.COMMANDER }?.let { lookups[it.entry.scryfallId]?.imageUriArtCrop }
+                ?: views.firstOrNull()?.let { lookups[it.entry.scryfallId]?.imageUriArtCrop }
 
             val linkedBinderId = deckBinderByDeckId[deck.id]
             val mismatchCount = if (linkedBinderId != null) {
@@ -138,6 +145,7 @@ class DeckRepository(
                 estimatedValue = views.filter { it.entry.board != DeckBoard.MAYBEBOARD }.sumOf { it.totalPrice ?: 0.0 },
                 currency = currency,
                 coverImageUri = coverUrl,
+                coverArtCropUri = coverArtCropUrl,
                 isValid = errorCount == 0,
                 errorCount = errorCount,
                 unreadAlertCount = unreadAlertsByDeck[deck.id]?.size ?: 0,
@@ -659,6 +667,10 @@ class DeckRepository(
         queries.dismissLegalityAlert(clockMillis(), alertId)
     }
 
+    suspend fun dismissAllAlerts() = withContext(ioDispatcher) {
+        queries.dismissAllLegalityAlerts(clockMillis())
+    }
+
     suspend fun reconcileAllDecksLegality(): Int = withContext(ioDispatcher) {
         val decks = queries.selectActiveDecks().executeAsList().map { it.toModel() }
         var totalNewAlerts = 0
@@ -692,20 +704,26 @@ class DeckRepository(
             metric = PriceMetric.TREND,
             displayCurrency = Currency.EUR,
         )
-        val nameByOracle = deckCards.associate { c -> c.oracleId to (cardMeta[c.scryfallId]?.name ?: c.scryfallId) }
+        val oracleNames = catalogRepository.getCardNamesByOracleIds(oracleIds)
+        val nameByOracle = deckCards.associate { c ->
+            c.oracleId to (cardMeta[c.scryfallId]?.name ?: oracleNames[c.oracleId])
+        }
 
         var newAlerts = 0
         userDb.transaction {
             oracleIds.forEach { oracleId ->
-                val currentStatus = currentLegalities[oracleId] ?: LegalityStatus.NOT_LEGAL
+                // Never treat a card missing from the local catalog as NOT_LEGAL (prevents false
+                // "Non legale -> Legale" alerts when cloud decks sync before a catalog update).
+                val currentStatus = currentLegalities[oracleId] ?: return@forEach
                 val previous = snapshots[oracleId]?.last_known_status?.let(LegalityStatus::fromDbKey)
 
-                if (previous != null && previous != currentStatus) {
+                val resolvedName = nameByOracle[oracleId]
+                if (previous != null && previous != currentStatus && !resolvedName.isNullOrBlank()) {
                     queries.insertLegalityAlert(
                         id = generateUuidV7(),
                         deck_id = deck.id,
                         oracle_id = oracleId,
-                        card_name = nameByOracle[oracleId] ?: oracleId,
+                        card_name = resolvedName,
                         format = deck.format.dbKey,
                         previous_status = previous.dbKey,
                         new_status = currentStatus.dbKey,

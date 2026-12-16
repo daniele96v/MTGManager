@@ -113,6 +113,7 @@ data class DeckSummary(
     val estimatedValue: Double,
     val currency: Currency,
     val coverImageUri: String?,
+    val coverArtCropUri: String? = null,
     val isValid: Boolean,
     val errorCount: Int,
     val unreadAlertCount: Int,

@@ -526,10 +526,17 @@ SELECT
     c.colors_mask,
     c.color_identity_mask,
     c.image_uri_small,
-    c.image_uri_normal
+    c.image_uri_normal,
+    c.image_uri_art_crop
 FROM cards c
 LEFT JOIN sets s ON s.code = c.set_code
 WHERE c.scryfall_id IN ?;
+
+selectCardNamesByOracleIds:
+SELECT oracle_id, name
+FROM cards
+WHERE oracle_id IN ?
+GROUP BY oracle_id;
 
 selectPricesForCardsAndProvider:
 SELECT * FROM card_prices

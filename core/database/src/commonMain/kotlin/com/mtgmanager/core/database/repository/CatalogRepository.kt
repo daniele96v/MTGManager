@@ -61,6 +61,7 @@ data class CatalogCardLookup(
     val colorIdentityMask: Int,
     val imageUriSmall: String?,
     val imageUriNormal: String?,
+    val imageUriArtCrop: String? = null,
     val pricesByFinish: Map<CardFinish, Double?>,
     val priceCurrency: Currency,
 ) {
@@ -654,6 +655,7 @@ class CatalogRepository(
                     colorIdentityMask = row.color_identity_mask.toInt(),
                     imageUriSmall = row.image_uri_small,
                     imageUriNormal = row.image_uri_normal,
+                    imageUriArtCrop = row.image_uri_art_crop,
                     pricesByFinish = mapOf(
                         CardFinish.NONFOIL to (pricesByCardFinish[row.scryfall_id to CardFinish.NONFOIL]?.first),
                         CardFinish.FOIL to (pricesByCardFinish[row.scryfall_id to CardFinish.FOIL]?.first),
@@ -680,6 +682,22 @@ class CatalogRepository(
             ).executeAsList().forEach { row ->
                 result[row.oracle_id] = LegalityStatus.fromDbKey(row.status)
             }
+        }
+        result
+    }
+
+    suspend fun getCardNamesByOracleIds(
+        oracleIds: Collection<String>,
+    ): Map<String, String> = withContext(ioDispatcher) {
+        val unique = oracleIds.filter { it.isNotBlank() }.distinct()
+        if (unique.isEmpty()) return@withContext emptyMap()
+        val result = HashMap<String, String>(unique.size)
+        unique.chunked(400).forEach { chunk ->
+            queries.selectCardNamesByOracleIds(oracle_id = chunk)
+                .executeAsList()
+                .forEach { row ->
+                    result[row.oracle_id] = row.name
+                }
         }
         result
     }

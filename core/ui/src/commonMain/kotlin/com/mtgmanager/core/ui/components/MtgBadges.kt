@@ -72,11 +72,12 @@ fun ManaPip(
 fun ColorIdentityRow(
     colorIdentityMask: Int,
     pipSize: Dp = 20.dp,
+    spacing: Dp = 4.dp,
     modifier: Modifier = Modifier,
 ) {
     val colors = ManaColor.fromMask(colorIdentityMask)
     Row(
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(spacing),
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier,
     ) {

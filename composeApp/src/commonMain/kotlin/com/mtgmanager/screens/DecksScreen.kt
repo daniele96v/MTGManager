@@ -2,6 +2,7 @@ package com.mtgmanager.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,6 +29,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -45,6 +48,8 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.NotificationsActive
@@ -84,14 +89,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.SubcomposeAsyncImage
 import com.mtgmanager.core.model.CardSortAndGroupEngine
 import com.mtgmanager.core.model.CardSortOption
 import com.mtgmanager.core.model.CatalogCardSummary
@@ -176,6 +187,7 @@ fun DecksScreen(
     onDeckCardSearchChange: (String) -> Unit,
     onCheckLegalityNow: () -> Unit,
     onDismissAlert: (String) -> Unit,
+    onDismissAllAlerts: () -> Unit = {},
     onOpenImport: () -> Unit,
     onExportSelectedDeck: () -> Unit,
     onInspectDeckCard: (deckCardId: String, scryfallId: String) -> Unit,
@@ -229,111 +241,290 @@ fun DecksScreen(
     var sortAscending by remember { mutableStateOf(CardSortOption.NAME.defaultAscending) }
     var inDeckFilter by remember(effectiveDeck?.deck?.id) { mutableStateOf("") }
 
+    // Master deck list state: 2-column full-art grid on Android mobile (ManaBox-inspired), list on Desktop sidebar
+    var isDeckArtGrid by remember(widthClass.supportsMasterDetail) {
+        mutableStateOf(!widthClass.supportsMasterDetail)
+    }
+    var deckListSearch by remember { mutableStateOf("") }
+    val filteredDeckSummaries = remember(deckSummaries, deckListSearch) {
+        val q = deckListSearch.trim()
+        if (q.isEmpty()) {
+            deckSummaries
+        } else {
+            deckSummaries.filter { summary ->
+                summary.deck.name.contains(q, ignoreCase = true) ||
+                    summary.deck.format.displayName.contains(q, ignoreCase = true)
+            }
+        }
+    }
+
     MasterDetailLayout(
         hasSelection = selectedDeckId != null && effectiveDeck != null,
         masterWeight = 0.27f,
         masterPane = {
-            LazyColumn(
-                contentPadding = PaddingValues(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                item {
+            val renderHeader: @Composable () -> Unit = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Mazzi",
+                            style = if (widthClass.supportsMasterDetail) {
+                                MaterialTheme.typography.headlineMedium
+                            } else {
+                                MaterialTheme.typography.headlineSmall
+                            },
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "${deckSummaries.size} mazzi",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Row(
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Mazzi", style = MaterialTheme.typography.headlineMedium)
+                        if (hasCameraScanner) {
+                            IconButton(
+                                onClick = onOpenScanner,
+                                modifier = Modifier.size(36.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CameraAlt,
+                                    contentDescription = "Scansiona carta nel mazzo",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = onOpenImport,
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.UploadFile,
+                                contentDescription = "Importa mazzo TXT/CSV",
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        if (!widthClass.supportsMasterDetail && deckSummaries.isNotEmpty()) {
+                            IconButton(
+                                onClick = { isDeckArtGrid = !isDeckArtGrid },
+                                modifier = Modifier.size(36.dp),
+                            ) {
+                                Icon(
+                                    imageVector = if (isDeckArtGrid) {
+                                        Icons.AutoMirrored.Outlined.ViewList
+                                    } else {
+                                        Icons.Outlined.GridView
+                                    },
+                                    contentDescription = if (isDeckArtGrid) "Vista lista" else "Vista griglia",
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(2.dp))
+                        FilledTonalButton(
+                            onClick = { showDeckEditor = true },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.height(34.dp),
+                        ) {
+                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Nuovo", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+            }
+
+            val renderSearchBar: @Composable () -> Unit = {
+                OutlinedTextField(
+                    value = deckListSearch,
+                    onValueChange = { deckListSearch = it },
+                    placeholder = {
+                        Text(
+                            text = "Cerca mazzi…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    trailingIcon = {
+                        if (deckListSearch.isNotEmpty()) {
+                            IconButton(
+                                onClick = { deckListSearch = "" },
+                                modifier = Modifier.size(28.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = "Pulisci ricerca",
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            val renderEmptyState: @Composable () -> Unit = {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(20.dp),
+                    ) {
+                        Icon(
+                            Icons.Outlined.Style,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(34.dp),
+                        )
+                        if (deckSummaries.isEmpty()) {
+                            Text("Nessun mazzo", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = "${deckSummaries.size} mazzi salvati",
+                                text = "Crea un mazzo o trascina qui un file .txt/.csv per importarlo automaticamente.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (hasCameraScanner) {
-                                IconButton(onClick = onOpenScanner) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.CameraAlt,
-                                        contentDescription = "Scansiona carta nel mazzo",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
+                            Button(onClick = { showDeckEditor = true }) {
+                                Text("Crea mazzo")
                             }
-                            IconButton(onClick = onOpenImport) {
-                                Icon(Icons.Outlined.UploadFile, contentDescription = "Importa mazzo TXT/CSV")
-                            }
-                            FilledTonalButton(
-                                onClick = { showDeckEditor = true },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                            ) {
-                                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.size(4.dp))
-                                Text("Nuovo")
+                        } else {
+                            Text("Nessun risultato", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = "Nessun mazzo corrisponde a \"$deckListSearch\".",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            TextButton(onClick = { deckListSearch = "" }) {
+                                Text("Mostra tutti i mazzi")
                             }
                         }
                     }
                 }
+            }
 
-                if (legalityAlerts.isNotEmpty()) {
-                    item {
-                        LegalityAlertsBox(
-                            alerts = legalityAlerts,
-                            onOpenDeck = onSelectDeck,
-                            onDismissAlert = onDismissAlert,
-                        )
+            if (isDeckArtGrid && !widthClass.supportsMasterDetail) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    item(key = "decks-hdr", span = { GridItemSpan(maxLineSpan) }) {
+                        renderHeader()
                     }
-                }
-
-                if (deckSummaries.isEmpty()) {
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.padding(20.dp),
-                            ) {
-                                Icon(Icons.Outlined.Style, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp))
-                                Text("Nessun mazzo", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    text = "Crea un mazzo o trascina qui un file .txt/.csv per importarlo automaticamente.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Button(onClick = { showDeckEditor = true }) {
-                                    Text("Crea mazzo")
-                                }
-                            }
+                    if (deckSummaries.isNotEmpty()) {
+                        item(key = "decks-search", span = { GridItemSpan(maxLineSpan) }) {
+                            renderSearchBar()
                         }
                     }
-                } else {
-                    items(deckSummaries, key = { it.deck.id }) { summary ->
-                        val isSelected = summary.deck.id == effectiveDeck?.deck?.id && widthClass.supportsMasterDetail
-                        val resolvedBracket = deckBracketAnalyses[summary.deck.id]?.calculatedBracket
-                            ?: summary.estimatedBracket
-                        DeckSummaryCard(
-                            summary = summary,
-                            bracket = if (summary.deck.format.usesCommander) resolvedBracket else null,
-                            selected = isSelected,
-                            onClick = { onSelectDeck(summary.deck.id) },
-                            onDuplicate = { onDuplicateDeck(summary.deck.id) },
-                            onCopyListTxt = { onCopyDeckListTxt(summary.deck.id) },
-                            onRename = { editingDeck = summary.deck },
-                            onDeleteOrDisassemble = {
-                                if (summary.isBuiltInCollection) {
-                                    onOpenDisassembleCollectionDeck(summary.deck.id)
-                                } else {
-                                    deckPendingDelete = summary
-                                }
-                            },
-                        )
+                    if (legalityAlerts.isNotEmpty()) {
+                        item(key = "decks-alerts", span = { GridItemSpan(maxLineSpan) }) {
+                            LegalityAlertsBox(
+                                alerts = legalityAlerts,
+                                onOpenDeck = onSelectDeck,
+                                onDismissAlert = onDismissAlert,
+                                onDismissAllAlerts = onDismissAllAlerts,
+                            )
+                        }
+                    }
+                    if (filteredDeckSummaries.isEmpty()) {
+                        item(key = "decks-empty", span = { GridItemSpan(maxLineSpan) }) {
+                            renderEmptyState()
+                        }
+                    } else {
+                        items(filteredDeckSummaries, key = { it.deck.id }) { summary ->
+                            val resolvedBracket = deckBracketAnalyses[summary.deck.id]?.calculatedBracket
+                                ?: summary.estimatedBracket
+                            DeckArtGridCard(
+                                summary = summary,
+                                bracket = if (summary.deck.format.usesCommander) resolvedBracket else null,
+                                onClick = { onSelectDeck(summary.deck.id) },
+                                onDuplicate = { onDuplicateDeck(summary.deck.id) },
+                                onCopyListTxt = { onCopyDeckListTxt(summary.deck.id) },
+                                onRename = { editingDeck = summary.deck },
+                                onDeleteOrDisassemble = {
+                                    if (summary.isBuiltInCollection) {
+                                        onOpenDisassembleCollectionDeck(summary.deck.id)
+                                    } else {
+                                        deckPendingDelete = summary
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    item(key = "decks-hdr") {
+                        renderHeader()
+                    }
+                    if (deckSummaries.isNotEmpty()) {
+                        item(key = "decks-search") {
+                            renderSearchBar()
+                        }
+                    }
+                    if (legalityAlerts.isNotEmpty()) {
+                        item(key = "decks-alerts") {
+                            LegalityAlertsBox(
+                                alerts = legalityAlerts,
+                                onOpenDeck = onSelectDeck,
+                                onDismissAlert = onDismissAlert,
+                                onDismissAllAlerts = onDismissAllAlerts,
+                            )
+                        }
+                    }
+                    if (filteredDeckSummaries.isEmpty()) {
+                        item(key = "decks-empty") {
+                            renderEmptyState()
+                        }
+                    } else {
+                        items(filteredDeckSummaries, key = { it.deck.id }) { summary ->
+                            val isSelected = summary.deck.id == effectiveDeck?.deck?.id && widthClass.supportsMasterDetail
+                            val resolvedBracket = deckBracketAnalyses[summary.deck.id]?.calculatedBracket
+                                ?: summary.estimatedBracket
+                            DeckSummaryCard(
+                                summary = summary,
+                                bracket = if (summary.deck.format.usesCommander) resolvedBracket else null,
+                                selected = isSelected,
+                                onClick = { onSelectDeck(summary.deck.id) },
+                                onDuplicate = { onDuplicateDeck(summary.deck.id) },
+                                onCopyListTxt = { onCopyDeckListTxt(summary.deck.id) },
+                                onRename = { editingDeck = summary.deck },
+                                onDeleteOrDisassemble = {
+                                    if (summary.isBuiltInCollection) {
+                                        onOpenDisassembleCollectionDeck(summary.deck.id)
+                                    } else {
+                                        deckPendingDelete = summary
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -1158,52 +1349,426 @@ private fun LegalityAlertsBox(
     alerts: List<DeckLegalityAlertModel>,
     onOpenDeck: (String) -> Unit,
     onDismissAlert: (String) -> Unit,
+    onDismissAllAlerts: () -> Unit,
 ) {
     val ext = MtgTheme.extendedColors
+    var expanded by remember { mutableStateOf(false) }
+
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = ext.bannedBg,
         border = BorderStroke(1.dp, ext.bannedFg.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded },
             ) {
-                Icon(Icons.Outlined.NotificationsActive, contentDescription = null, tint = ext.bannedFg, modifier = Modifier.size(20.dp))
+                Icon(
+                    imageVector = Icons.Outlined.NotificationsActive,
+                    contentDescription = null,
+                    tint = ext.bannedFg,
+                    modifier = Modifier.size(18.dp),
+                )
                 Text(
-                    text = "Alert Cambio Legalità (${alerts.size})",
-                    style = MaterialTheme.typography.titleSmall,
+                    text = "Alert Legalità (${alerts.size})",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
                     color = ext.bannedFg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    onClick = onDismissAllAlerts,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier.height(28.dp),
+                ) {
+                    Text(
+                        text = "Chiudi tutti",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ext.bannedFg,
+                    )
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                    contentDescription = if (expanded) "Comprimi alert" else "Espandi alert",
+                    tint = ext.bannedFg,
+                    modifier = Modifier.size(18.dp),
                 )
             }
-            alerts.take(5).forEach { alert ->
+            if (expanded) {
+                HorizontalDivider(color = ext.bannedFg.copy(alpha = 0.25f))
+                alerts.take(15).forEach { alert ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenDeck(alert.deckId) },
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${alert.cardName} (${alert.deckName})",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "${alert.format.displayName}: ${alert.previousStatus.labelIt} → ${alert.newStatus.labelIt}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IconButton(onClick = { onDismissAlert(alert.id) }, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Chiudi alert", modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+                if (alerts.size > 15) {
+                    Text(
+                        text = "… e altri ${alerts.size - 15} alert",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeckQuickActionsMenu(
+    expanded: Boolean,
+    isBuiltInCollection: Boolean,
+    onDismiss: () -> Unit,
+    onDuplicate: () -> Unit,
+    onCopyListTxt: () -> Unit,
+    onRename: () -> Unit,
+    onDeleteOrDisassemble: () -> Unit,
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+    ) {
+        DropdownMenuItem(
+            text = { Text("Duplica mazzo") },
+            leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
+            onClick = {
+                onDismiss()
+                onDuplicate()
+            },
+        )
+        DropdownMenuItem(
+            text = { Text("Copia lista (TXT)") },
+            leadingIcon = { Icon(Icons.Outlined.Description, contentDescription = null) },
+            onClick = {
+                onDismiss()
+                onCopyListTxt()
+            },
+        )
+        DropdownMenuItem(
+            text = { Text("Rinomina / Formato") },
+            leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
+            onClick = {
+                onDismiss()
+                onRename()
+            },
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        DropdownMenuItem(
+            text = {
+                Text(
+                    text = if (isBuiltInCollection) "Smonta per eliminare" else "Elimina mazzo",
+                    color = MaterialTheme.colorScheme.error,
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Outlined.DeleteOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            },
+            onClick = {
+                onDismiss()
+                onDeleteOrDisassemble()
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DeckArtGridCard(
+    summary: DeckSummary,
+    bracket: CommanderBracket?,
+    onClick: () -> Unit,
+    onDuplicate: () -> Unit,
+    onCopyListTxt: () -> Unit,
+    onRename: () -> Unit,
+    onDeleteOrDisassemble: () -> Unit,
+) {
+    val ext = MtgTheme.extendedColors
+    val haptic = LocalHapticFeedback.current
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    val artUrl = summary.coverArtCropUri?.takeIf { it.isNotBlank() } ?: summary.coverImageUri
+    val isArtCrop = !summary.coverArtCropUri.isNullOrBlank()
+    val shortFormat = summary.deck.format.displayName.substringBefore(" / ")
+    val totalCards = summary.mainCardCount + summary.commanderCount
+
+    Card(
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1.36f)
+            .pointerInput(summary.deck.id) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                            event.changes.forEach { it.consume() }
+                            menuExpanded = true
+                        }
+                    }
+                }
+            }
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    menuExpanded = true
+                },
+            ),
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Full-bleed commander/cover art background
+            if (!artUrl.isNullOrBlank()) {
+                SubcomposeAsyncImage(
+                    model = artUrl,
+                    contentDescription = summary.deck.name,
+                    contentScale = ContentScale.Crop,
+                    alignment = if (isArtCrop) Alignment.Center else Alignment.TopCenter,
+                    modifier = Modifier.fillMaxSize(),
+                    loading = {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(
+                                            MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            MaterialTheme.colorScheme.surfaceContainerLowest,
+                                        ),
+                                    ),
+                                ),
+                        )
+                    },
+                    error = {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Style,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
+                                modifier = Modifier.size(34.dp),
+                            )
+                        }
+                    },
+                )
+            } else {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    MaterialTheme.colorScheme.surfaceContainerLowest,
+                                ),
+                            ),
+                        ),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Style,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f),
+                        modifier = Modifier.size(36.dp),
+                    )
+                }
+            }
+
+            // Top & bottom contrast scrims for crisp readability over any artwork
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Black.copy(alpha = 0.78f),
+                            0.36f to Color.Black.copy(alpha = 0.24f),
+                            0.62f to Color.Black.copy(alpha = 0.14f),
+                            1.0f to Color.Black.copy(alpha = 0.86f),
+                        ),
+                    ),
+            )
+
+            // Foreground overlay content
+            Column(
+                verticalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 9.dp, vertical = 8.dp),
+            ) {
+                // Top row: Name + Format/Count + Bracket/Collection badges + quick-actions menu
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(
+                            text = summary.deck.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Text(
+                                text = "$shortFormat · $totalCards",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                color = Color.White.copy(alpha = 0.84f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (bracket != null) {
+                                CommanderBracketBadge(bracket = bracket, compact = true)
+                            }
+                        }
+                        if (summary.isBuiltInCollection) {
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = ext.legalBg.copy(alpha = 0.92f),
+                            ) {
+                                Text(
+                                    text = if (summary.collectionMismatchCount > 0) {
+                                        "In Coll. (${summary.collectionMismatchCount}!)"
+                                    } else {
+                                        "In Coll."
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                    color = ext.legalFg,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    Box(contentAlignment = Alignment.TopEnd) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            if (summary.unreadAlertCount > 0) {
+                                Badge(containerColor = MaterialTheme.colorScheme.error) {
+                                    Text(
+                                        text = summary.unreadAlertCount.toString(),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                    )
+                                }
+                            }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.42f))
+                                    .clickable { menuExpanded = true },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.MoreVert,
+                                    contentDescription = "Azioni mazzo",
+                                    tint = Color.White.copy(alpha = 0.92f),
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                        DeckQuickActionsMenu(
+                            expanded = menuExpanded,
+                            isBuiltInCollection = summary.isBuiltInCollection,
+                            onDismiss = { menuExpanded = false },
+                            onDuplicate = onDuplicate,
+                            onCopyListTxt = onCopyListTxt,
+                            onRename = onRename,
+                            onDeleteOrDisassemble = onDeleteOrDisassemble,
+                        )
+                    }
+                }
+
+                // Bottom row: Validity + Price (left) & Mana Color Identity Pips (right)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenDeck(alert.deckId) },
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${alert.cardName} (${alert.deckName})",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.weight(1f, fill = false),
+                    ) {
+                        Icon(
+                            imageVector = if (summary.isValid) {
+                                Icons.Outlined.CheckCircleOutline
+                            } else {
+                                Icons.Outlined.ErrorOutline
+                            },
+                            contentDescription = if (summary.isValid) {
+                                "Mazzo valido"
+                            } else {
+                                "${summary.errorCount} problemi"
+                            },
+                            tint = if (summary.isValid) ext.legalFg else ext.bannedFg,
+                            modifier = Modifier.size(14.dp),
                         )
                         Text(
-                            text = "${alert.format.displayName}: ${alert.previousStatus.labelIt} → ${alert.newStatus.labelIt}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = MoneyFormatter.format(summary.estimatedValue, summary.currency),
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    IconButton(onClick = { onDismissAlert(alert.id) }, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Chiudi alert", modifier = Modifier.size(16.dp))
-                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    ColorIdentityRow(
+                        colorIdentityMask = summary.deck.colorIdentityMask,
+                        pipSize = 15.dp,
+                        spacing = 2.dp,
+                    )
                 }
             }
         }
@@ -1322,55 +1887,15 @@ private fun DeckSummaryCard(
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                DropdownMenu(
+                DeckQuickActionsMenu(
                     expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Duplica mazzo") },
-                        leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
-                        onClick = {
-                            menuExpanded = false
-                            onDuplicate()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Copia lista (TXT)") },
-                        leadingIcon = { Icon(Icons.Outlined.Description, contentDescription = null) },
-                        onClick = {
-                            menuExpanded = false
-                            onCopyListTxt()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Rinomina / Formato") },
-                        leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
-                        onClick = {
-                            menuExpanded = false
-                            onRename()
-                        },
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = if (summary.isBuiltInCollection) "Smonta per eliminare" else "Elimina mazzo",
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Outlined.DeleteOutline,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onDeleteOrDisassemble()
-                        },
-                    )
-                }
+                    isBuiltInCollection = summary.isBuiltInCollection,
+                    onDismiss = { menuExpanded = false },
+                    onDuplicate = onDuplicate,
+                    onCopyListTxt = onCopyListTxt,
+                    onRename = onRename,
+                    onDeleteOrDisassemble = onDeleteOrDisassemble,
+                )
             }
         }
     }
