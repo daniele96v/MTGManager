@@ -200,10 +200,13 @@ class CollectionRepository(
                     updatedByDevice = row.updated_by_device,
                 )
             }
-                // Deduplicate any legacy same-day rows (e.g. scope_id NULL duplicates from earlier SQLite schemas)
-                .groupBy { it.snapshotDate }
-                .values
-                .map { sameDay -> sameDay.maxBy { it.updatedAt } }
+                // Collapse strictly to 1 daily point per calendar day (YYYY-MM-DD), keeping the latest value of each day
+                .groupBy { it.snapshotDate.take(10) }
+                .entries
+                .map { (dayKey, sameDay) ->
+                    val latest = sameDay.maxWith(compareBy<ValuationSnapshotRecord>({ it.updatedAt }, { it.snapshotDate }))
+                    latest.copy(snapshotDate = dayKey)
+                }
                 .sortedBy { it.snapshotDate }
         }
     }
@@ -683,8 +686,10 @@ class CollectionRepository(
     }
 
     /**
-     * Records today's daily valuation snapshots (total + each active binder) in `valuation_snapshots`
-     * for historical portfolio tracking. Proxies always contribute 0.0.
+     * Records or updates today's single daily valuation snapshot (total + each active binder) in
+     * `valuation_snapshots` using calendar date `YYYY-MM-DD`. Repeated collection or price changes
+     * on the same day update today's point in-place rather than creating intraday duplicates.
+     * Proxies always contribute 0.0.
      */
     @OptIn(ExperimentalTime::class)
     suspend fun recordDailyValuationSnapshots(
@@ -694,21 +699,21 @@ class CollectionRepository(
     ) = withContext(ioDispatcher) {
         val now = clockMillis()
         val localDate = Instant.fromEpochMilliseconds(now).toLocalDateTime(TimeZone.currentSystemDefault())
-        val todayPrefix = "${localDate.year}-${(localDate.month.ordinal + 1).toString().padStart(2, '0')}-${localDate.day.toString().padStart(2, '0')}"
-        val timestampKey = "$todayPrefix ${localDate.hour.toString().padStart(2, '0')}:${localDate.minute.toString().padStart(2, '0')}:${localDate.second.toString().padStart(2, '0')}"
+        val todayKey = "${localDate.year}-${(localDate.month.ordinal + 1).toString().padStart(2, '0')}-${localDate.day.toString().padStart(2, '0')}"
 
         val binders = queries.selectActiveBinders().executeAsList().map { it.toModel() }
         val entries = queries.selectAllActiveEntries().executeAsList().map { it.toModel() }
         val existingProviderSnaps = queries.selectAllValuationSnapshotsRaw().executeAsList()
             .filter { it.provider == store.dbKey && it.deleted_at == null }
-        val latestByScopeKey = existingProviderSnaps
-            .groupBy { "${it.scope_type}:${it.scope_id ?: "all"}" }
-            .mapValues { (_, list) -> list.maxBy { it.snapshot_date } }
-        val existingExactByScopeKey = existingProviderSnaps
-            .filter { it.snapshot_date == timestampKey }
+        val existingTodayByScopeKey = existingProviderSnaps
+            .filter { it.snapshot_date == todayKey }
             .associateBy { "${it.scope_type}:${it.scope_id ?: "all"}" }
+        val latestTodayAnyFormatByScopeKey = existingProviderSnaps
+            .filter { it.snapshot_date.take(10) == todayKey }
+            .groupBy { "${it.scope_type}:${it.scope_id ?: "all"}" }
+            .mapValues { (_, list) -> list.maxWith(compareBy({ it.updated_at }, { it.snapshot_date })) }
 
-        if (entries.isEmpty() && latestByScopeKey.isEmpty()) return@withContext
+        if (entries.isEmpty() && existingProviderSnaps.isEmpty()) return@withContext
 
         val lookups = if (entries.isEmpty()) {
             emptyMap()
@@ -749,24 +754,25 @@ class CollectionRepository(
                 totalPriced += bPriced
             }
             val scopeKey = "binder:${binder.id}"
-            val prev = latestByScopeKey[scopeKey]
-            val valueChanged = prev == null ||
-                kotlin.math.abs(prev.total_value - bVal) >= 0.005 ||
-                prev.card_count != bCards.toLong() ||
-                !prev.snapshot_date.startsWith(todayPrefix)
-            if (valueChanged) {
-                val sameSecond = existingExactByScopeKey[scopeKey]
+            val exactToday = existingTodayByScopeKey[scopeKey]
+            val prevToday = latestTodayAnyFormatByScopeKey[scopeKey]
+            val needsUpsert = exactToday == null ||
+                prevToday == null ||
+                kotlin.math.abs(prevToday.total_value - bVal) >= 0.005 ||
+                prevToday.card_count != bCards.toLong() ||
+                prevToday.currency != currency.code
+            if (needsUpsert) {
                 snapshots += ValuationSnapshotRecord(
-                    id = sameSecond?.id ?: generateUuidV7(),
+                    id = exactToday?.id ?: generateUuidV7(),
                     scopeType = "binder",
                     scopeId = binder.id,
-                    snapshotDate = timestampKey,
+                    snapshotDate = todayKey,
                     provider = store,
                     currency = currency,
                     totalValue = bVal,
                     cardCount = bCards,
                     pricedCardCount = bPriced,
-                    createdAt = sameSecond?.created_at ?: now,
+                    createdAt = exactToday?.created_at ?: now,
                     updatedAt = now,
                     deletedAt = null,
                     updatedByDevice = deviceId,
@@ -775,24 +781,25 @@ class CollectionRepository(
         }
 
         val totalScopeKey = "total:all"
-        val prevTotal = latestByScopeKey[totalScopeKey]
-        val totalChanged = prevTotal == null ||
-            kotlin.math.abs(prevTotal.total_value - totalVal) >= 0.005 ||
-            prevTotal.card_count != totalCards.toLong() ||
-            !prevTotal.snapshot_date.startsWith(todayPrefix)
-        if (totalChanged) {
-            val sameSecondTotal = existingExactByScopeKey[totalScopeKey]
+        val exactTodayTotal = existingTodayByScopeKey[totalScopeKey]
+        val prevTodayTotal = latestTodayAnyFormatByScopeKey[totalScopeKey]
+        val totalNeedsUpsert = exactTodayTotal == null ||
+            prevTodayTotal == null ||
+            kotlin.math.abs(prevTodayTotal.total_value - totalVal) >= 0.005 ||
+            prevTodayTotal.card_count != totalCards.toLong() ||
+            prevTodayTotal.currency != currency.code
+        if (totalNeedsUpsert) {
             snapshots += ValuationSnapshotRecord(
-                id = sameSecondTotal?.id ?: generateUuidV7(),
+                id = exactTodayTotal?.id ?: generateUuidV7(),
                 scopeType = "total",
                 scopeId = null,
-                snapshotDate = timestampKey,
+                snapshotDate = todayKey,
                 provider = store,
                 currency = currency,
                 totalValue = totalVal,
                 cardCount = totalCards,
                 pricedCardCount = totalPriced,
-                createdAt = sameSecondTotal?.created_at ?: now,
+                createdAt = exactTodayTotal?.created_at ?: now,
                 updatedAt = now,
                 deletedAt = null,
                 updatedByDevice = deviceId,

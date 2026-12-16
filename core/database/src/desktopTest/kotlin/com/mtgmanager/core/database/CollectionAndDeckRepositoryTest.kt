@@ -129,6 +129,16 @@ class CollectionAndDeckRepositoryTest {
         val history = collectionRepo.observeValuationHistory(binderId = null, store = PriceStore.CARDMARKET).first()
         assertEquals(1, history.size)
         assertEquals(180.0, history.first().totalValue)
+
+        // Adding another copy on the same day updates today's single point in-place (still 1 daily point!)
+        collectionRepo.addToCollection(
+            AddToCollectionRequest(mainBinder.id, "scry-ring", "ora-ring", quantity = 1, finish = CardFinish.NONFOIL, condition = CardCondition.NEAR_MINT),
+        )
+        collectionRepo.recordDailyValuationSnapshots(PriceStore.CARDMARKET, PriceMetric.TREND, Currency.EUR)
+        val updatedHistory = collectionRepo.observeValuationHistory(binderId = null, store = PriceStore.CARDMARKET).first()
+        assertEquals(1, updatedHistory.size)
+        assertEquals(240.0, updatedHistory.first().totalValue)
+        assertEquals(10, updatedHistory.first().snapshotDate.length) // YYYY-MM-DD daily key
     }
 
     @Test
