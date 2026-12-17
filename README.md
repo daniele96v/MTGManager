@@ -1,36 +1,36 @@
 # MTGManager (Kotlin Multiplatform + Compose Multiplatform)
 
-Applicazione multipiattaforma **Android + PC (Windows, macOS, Linux)** per gestire collezione Magic: The Gathering, raccoglitori, mazzi, analisi Commander (Bracket WotC, Combo, EDHREC, Ruoli Funzionali), prezzi multi-negozio (Cardmarket predefinito) e sincronizzazione cloud **Offline-First** su **Supabase**.
+Cross-platform **Android + PC (Windows, macOS, Linux)** app to manage your Magic: The Gathering collection, binders, decks, Commander analysis (WotC Brackets, Combos, EDHREC, Functional Roles), multi-store prices (Cardmarket by default) and **Offline-First** cloud sync on **Supabase**.
 
-> **Cerchi l'elenco completo delle funzionalità e come usarle?** Leggi la **[Guida Completa a MTGManager (GUIDA_MTGMANAGER.md)](GUIDA_MTGMANAGER.md)**.
+> **Looking for the full feature list and how to use it?** Read the **[MTGManager Complete Guide (GUIDA_MTGMANAGER.md)](GUIDA_MTGMANAGER.md)** (Italian).
 
-## Struttura Moduli
-- `:core:model` — Modelli di dominio puri, motore di ordinamento/raggruppamento stile ManaBox, validatore regole mazzi, stima Commander Bracket (WotC Dicembre 2026), analizzatore ruoli funzionali, import/export parser.
-- `:core:database` — Database SQLite locali SQLDelight (`catalog.db` + `user_data.db`), repository offline-first e `sync_outbox`.
-- `:core:network` — Client Ktor per Scryfall Bulk/API, MTGJSON, Commander Spellbook, EDHREC e controllo aggiornamenti.
-- `:core:sync` — Motore di sincronizzazione cloud bidirezionale con Supabase (Auth + PostgREST + RLS + Merge intelligente).
-- `:core:ui` — Design System Material 3 (tema scuro/chiaro), componenti MTG (`ManaPip`, `LegalityBadge`, `PriceBadge`, `CardVisualGridTile`, `CardSortSelector`, `ValueHistoryChart`, `ManaCurveChart`) e layout adattivi (`AdaptiveAppScaffold`, `MasterDetailLayout`).
-- `:composeApp` — App Android (`MainActivity`, scanner CameraX + ML Kit, auto-updater APK) e Desktop JVM (`Main.kt` con `Ctrl/Cmd+K` e Drag & Drop nativo).
+## Module Structure
+- `:core:model` — Pure domain models, ManaBox-style sorting/grouping engine, deck rule validator, Commander Bracket estimator (WotC December 2026), functional role analyzer, import/export parsers.
+- `:core:database` — Local SQLDelight SQLite databases (`catalog.db` + `user_data.db`), offline-first repositories and `sync_outbox`.
+- `:core:network` — Ktor clients for Scryfall Bulk/API, MTGJSON, Commander Spellbook, EDHREC and update checks.
+- `:core:sync` — Bidirectional cloud sync engine with Supabase (Auth + PostgREST + RLS + smart merge).
+- `:core:ui` — Material 3 design system (dark/light theme), MTG components (`ManaPip`, `LegalityBadge`, `PriceBadge`, `CardVisualGridTile`, `CardSortSelector`, `SectionJumpRail`, `ValueHistoryChart`, `ManaCurveChart`) and adaptive layouts (`AdaptiveAppScaffold`, `MasterDetailLayout`).
+- `:composeApp` — Android app (`MainActivity`, CameraX + ML Kit scanner, APK auto-updater) and JVM Desktop app (`Main.kt` with `Ctrl/Cmd+K` and native Drag & Drop).
 
-## Comandi Principali
+## Main Commands
 
 ### Desktop (Windows / macOS / Linux)
 ```bash
-# Avvia l'app Desktop
+# Run the Desktop app
 ./gradlew :composeApp:run
 
-# Crea l'app portatile (.exe su Windows) e l'installer (.msi)
+# Build the portable app (.exe on Windows) and the installer (.msi)
 ./gradlew :composeApp:createDistributable :composeApp:packageMsi
 ```
 
 ### Android
 ```bash
-# Compila l'APK Debug
+# Build the Debug APK
 ./gradlew :composeApp:assembleDebug
 ```
 
-### Test
+### Tests
 ```bash
-# Esegue tutti i test unitari multiplatform
+# Run all multiplatform unit tests
 ./gradlew :core:model:desktopTest :core:database:desktopTest :composeApp:desktopTest
 ```
