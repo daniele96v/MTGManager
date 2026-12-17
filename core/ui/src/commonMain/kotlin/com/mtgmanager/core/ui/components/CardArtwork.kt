@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.SubcomposeAsyncImage
+import com.mtgmanager.core.ui.i18n.t
 
 /** Authentic Magic: The Gathering physical card ratio (63mm x 88mm). */
 const val MTG_CARD_ASPECT_RATIO = 63f / 88f
@@ -165,7 +166,7 @@ fun FlippableCardArtwork(
                         modifier = Modifier.size(44.dp),
                     )
                     Text(
-                        text = "Immagine non disponibile",
+                        text = t("Immagine non disponibile", "Image unavailable"),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -202,7 +203,7 @@ fun FlippableCardArtwork(
                                 modifier = Modifier.size(34.dp),
                             )
                             Text(
-                                text = "Immagine offline",
+                                text = t("Immagine offline", "Image offline"),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -219,7 +220,7 @@ fun FlippableCardArtwork(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.ZoomIn,
-                        contentDescription = "Ingrandisci carta",
+                        contentDescription = t("Ingrandisci carta", "Zoom card"),
                         tint = Color.White,
                         modifier = Modifier
                             .padding(6.dp)
@@ -266,7 +267,7 @@ fun CardZoomLightbox(
                         onClick = onDismiss,
                         modifier = Modifier.align(Alignment.CenterEnd),
                     ) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Chiudi")
+                        Icon(Icons.Outlined.Close, contentDescription = t("Chiudi", "Close"))
                     }
                 }
                 SubcomposeAsyncImage(

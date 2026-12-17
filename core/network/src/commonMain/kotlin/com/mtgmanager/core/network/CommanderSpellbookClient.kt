@@ -7,6 +7,7 @@ import com.mtgmanager.core.model.DeckBoard
 import com.mtgmanager.core.model.DeckCardView
 import com.mtgmanager.core.model.DeckComboModel
 import com.mtgmanager.core.model.OfflineCommanderBracketEstimator
+import com.mtgmanager.core.model.tr
 import io.ktor.client.HttpClient
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -134,7 +135,9 @@ class CommanderSpellbookClient(
         analyzedAtMillis: Long,
     ): Result<CommanderDeckAnalysis> = runCatching {
         val playable = cards.filter { it.entry.board.countsTowardLegality && it.entry.totalQuantity > 0 }
-        require(playable.isNotEmpty()) { "Il mazzo non contiene carte da analizzare." }
+        require(playable.isNotEmpty()) {
+            tr("Il mazzo non contiene carte da analizzare.", "The deck contains no cards to analyze.")
+        }
 
         val commanders = playable
             .filter { it.entry.board == DeckBoard.COMMANDER }
@@ -162,7 +165,13 @@ class CommanderSpellbookClient(
         val estimate = estimateResult.getOrNull()
         val combos = combosResult.getOrNull()
         if (estimate == null && combos == null) {
-            throw (estimateResult.exceptionOrNull() ?: combosResult.exceptionOrNull() ?: IllegalStateException("Commander Spellbook non raggiungibile"))
+            throw (
+                estimateResult.exceptionOrNull()
+                    ?: combosResult.exceptionOrNull()
+                    ?: IllegalStateException(
+                        tr("Commander Spellbook non raggiungibile", "Commander Spellbook unreachable"),
+                    )
+                )
         }
 
         mergeIntoAnalysis(
@@ -184,7 +193,7 @@ class CommanderSpellbookClient(
         }
         val body = response.bodyAsText()
         if (!response.status.isSuccess()) {
-            error("HTTP ${response.status.value} da Commander Spellbook")
+            error(tr("HTTP ${response.status.value} da Commander Spellbook", "HTTP ${response.status.value} from Commander Spellbook"))
         }
         parse(body)
     }
@@ -297,7 +306,7 @@ class CommanderSpellbookClient(
         val saltValues = includedCombos.mapNotNull { it.salt }
         val avgSalt = if (saltValues.isNotEmpty()) saltValues.average() else null
 
-        val reasons = OfflineCommanderBracketEstimator.buildReasonsIt(
+        val reasons = OfflineCommanderBracketEstimator.buildReasons(
             bracket = calculatedBracket,
             gameChangers = gameChangers,
             permanentFastMana = permanentFastMana,

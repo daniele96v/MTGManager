@@ -11,37 +11,51 @@ import kotlinx.serialization.Serializable
 enum class CardSortOption(
     val labelIt: String,
     val shortLabelIt: String,
+    val labelEn: String,
+    val shortLabelEn: String,
     val defaultAscending: Boolean,
 ) {
-    DATE_ADDED("Data aggiunta", "Aggiunta", defaultAscending = false),
-    NAME("Nome (A–Z)", "Nome", defaultAscending = true),
-    PRICE("Prezzo", "Prezzo", defaultAscending = false),
-    MANA_VALUE("Costo di Mana (CMC)", "CMC", defaultAscending = true),
-    COLOR("Colore (WUBRG)", "Colore", defaultAscending = true),
-    TYPE("Tipo Carta", "Tipo", defaultAscending = true),
-    RARITY("Rarità", "Rarità", defaultAscending = false),
-    SET_AND_NUMBER("Espansione & Numero", "Set #", defaultAscending = true),
-    QUANTITY("Quantità", "Qtà", defaultAscending = false),
+    DATE_ADDED("Data aggiunta", "Aggiunta", "Date added", "Added", defaultAscending = false),
+    NAME("Nome (A–Z)", "Nome", "Name (A–Z)", "Name", defaultAscending = true),
+    PRICE("Prezzo", "Prezzo", "Price", "Price", defaultAscending = false),
+    MANA_VALUE("Costo di Mana (CMC)", "CMC", "Mana Value (CMC)", "CMC", defaultAscending = true),
+    COLOR("Colore (WUBRG)", "Colore", "Color (WUBRG)", "Color", defaultAscending = true),
+    TYPE("Tipo Carta", "Tipo", "Card Type", "Type", defaultAscending = true),
+    RARITY("Rarità", "Rarità", "Rarity", "Rarity", defaultAscending = false),
+    SET_AND_NUMBER("Espansione & Numero", "Set #", "Set & Number", "Set #", defaultAscending = true),
+    QUANTITY("Quantità", "Qtà", "Quantity", "Qty", defaultAscending = false);
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
+
+    fun localizedShortLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) shortLabelEn else shortLabelIt
 }
 
 @Serializable
-enum class CollectionGroupBy(val labelIt: String) {
-    NONE("Nessuno"),
-    TYPE("Tipo Carta"),
-    COLOR("Colore"),
-    MANA_VALUE("Costo di Mana"),
-    SET("Espansione"),
-    RARITY("Rarità"),
+enum class CollectionGroupBy(val labelIt: String, val labelEn: String) {
+    NONE("Nessuno", "None"),
+    TYPE("Tipo Carta", "Card Type"),
+    COLOR("Colore", "Color"),
+    MANA_VALUE("Costo di Mana", "Mana Value"),
+    SET("Espansione", "Set"),
+    RARITY("Rarità", "Rarity");
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
 }
 
 @Serializable
-enum class DeckGroupByOption(val labelIt: String) {
-    TYPE("Tipo Carta"),
-    MANA_VALUE("Costo di Mana"),
-    COLOR("Colore"),
-    RARITY("Rarità"),
-    BOARD("Sezione"),
-    NONE("Nessuno"),
+enum class DeckGroupByOption(val labelIt: String, val labelEn: String) {
+    TYPE("Tipo Carta", "Card Type"),
+    MANA_VALUE("Costo di Mana", "Mana Value"),
+    COLOR("Colore", "Color"),
+    RARITY("Rarità", "Rarity"),
+    BOARD("Sezione", "Board"),
+    NONE("Nessuno", "None");
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
 }
 
 object CardSortAndGroupEngine {
@@ -80,6 +94,7 @@ object CardSortAndGroupEngine {
         groupBy: CollectionGroupBy,
         sortBy: CardSortOption,
         ascending: Boolean,
+        lang: ResolvedAppLanguage = AppLocalization.current,
     ): List<Pair<String, List<CollectionEntryView>>> {
         if (groupBy == CollectionGroupBy.NONE) {
             return listOf("" to sortCollectionEntries(entries, sortBy, ascending))
@@ -88,15 +103,15 @@ object CardSortAndGroupEngine {
         val grouped: Map<String, List<CollectionEntryView>> = entries.groupBy { item ->
             when (groupBy) {
                 CollectionGroupBy.NONE -> ""
-                CollectionGroupBy.TYPE -> primaryTypeLabelIt(item.typeLine)
-                CollectionGroupBy.COLOR -> colorGroupLabelIt(item.colorsMask, item.colorIdentityMask, isLand(item.typeLine))
-                CollectionGroupBy.MANA_VALUE -> manaValueGroupLabelIt(item.cmc, isLand(item.typeLine))
+                CollectionGroupBy.TYPE -> primaryTypeLabel(item.typeLine, lang)
+                CollectionGroupBy.COLOR -> colorGroupLabel(item.colorsMask, item.colorIdentityMask, isLand(item.typeLine), lang)
+                CollectionGroupBy.MANA_VALUE -> manaValueGroupLabel(item.cmc, isLand(item.typeLine), lang)
                 CollectionGroupBy.SET -> if (item.setName.isNotBlank()) "${item.setName} (${item.setCode})" else item.setCode
-                CollectionGroupBy.RARITY -> rarityLabelIt(item.rarity)
+                CollectionGroupBy.RARITY -> rarityLabel(item.rarity, lang)
             }
         }
 
-        val orderedKeys = orderGroupKeys(grouped.keys, groupBy)
+        val orderedKeys = orderGroupKeys(grouped.keys, groupBy, lang)
         return orderedKeys.mapNotNull { key ->
             val list = grouped[key] ?: return@mapNotNull null
             if (list.isEmpty()) null else key to sortCollectionEntries(list, sortBy, ascending)
@@ -137,44 +152,46 @@ object CardSortAndGroupEngine {
         groupBy: DeckGroupByOption,
         sortBy: CardSortOption,
         ascending: Boolean,
+        lang: ResolvedAppLanguage = AppLocalization.current,
     ): List<Pair<String, List<DeckCardView>>> {
         if (groupBy == DeckGroupByOption.NONE) {
             // Keep Commander(s) at the top even in flat view, then apply chosen sort
             val commanders = sortDeckCards(cards.filter { it.entry.board == DeckBoard.COMMANDER }, sortBy, ascending)
             val rest = sortDeckCards(cards.filter { it.entry.board != DeckBoard.COMMANDER }, sortBy, ascending)
             val combined = commanders + rest
-            return if (combined.isEmpty()) emptyList() else listOf("Tutte le carte" to combined)
+            return if (combined.isEmpty()) emptyList() else listOf(tr("Tutte le carte", "All cards", lang) to combined)
         }
 
         if (groupBy == DeckGroupByOption.BOARD) {
             return DeckBoard.entries
-                .map { board -> board.labelIt to sortDeckCards(cards.filter { it.entry.board == board }, sortBy, ascending) }
+                .map { board -> board.localizedLabel(lang) to sortDeckCards(cards.filter { it.entry.board == board }, sortBy, ascending) }
                 .filter { (_, list) -> list.isNotEmpty() }
         }
 
+        val commanderHeader = tr("Comandante", "Commander", lang)
         val grouped = cards.groupBy { card ->
             when (card.entry.board) {
-                DeckBoard.COMMANDER -> "Comandante"
+                DeckBoard.COMMANDER -> commanderHeader
                 DeckBoard.SIDEBOARD -> "Sideboard"
                 DeckBoard.MAYBEBOARD -> "Maybeboard"
                 else -> when (groupBy) {
-                    DeckGroupByOption.TYPE -> primaryTypeLabelIt(card.typeLine)
-                    DeckGroupByOption.MANA_VALUE -> manaValueGroupLabelIt(card.cmc, card.isLand)
-                    DeckGroupByOption.COLOR -> colorGroupLabelIt(card.colorsMask, card.colorIdentityMask, card.isLand)
-                    DeckGroupByOption.RARITY -> rarityLabelIt(card.rarity)
-                    DeckGroupByOption.BOARD, DeckGroupByOption.NONE -> card.entry.board.labelIt
+                    DeckGroupByOption.TYPE -> primaryTypeLabel(card.typeLine, lang)
+                    DeckGroupByOption.MANA_VALUE -> manaValueGroupLabel(card.cmc, card.isLand, lang)
+                    DeckGroupByOption.COLOR -> colorGroupLabel(card.colorsMask, card.colorIdentityMask, card.isLand, lang)
+                    DeckGroupByOption.RARITY -> rarityLabel(card.rarity, lang)
+                    DeckGroupByOption.BOARD, DeckGroupByOption.NONE -> card.entry.board.localizedLabel(lang)
                 }
             }
         }
 
         val innerOrder = when (groupBy) {
-            DeckGroupByOption.TYPE -> TYPE_GROUP_ORDER
-            DeckGroupByOption.MANA_VALUE -> CMC_GROUP_ORDER
-            DeckGroupByOption.COLOR -> COLOR_GROUP_ORDER
-            DeckGroupByOption.RARITY -> RARITY_GROUP_ORDER
+            DeckGroupByOption.TYPE -> if (lang == ResolvedAppLanguage.EN) TYPE_GROUP_ORDER_EN else TYPE_GROUP_ORDER_IT
+            DeckGroupByOption.MANA_VALUE -> if (lang == ResolvedAppLanguage.EN) CMC_GROUP_ORDER_EN else CMC_GROUP_ORDER_IT
+            DeckGroupByOption.COLOR -> if (lang == ResolvedAppLanguage.EN) COLOR_GROUP_ORDER_EN else COLOR_GROUP_ORDER_IT
+            DeckGroupByOption.RARITY -> if (lang == ResolvedAppLanguage.EN) RARITY_GROUP_ORDER_EN else RARITY_GROUP_ORDER_IT
             else -> emptyList()
         }
-        val fullOrder = listOf("Comandante") + innerOrder + listOf("Sideboard", "Maybeboard")
+        val fullOrder = listOf(commanderHeader) + innerOrder + listOf("Sideboard", "Maybeboard")
         val remaining = grouped.keys.filter { it !in fullOrder }.sorted()
 
         return (fullOrder + remaining).mapNotNull { key ->
@@ -187,7 +204,7 @@ object CardSortAndGroupEngine {
     // Shared MTG Ranking Helpers (ManaBox WUBRG / Type / Rarity / Collector #)
     // =========================================================================
 
-    private val TYPE_GROUP_ORDER = listOf(
+    private val TYPE_GROUP_ORDER_IT = listOf(
         "Creature",
         "Planeswalker",
         "Istantanei",
@@ -199,7 +216,19 @@ object CardSortAndGroupEngine {
         "Altro",
     )
 
-    private val COLOR_GROUP_ORDER = listOf(
+    private val TYPE_GROUP_ORDER_EN = listOf(
+        "Creatures",
+        "Planeswalkers",
+        "Instants",
+        "Sorceries",
+        "Artifacts",
+        "Enchantments",
+        "Battles",
+        "Lands",
+        "Other",
+    )
+
+    private val COLOR_GROUP_ORDER_IT = listOf(
         "Bianco",
         "Blu",
         "Nero",
@@ -210,7 +239,18 @@ object CardSortAndGroupEngine {
         "Terre",
     )
 
-    private val CMC_GROUP_ORDER = listOf(
+    private val COLOR_GROUP_ORDER_EN = listOf(
+        "White",
+        "Blue",
+        "Black",
+        "Red",
+        "Green",
+        "Multicolor",
+        "Colorless",
+        "Lands",
+    )
+
+    private val CMC_GROUP_ORDER_IT = listOf(
         "Costo 0",
         "Costo 1",
         "Costo 2",
@@ -222,7 +262,19 @@ object CardSortAndGroupEngine {
         "Terre",
     )
 
-    private val RARITY_GROUP_ORDER = listOf(
+    private val CMC_GROUP_ORDER_EN = listOf(
+        "Cost 0",
+        "Cost 1",
+        "Cost 2",
+        "Cost 3",
+        "Cost 4",
+        "Cost 5",
+        "Cost 6",
+        "Cost 7+",
+        "Lands",
+    )
+
+    private val RARITY_GROUP_ORDER_IT = listOf(
         "Mitica",
         "Rara",
         "Non Comune",
@@ -230,12 +282,24 @@ object CardSortAndGroupEngine {
         "Speciale / Bonus",
     )
 
-    private fun orderGroupKeys(keys: Set<String>, groupBy: CollectionGroupBy): List<String> {
+    private val RARITY_GROUP_ORDER_EN = listOf(
+        "Mythic",
+        "Rare",
+        "Uncommon",
+        "Common",
+        "Special / Bonus",
+    )
+
+    private fun orderGroupKeys(
+        keys: Set<String>,
+        groupBy: CollectionGroupBy,
+        lang: ResolvedAppLanguage = AppLocalization.current,
+    ): List<String> {
         val preferred = when (groupBy) {
-            CollectionGroupBy.TYPE -> TYPE_GROUP_ORDER
-            CollectionGroupBy.COLOR -> COLOR_GROUP_ORDER
-            CollectionGroupBy.MANA_VALUE -> CMC_GROUP_ORDER
-            CollectionGroupBy.RARITY -> RARITY_GROUP_ORDER
+            CollectionGroupBy.TYPE -> if (lang == ResolvedAppLanguage.EN) TYPE_GROUP_ORDER_EN else TYPE_GROUP_ORDER_IT
+            CollectionGroupBy.COLOR -> if (lang == ResolvedAppLanguage.EN) COLOR_GROUP_ORDER_EN else COLOR_GROUP_ORDER_IT
+            CollectionGroupBy.MANA_VALUE -> if (lang == ResolvedAppLanguage.EN) CMC_GROUP_ORDER_EN else CMC_GROUP_ORDER_IT
+            CollectionGroupBy.RARITY -> if (lang == ResolvedAppLanguage.EN) RARITY_GROUP_ORDER_EN else RARITY_GROUP_ORDER_IT
             CollectionGroupBy.SET, CollectionGroupBy.NONE -> emptyList()
         }
         return preferred.filter { it in keys } + keys.filter { it !in preferred }.sorted()
@@ -256,16 +320,19 @@ object CardSortAndGroupEngine {
         else -> 8
     }
 
-    fun primaryTypeLabelIt(typeLine: String): String = when {
-        typeLine.contains("Creature", ignoreCase = true) -> "Creature"
-        typeLine.contains("Planeswalker", ignoreCase = true) -> "Planeswalker"
-        typeLine.contains("Instant", ignoreCase = true) -> "Istantanei"
-        typeLine.contains("Sorcery", ignoreCase = true) -> "Stregonerie"
-        typeLine.contains("Artifact", ignoreCase = true) -> "Artefatti"
-        typeLine.contains("Enchantment", ignoreCase = true) -> "Incantesimi"
-        typeLine.contains("Battle", ignoreCase = true) -> "Battaglie"
-        typeLine.contains("Land", ignoreCase = true) -> "Terre"
-        else -> "Altro"
+    fun primaryTypeLabelIt(typeLine: String): String =
+        primaryTypeLabel(typeLine, ResolvedAppLanguage.IT)
+
+    fun primaryTypeLabel(typeLine: String, lang: ResolvedAppLanguage = AppLocalization.current): String = when {
+        typeLine.contains("Creature", ignoreCase = true) -> tr("Creature", "Creatures", lang)
+        typeLine.contains("Planeswalker", ignoreCase = true) -> tr("Planeswalker", "Planeswalkers", lang)
+        typeLine.contains("Instant", ignoreCase = true) -> tr("Istantanei", "Instants", lang)
+        typeLine.contains("Sorcery", ignoreCase = true) -> tr("Stregonerie", "Sorceries", lang)
+        typeLine.contains("Artifact", ignoreCase = true) -> tr("Artefatti", "Artifacts", lang)
+        typeLine.contains("Enchantment", ignoreCase = true) -> tr("Incantesimi", "Enchantments", lang)
+        typeLine.contains("Battle", ignoreCase = true) -> tr("Battaglie", "Battles", lang)
+        typeLine.contains("Land", ignoreCase = true) -> tr("Terre", "Lands", lang)
+        else -> tr("Altro", "Other", lang)
     }
 
     /**
@@ -296,24 +363,40 @@ object CardSortAndGroupEngine {
         return 100 + count * 32 + mask
     }
 
-    fun colorGroupLabelIt(colorsMask: Int, colorIdentityMask: Int, isLand: Boolean): String {
-        if (isLand) return "Terre"
-        if (colorsMask == 0) return "Incolore"
-        if (colorsMask.countOneBits() > 1) return "Multicolore"
+    fun colorGroupLabelIt(colorsMask: Int, colorIdentityMask: Int, isLand: Boolean): String =
+        colorGroupLabel(colorsMask, colorIdentityMask, isLand, ResolvedAppLanguage.IT)
+
+    fun colorGroupLabel(
+        colorsMask: Int,
+        colorIdentityMask: Int,
+        isLand: Boolean,
+        lang: ResolvedAppLanguage = AppLocalization.current,
+    ): String {
+        if (isLand) return tr("Terre", "Lands", lang)
+        if (colorsMask == 0) return tr("Incolore", "Colorless", lang)
+        if (colorsMask.countOneBits() > 1) return tr("Multicolore", "Multicolor", lang)
         return when {
-            (colorsMask and ManaColor.WHITE.bit) != 0 -> "Bianco"
-            (colorsMask and ManaColor.BLUE.bit) != 0 -> "Blu"
-            (colorsMask and ManaColor.BLACK.bit) != 0 -> "Nero"
-            (colorsMask and ManaColor.RED.bit) != 0 -> "Rosso"
-            (colorsMask and ManaColor.GREEN.bit) != 0 -> "Verde"
-            else -> "Incolore"
+            (colorsMask and ManaColor.WHITE.bit) != 0 -> ManaColor.WHITE.localizedLabel(lang)
+            (colorsMask and ManaColor.BLUE.bit) != 0 -> ManaColor.BLUE.localizedLabel(lang)
+            (colorsMask and ManaColor.BLACK.bit) != 0 -> ManaColor.BLACK.localizedLabel(lang)
+            (colorsMask and ManaColor.RED.bit) != 0 -> ManaColor.RED.localizedLabel(lang)
+            (colorsMask and ManaColor.GREEN.bit) != 0 -> ManaColor.GREEN.localizedLabel(lang)
+            else -> tr("Incolore", "Colorless", lang)
         }
     }
 
-    fun manaValueGroupLabelIt(cmc: Double, isLand: Boolean): String {
-        if (isLand) return "Terre"
+    fun manaValueGroupLabelIt(cmc: Double, isLand: Boolean): String =
+        manaValueGroupLabel(cmc, isLand, ResolvedAppLanguage.IT)
+
+    fun manaValueGroupLabel(
+        cmc: Double,
+        isLand: Boolean,
+        lang: ResolvedAppLanguage = AppLocalization.current,
+    ): String {
+        if (isLand) return tr("Terre", "Lands", lang)
         val rounded = cmc.toInt().coerceAtLeast(0)
-        return if (rounded >= 7) "Costo 7+" else "Costo $rounded"
+        val prefix = tr("Costo", "Cost", lang)
+        return if (rounded >= 7) "$prefix 7+" else "$prefix $rounded"
     }
 
     fun rarityRank(rarity: CardRarity): Int = when (rarity) {
@@ -325,12 +408,15 @@ object CardSortAndGroupEngine {
         CardRarity.BONUS -> 5
     }
 
-    fun rarityLabelIt(rarity: CardRarity): String = when (rarity) {
-        CardRarity.MYTHIC -> "Mitica"
-        CardRarity.RARE -> "Rara"
-        CardRarity.UNCOMMON -> "Non Comune"
-        CardRarity.COMMON -> "Comune"
-        CardRarity.SPECIAL, CardRarity.BONUS -> "Speciale / Bonus"
+    fun rarityLabelIt(rarity: CardRarity): String =
+        rarityLabel(rarity, ResolvedAppLanguage.IT)
+
+    fun rarityLabel(rarity: CardRarity, lang: ResolvedAppLanguage = AppLocalization.current): String = when (rarity) {
+        CardRarity.MYTHIC -> CardRarity.MYTHIC.localizedLabel(lang)
+        CardRarity.RARE -> CardRarity.RARE.localizedLabel(lang)
+        CardRarity.UNCOMMON -> CardRarity.UNCOMMON.localizedLabel(lang)
+        CardRarity.COMMON -> CardRarity.COMMON.localizedLabel(lang)
+        CardRarity.SPECIAL, CardRarity.BONUS -> tr("Speciale / Bonus", "Special / Bonus", lang)
     }
 
     fun parseCollectorNumberInt(collectorNumber: String): Int {

@@ -6,12 +6,15 @@ import kotlin.math.roundToInt
 /**
  * Land speed & fixing classification inspired by Commander Salt's Manabase Rating.
  */
-enum class LandSpeedCategory(val labelIt: String) {
-    UNTAPPED("Stappata"),
-    CONDITIONAL_UNTAPPED("Stappata (condiz.)"),
-    ALWAYS_TAPPED("Sempre Tappata"),
-    FETCH_OR_ANY_COLOR("Fetch / Arcobaleno"),
-    UTILITY("Utility / Incolore"),
+enum class LandSpeedCategory(val labelIt: String, val labelEn: String) {
+    UNTAPPED("Stappata", "Untapped"),
+    CONDITIONAL_UNTAPPED("Stappata (condiz.)", "Untapped (cond.)"),
+    ALWAYS_TAPPED("Sempre Tappata", "Always Tapped"),
+    FETCH_OR_ANY_COLOR("Fetch / Arcobaleno", "Fetch / Rainbow"),
+    UTILITY("Utility / Incolore", "Utility / Colorless");
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
 }
 
 data class LandClassification(

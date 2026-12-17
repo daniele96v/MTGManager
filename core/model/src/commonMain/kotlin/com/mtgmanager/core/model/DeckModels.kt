@@ -3,12 +3,15 @@ package com.mtgmanager.core.model
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class DeckBoard(val dbKey: String, val labelIt: String, val sortOrder: Int) {
-    COMMANDER("commander", "Comandante", 0),
-    COMPANION("companion", "Compagno", 1),
-    MAIN("main", "Mazzo Principale", 2),
-    SIDEBOARD("sideboard", "Sideboard", 3),
-    MAYBEBOARD("maybeboard", "Maybeboard", 4);
+enum class DeckBoard(val dbKey: String, val labelIt: String, val labelEn: String, val sortOrder: Int) {
+    COMMANDER("commander", "Comandante", "Commander", 0),
+    COMPANION("companion", "Compagno", "Companion", 1),
+    MAIN("main", "Mazzo Principale", "Main Deck", 2),
+    SIDEBOARD("sideboard", "Sideboard", "Sideboard", 3),
+    MAYBEBOARD("maybeboard", "Maybeboard", "Maybeboard", 4);
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
 
     val countsTowardPlayableDeck: Boolean
         get() = this == MAIN || this == COMMANDER
@@ -211,7 +214,11 @@ object DeckRuleValidator {
             frontFace in DUEL_COMMANDER_BANNED_AS_COMMANDER
     }
 
-    fun validate(format: MtgFormat, cards: List<DeckCardView>): List<DeckValidationIssue> {
+    fun validate(
+        format: MtgFormat,
+        cards: List<DeckCardView>,
+        lang: ResolvedAppLanguage = AppLocalization.current,
+    ): List<DeckValidationIssue> {
         val issues = mutableListOf<DeckValidationIssue>()
         val playableCards = cards.filter { it.entry.board.countsTowardPlayableDeck }
         val commanders = cards.filter { it.entry.board == DeckBoard.COMMANDER }
@@ -227,14 +234,22 @@ object DeckRuleValidator {
                 issues += DeckValidationIssue(
                     severity = ValidationSeverity.ERROR,
                     code = "DECK_SIZE",
-                    message = "${format.displayName} richiede esattamente ${format.minDeckSize} carte (attuali: $playableCount).",
+                    message = tr(
+                        "${format.displayName} richiede esattamente ${format.minDeckSize} carte (attuali: $playableCount).",
+                        "${format.displayName} requires exactly ${format.minDeckSize} cards (current: $playableCount).",
+                        lang,
+                    ),
                 )
             }
         } else if (playableCount < format.minDeckSize) {
             issues += DeckValidationIssue(
                 severity = ValidationSeverity.ERROR,
                 code = "DECK_SIZE",
-                message = "${format.displayName} richiede almeno ${format.minDeckSize} carte (attuali: $playableCount).",
+                message = tr(
+                    "${format.displayName} richiede almeno ${format.minDeckSize} carte (attuali: $playableCount).",
+                    "${format.displayName} requires at least ${format.minDeckSize} cards (current: $playableCount).",
+                    lang,
+                ),
             )
         }
 
@@ -244,13 +259,21 @@ object DeckRuleValidator {
             issues += DeckValidationIssue(
                 severity = ValidationSeverity.WARNING,
                 code = "COMMANDER_SIDEBOARD",
-                message = "${format.displayName} non prevede una sideboard ufficiale ($sideboardCount carte in Sideboard).",
+                message = tr(
+                    "${format.displayName} non prevede una sideboard ufficiale ($sideboardCount carte in Sideboard).",
+                    "${format.displayName} does not have an official sideboard ($sideboardCount cards in Sideboard).",
+                    lang,
+                ),
             )
         } else if (format != MtgFormat.CASUAL && !noOfficialSideboard && sideboardCount > 15) {
             issues += DeckValidationIssue(
                 severity = ValidationSeverity.ERROR,
                 code = "SIDEBOARD_SIZE",
-                message = "La sideboard può contenere al massimo 15 carte (attuali: $sideboardCount).",
+                message = tr(
+                    "La sideboard può contenere al massimo 15 carte (attuali: $sideboardCount).",
+                    "Sideboard can contain at most 15 cards (current: $sideboardCount).",
+                    lang,
+                ),
             )
         }
 
@@ -261,13 +284,21 @@ object DeckRuleValidator {
                 issues += DeckValidationIssue(
                     severity = ValidationSeverity.ERROR,
                     code = "MISSING_COMMANDER",
-                    message = "Seleziona almeno un Comandante (board 'Comandante').",
+                    message = tr(
+                        "Seleziona almeno un Comandante (board 'Comandante').",
+                        "Select at least one Commander ('Commander' board).",
+                        lang,
+                    ),
                 )
             } else if (commanderCount > 2) {
                 issues += DeckValidationIssue(
                     severity = ValidationSeverity.ERROR,
                     code = "TOO_MANY_COMMANDERS",
-                    message = "Troppi Comandanti selezionati ($commanderCount).",
+                    message = tr(
+                        "Troppi Comandanti selezionati ($commanderCount).",
+                        "Too many Commanders selected ($commanderCount).",
+                        lang,
+                    ),
                 )
             }
 
@@ -277,7 +308,11 @@ object DeckRuleValidator {
                         issues += DeckValidationIssue(
                             severity = ValidationSeverity.ERROR,
                             code = "BANNED_AS_COMMANDER",
-                            message = "${cmd.cardName} è BANDITA come Comandante in Duel Commander (può essere giocata solo nelle 99).",
+                            message = tr(
+                                "${cmd.cardName} è BANDITA come Comandante in Duel Commander (può essere giocata solo nelle 99).",
+                                "${cmd.cardName} is BANNED as Commander in Duel Commander (only legal in the 99).",
+                                lang,
+                            ),
                             cardScryfallId = cmd.entry.scryfallId,
                         )
                     }
@@ -287,7 +322,11 @@ object DeckRuleValidator {
                         issues += DeckValidationIssue(
                             severity = ValidationSeverity.ERROR,
                             code = "BANNED_AS_COMPANION",
-                            message = "Lutri, the Spellchaser è BANDITA come Compagno in Duel Commander.",
+                            message = tr(
+                                "Lutri, the Spellchaser è BANDITA come Compagno in Duel Commander.",
+                                "Lutri, the Spellchaser is BANNED as Companion in Duel Commander.",
+                                lang,
+                            ),
                             cardScryfallId = sb.entry.scryfallId,
                         )
                     }
@@ -301,7 +340,11 @@ object DeckRuleValidator {
                         issues += DeckValidationIssue(
                             severity = ValidationSeverity.ERROR,
                             code = "COLOR_IDENTITY",
-                            message = "${card.cardName} viola l'identità colore del Comandante.",
+                            message = tr(
+                                "${card.cardName} viola l'identità colore del Comandante.",
+                                "${card.cardName} violates the Commander's color identity.",
+                                lang,
+                            ),
                             cardScryfallId = card.entry.scryfallId,
                         )
                     }
@@ -325,7 +368,11 @@ object DeckRuleValidator {
                         issues += DeckValidationIssue(
                             severity = ValidationSeverity.ERROR,
                             code = "COPY_LIMIT",
-                            message = "${sample.cardName}: $totalQty copie (massimo consentito in ${format.displayName}: $allowedCopies).",
+                            message = tr(
+                                "${sample.cardName}: $totalQty copie (massimo consentito in ${format.displayName}: $allowedCopies).",
+                                "${sample.cardName}: $totalQty copies (max allowed in ${format.displayName}: $allowedCopies).",
+                                lang,
+                            ),
                             cardScryfallId = sample.entry.scryfallId,
                         )
                     }
@@ -342,14 +389,22 @@ object DeckRuleValidator {
                         LegalityStatus.BANNED -> issues += DeckValidationIssue(
                             severity = ValidationSeverity.ERROR,
                             code = "BANNED",
-                            message = "${card.cardName} è BANDITA in ${format.displayName}.",
+                            message = tr(
+                                "${card.cardName} è BANDITA in ${format.displayName}.",
+                                "${card.cardName} is BANNED in ${format.displayName}.",
+                                lang,
+                            ),
                             cardScryfallId = card.entry.scryfallId,
                         )
 
                         LegalityStatus.NOT_LEGAL -> issues += DeckValidationIssue(
                             severity = ValidationSeverity.ERROR,
                             code = "NOT_LEGAL",
-                            message = "${card.cardName} non è legale in ${format.displayName}.",
+                            message = tr(
+                                "${card.cardName} non è legale in ${format.displayName}.",
+                                "${card.cardName} is not legal in ${format.displayName}.",
+                                lang,
+                            ),
                             cardScryfallId = card.entry.scryfallId,
                         )
 

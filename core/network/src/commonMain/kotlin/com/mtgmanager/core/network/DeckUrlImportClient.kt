@@ -1,5 +1,6 @@
 package com.mtgmanager.core.network
 
+import com.mtgmanager.core.model.tr
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -46,7 +47,12 @@ class DeckUrlImportClient(
             return fetchMoxfieldDeck(publicId)
         }
         return Result.failure(
-            IllegalArgumentException("URL non riconosciuto. Incolla un link pubblico di Archidekt o Moxfield."),
+            IllegalArgumentException(
+                tr(
+                    "URL non riconosciuto. Incolla un link pubblico di Archidekt o Moxfield.",
+                    "Unrecognized URL. Paste a public Archidekt or Moxfield deck link.",
+                ),
+            ),
         )
     }
 
@@ -56,7 +62,12 @@ class DeckUrlImportClient(
             header(HttpHeaders.UserAgent, NetworkConfig.USER_AGENT)
         }
         if (!response.status.isSuccess()) {
-            error("Archidekt ha risposto HTTP ${response.status.value}. Verifica che il mazzo sia pubblico.")
+            error(
+                tr(
+                    "Archidekt ha risposto HTTP ${response.status.value}. Verifica che il mazzo sia pubblico.",
+                    "Archidekt returned HTTP ${response.status.value}. Make sure the deck is public.",
+                ),
+            )
         }
         val root = json.parseToJsonElement(response.bodyAsText()).jsonObject
         val deckName = root["name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty().ifBlank { "Archidekt_$deckId" }
@@ -92,7 +103,14 @@ class DeckUrlImportClient(
         }
 
         val text = buildDeckText(commanders, mainboard, sideboard, maybeboard)
-        if (text.isBlank()) error("Il mazzo Archidekt non contiene carte leggibili.")
+        if (text.isBlank()) {
+            error(
+                tr(
+                    "Il mazzo Archidekt non contiene carte leggibili.",
+                    "The Archidekt deck contains no readable cards.",
+                ),
+            )
+        }
         ImportedDeckUrlPayload(deckName = deckName, deckListText = text)
     }
 
@@ -102,10 +120,20 @@ class DeckUrlImportClient(
             header(HttpHeaders.UserAgent, NetworkConfig.USER_AGENT)
         }
         if (response.status.value == 403 || response.status.value == 429) {
-            error("Moxfield ha protetto l'endpoint pubblico (HTTP ${response.status.value}): esporta la lista come testo da Moxfield e incollala qui sotto.")
+            error(
+                tr(
+                    "Moxfield ha protetto l'endpoint pubblico (HTTP ${response.status.value}): esporta la lista come testo da Moxfield e incollala qui sotto.",
+                    "Moxfield blocked the public endpoint (HTTP ${response.status.value}): export the list as text from Moxfield and paste it below.",
+                ),
+            )
         }
         if (!response.status.isSuccess()) {
-            error("Moxfield ha risposto HTTP ${response.status.value}. Verifica che il mazzo sia pubblico.")
+            error(
+                tr(
+                    "Moxfield ha risposto HTTP ${response.status.value}. Verifica che il mazzo sia pubblico.",
+                    "Moxfield returned HTTP ${response.status.value}. Make sure the deck is public.",
+                ),
+            )
         }
         val root = json.parseToJsonElement(response.bodyAsText()).jsonObject
         val deckName = root["name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty().ifBlank { "Moxfield_$publicId" }
@@ -131,7 +159,14 @@ class DeckUrlImportClient(
             sideboard = parseBoard("sideboard"),
             maybeboard = parseBoard("maybeboard"),
         )
-        if (text.isBlank()) error("Il mazzo Moxfield non contiene carte leggibili.")
+        if (text.isBlank()) {
+            error(
+                tr(
+                    "Il mazzo Moxfield non contiene carte leggibili.",
+                    "The Moxfield deck contains no readable cards.",
+                ),
+            )
+        }
         ImportedDeckUrlPayload(deckName = deckName, deckListText = text)
     }
 

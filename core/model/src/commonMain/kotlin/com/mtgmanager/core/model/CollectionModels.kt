@@ -3,12 +3,20 @@ package com.mtgmanager.core.model
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class BinderType(val dbKey: String, val labelIt: String, val defaultIncludeInValue: Boolean) {
-    COLLECTION("collection", "Collezione", true),
-    TRADE("trade", "Scambi", true),
-    WISHLIST("wishlist", "Lista / Wishlist", false),
-    CUSTOM("custom", "Raccoglitore", true),
-    DECK_BINDER("deck_binder", "Mazzo in Collezione", true);
+enum class BinderType(
+    val dbKey: String,
+    val labelIt: String,
+    val labelEn: String,
+    val defaultIncludeInValue: Boolean,
+) {
+    COLLECTION("collection", "Collezione", "Collection", true),
+    TRADE("trade", "Scambi", "Trades", true),
+    WISHLIST("wishlist", "Lista / Wishlist", "List / Wishlist", false),
+    CUSTOM("custom", "Raccoglitore", "Binder", true),
+    DECK_BINDER("deck_binder", "Mazzo in Collezione", "Collection Deck", true);
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
 
     val isOwnedContainer: Boolean
         get() = this != WISHLIST

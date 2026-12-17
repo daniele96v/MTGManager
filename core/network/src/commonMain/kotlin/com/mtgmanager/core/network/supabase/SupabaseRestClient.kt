@@ -3,6 +3,7 @@ package com.mtgmanager.core.network.supabase
 import com.mtgmanager.core.model.AuthSession
 import com.mtgmanager.core.model.SupabaseConfig
 import com.mtgmanager.core.model.currentEpochMillis
+import com.mtgmanager.core.model.tr
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -198,7 +199,10 @@ class SupabaseRestClient(
 
         val dto = json.decodeFromString<SupabaseAuthResponseDto>(body)
         return dto.toAuthSession(fallbackEmail = email.trim())
-            ?: throw SupabaseHttpException(500, "Risposta di autenticazione Supabase incompleta.")
+            ?: throw SupabaseHttpException(
+                500,
+                tr("Risposta di autenticazione Supabase incompleta.", "Incomplete Supabase authentication response."),
+            )
     }
 
     suspend fun refreshSession(
@@ -217,7 +221,10 @@ class SupabaseRestClient(
 
         val dto = json.decodeFromString<SupabaseAuthResponseDto>(body)
         return dto.toAuthSession(fallbackEmail = fallbackEmail)
-            ?: throw SupabaseHttpException(401, "Sessione scaduta: effettua nuovamente l'accesso.")
+            ?: throw SupabaseHttpException(
+                401,
+                tr("Sessione scaduta: effettua nuovamente l'accesso.", "Session expired: please sign in again."),
+            )
     }
 
     suspend fun signOut(
@@ -297,25 +304,25 @@ class SupabaseRestClient(
             ?: parsed?.msg
             ?: parsed?.message
             ?: parsed?.error
-            ?: body.take(240).ifBlank { "Errore HTTP ${response.status.value}" }
+            ?: body.take(240).ifBlank { tr("Errore HTTP ${response.status.value}", "HTTP Error ${response.status.value}") }
 
         val friendly = when {
             rawMsg.contains("Invalid login credentials", ignoreCase = true) ->
-                "Email o password non validi."
+                tr("Email o password non validi.", "Invalid email or password.")
             rawMsg.contains("Email not confirmed", ignoreCase = true) ->
-                "Email non ancora confermata: controlla la posta prima di accedere."
+                tr("Email non ancora confermata: controlla la posta prima di accedere.", "Email not confirmed yet: check your inbox before signing in.")
             rawMsg.contains("User already registered", ignoreCase = true) ->
-                "Esiste già un account con questa email: usa 'Accedi'."
+                tr("Esiste già un account con questa email: usa 'Accedi'.", "An account with this email already exists: use 'Sign in'.")
             rawMsg.contains("Signups not allowed", ignoreCase = true) ||
                 rawMsg.contains("signup is disabled", ignoreCase = true) ->
-                "Registrazione aperta solo su invito: inserisci il codice invito della tua community."
+                tr("Registrazione aperta solo su invito: inserisci il codice invito della tua community.", "Sign-up is invite-only: enter your community invite code.")
             rawMsg.contains("Email rate limit exceeded", ignoreCase = true) ||
                 rawMsg.contains("over_email_send_rate_limit", ignoreCase = true) ->
-                "Limite invio email raggiunto: attendi qualche minuto e riprova."
+                tr("Limite invio email raggiunto: attendi qualche minuto e riprova.", "Email rate limit exceeded: wait a few minutes and try again.")
             rawMsg.contains("Password should be at least", ignoreCase = true) ->
-                "La password deve essere lunga almeno 8 caratteri."
+                tr("La password deve essere lunga almeno 8 caratteri.", "Password must be at least 8 characters long.")
             rawMsg.contains("New password should be different", ignoreCase = true) ->
-                "La nuova password deve essere diversa da quella attuale."
+                tr("La nuova password deve essere diversa da quella attuale.", "New password must differ from the current one.")
             else -> rawMsg
         }
         throw SupabaseHttpException(response.status.value, friendly)

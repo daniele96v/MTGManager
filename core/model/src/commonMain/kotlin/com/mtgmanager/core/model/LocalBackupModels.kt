@@ -129,8 +129,13 @@ data class LocalBackupArchive(
     val activeDeckCardsCount: Int
         get() = deckCards.count { it.deletedAt == null }
 
-    fun summaryIt(): String =
-        "$activeDecksCount mazzi ($activeDeckCardsCount righe), $activeBindersCount raccoglitori, $activeCollectionEntriesCount carte in collezione"
+    fun summaryIt(): String = localizedSummary(ResolvedAppLanguage.IT)
+
+    fun localizedSummary(lang: ResolvedAppLanguage = AppLocalization.current): String = tr(
+        it = "$activeDecksCount mazzi ($activeDeckCardsCount righe), $activeBindersCount raccoglitori, $activeCollectionEntriesCount carte in collezione",
+        en = "$activeDecksCount decks ($activeDeckCardsCount lines), $activeBindersCount binders, $activeCollectionEntriesCount collection cards",
+        lang = lang,
+    )
 
     companion object {
         const val CURRENT_SCHEMA_VERSION = 2
@@ -144,8 +149,13 @@ data class LocalBackupRestoreResult(
     val deckCardsRestored: Int,
     val snapshotsRestored: Int,
 ) {
-    fun summaryIt(): String =
-        "Backup ripristinato: $decksRestored mazzi, $collectionEntriesRestored carte collezione, $bindersRestored raccoglitori"
+    fun summaryIt(): String = localizedSummary(ResolvedAppLanguage.IT)
+
+    fun localizedSummary(lang: ResolvedAppLanguage = AppLocalization.current): String = tr(
+        it = "Backup ripristinato: $decksRestored mazzi, $collectionEntriesRestored carte collezione, $bindersRestored raccoglitori",
+        en = "Backup restored: $decksRestored decks, $collectionEntriesRestored collection cards, $bindersRestored binders",
+        lang = lang,
+    )
 }
 
 object LocalBackupCodec {
@@ -160,7 +170,10 @@ object LocalBackupCodec {
     fun decode(rawJson: String): LocalBackupArchive {
         val archive = json.decodeFromString<LocalBackupArchive>(rawJson)
         require(archive.schemaVersion in 1..LocalBackupArchive.CURRENT_SCHEMA_VERSION) {
-            "Versione backup non supportata (${archive.schemaVersion})."
+            tr(
+                it = "Versione backup non supportata (${archive.schemaVersion}).",
+                en = "Unsupported backup version (${archive.schemaVersion}).",
+            )
         }
         return archive
     }

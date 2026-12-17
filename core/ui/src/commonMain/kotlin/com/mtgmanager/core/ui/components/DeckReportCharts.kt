@@ -47,6 +47,8 @@ import com.mtgmanager.core.model.ColorSourceBreakdown
 import com.mtgmanager.core.model.DeckRadarAxis
 import com.mtgmanager.core.model.LandDropTurnOdds
 import com.mtgmanager.core.model.ManabaseAnalysisReport
+import com.mtgmanager.core.ui.i18n.currentAppLanguage
+import com.mtgmanager.core.ui.i18n.t
 import com.mtgmanager.core.ui.theme.MtgTheme
 import kotlin.math.PI
 import kotlin.math.cos
@@ -72,6 +74,7 @@ fun DeckRadarChart(
     val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
     val textMeasurer = rememberTextMeasurer()
 
+    val lang = currentAppLanguage()
     val axisColors = axes.map { gradeColorForScore(it.score) }
     val labelStyle = TextStyle(
         color = onSurfaceColor,
@@ -184,7 +187,7 @@ fun DeckRadarChart(
                     val sinA = sin(angle).toFloat()
                     val outer = pointAt(idx, 1.0f)
 
-                    val nameLayout = textMeasurer.measure(axis.shortLabelIt, labelStyle)
+                    val nameLayout = textMeasurer.measure(axis.localizedShortLabel(lang), labelStyle)
                     val scoreLayout = textMeasurer.measure("${axis.score}/100", scoreStyle.copy(color = axisColors[idx]))
                     val blockW = maxOf(nameLayout.size.width, scoreLayout.size.width).toFloat()
                     val blockH = (nameLayout.size.height + scoreLayout.size.height + 2).toFloat()
@@ -255,7 +258,7 @@ fun DeckRadarChart(
                                 .background(toneColor),
                         )
                         Text(
-                            text = axis.shortLabelIt,
+                            text = axis.localizedShortLabel(lang),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
@@ -305,12 +308,15 @@ fun ManabaseGradesCard(
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "Analisi Matematica Manabase",
+                        text = t("Analisi Matematica Manabase", "Mathematical Manabase Analysis"),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Probabilità ipergeometrica su ${report.librarySize} carte · ${report.totalLands} terre (${report.landRatioPercent.roundToInt()}%) + ${report.lowCmcManaRampCount} ramp ≤2",
+                        text = t(
+                            "Probabilità ipergeometrica su ${report.librarySize} carte · ${report.totalLands} terre (${report.landRatioPercent.roundToInt()}%) + ${report.lowCmcManaRampCount} ramp ≤2",
+                            "Hypergeometric odds on ${report.librarySize} cards · ${report.totalLands} lands (${report.landRatioPercent.roundToInt()}%) + ${report.lowCmcManaRampCount} ramp ≤2",
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -321,18 +327,21 @@ fun ManabaseGradesCard(
             // 3 Pillar Score Bars
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ManabaseGradeBar(
-                    label = "Supporto Colori",
-                    subtitle = "Copertura pip colorati vs fonti reali",
+                    label = t("Supporto Colori", "Color Support"),
+                    subtitle = t("Copertura pip colorati vs fonti reali", "Colored pip demand vs actual sources"),
                     score = report.colorSupportScore,
                 )
                 ManabaseGradeBar(
-                    label = "Qualità Terre",
-                    subtitle = "Velocità stappate, fetch e fixing",
+                    label = t("Qualità Terre", "Land Quality"),
+                    subtitle = t("Velocità stappate, fetch e fixing", "Untapped speed, fetches, and fixing"),
                     score = report.landQualityScore,
                 )
                 ManabaseGradeBar(
-                    label = "Castabilità On-Time (≥60%)",
-                    subtitle = "${report.onTimeCastableCount}/${report.totalEvaluatedSpells} magie in curva (${report.onTimeCastPercent.roundToInt()}%)",
+                    label = t("Castabilità On-Time (≥60%)", "On-Time Castability (≥60%)"),
+                    subtitle = t(
+                        "${report.onTimeCastableCount}/${report.totalEvaluatedSpells} magie in curva (${report.onTimeCastPercent.roundToInt()}%)",
+                        "${report.onTimeCastableCount}/${report.totalEvaluatedSpells} spells castable on curve (${report.onTimeCastPercent.roundToInt()}%)",
+                    ),
                     score = report.onTimeCastScore,
                 )
             }
@@ -342,10 +351,10 @@ fun ManabaseGradesCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                CompactCountChip("Stappate", report.untappedLands)
-                CompactCountChip("Condizionali", report.conditionalUntappedLands)
-                CompactCountChip("Fetch/Arcobaleno", report.fetchOrAnyColorLands)
-                CompactCountChip("Sempre Tappate", report.alwaysTappedLands, warn = report.totalLands > 0 && report.alwaysTappedLands * 3 >= report.totalLands)
+                CompactCountChip(t("Stappate", "Untapped"), report.untappedLands)
+                CompactCountChip(t("Condizionali", "Conditional"), report.conditionalUntappedLands)
+                CompactCountChip(t("Fetch/Arcobaleno", "Fetch/Rainbow"), report.fetchOrAnyColorLands)
+                CompactCountChip(t("Sempre Tappate", "Always Tapped"), report.alwaysTappedLands, warn = report.totalLands > 0 && report.alwaysTappedLands * 3 >= report.totalLands)
                 if (report.utilityLands > 0) {
                     CompactCountChip("Utility", report.utilityLands)
                 }
@@ -356,7 +365,7 @@ fun ManabaseGradesCard(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Probabilità Land Drop per Turno (Ipergeometrica)",
+                        text = t("Probabilità Land Drop per Turno (Ipergeometrica)", "Land Drop Odds by Turn (Hypergeometric)"),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -369,7 +378,7 @@ fun ManabaseGradesCard(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "Supporto per Colore (Fonti Effettive vs Consigliate)",
+                        text = t("Supporto per Colore (Fonti Effettive vs Consigliate)", "Per-Color Support (Effective vs Recommended Sources)"),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -394,7 +403,7 @@ fun ManabaseGradesCard(
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = "Carte a Rischio Color Screw (${report.colorScrewRisks.size})",
+                            text = "${t("Carte a Rischio Color Screw", "Color Screw Risk Cards")} (${report.colorScrewRisks.size})",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -540,6 +549,7 @@ private fun LandDropOddsStrip(odds: List<LandDropTurnOdds>) {
 
 @Composable
 private fun ColorSupportRow(breakdown: ColorSourceBreakdown) {
+    val lang = currentAppLanguage()
     val effFormatted = ((breakdown.effectiveSources * 10.0).roundToInt() / 10.0).toString()
     val color = gradeColorForScore(breakdown.supportScore)
     Row(
@@ -549,12 +559,15 @@ private fun ColorSupportRow(breakdown: ColorSourceBreakdown) {
     ) {
         ManaPip(color = breakdown.color, size = 18.dp)
         Text(
-            text = breakdown.color.labelIt,
+            text = breakdown.color.localizedLabel(lang),
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.width(64.dp),
         )
         Text(
-            text = "$effFormatted / ${breakdown.recommendedSources} fonti · ${breakdown.pipCount} pip",
+            text = t(
+                "$effFormatted / ${breakdown.recommendedSources} fonti · ${breakdown.pipCount} pip",
+                "$effFormatted / ${breakdown.recommendedSources} sources · ${breakdown.pipCount} pips",
+            ),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
@@ -575,12 +588,13 @@ private fun ColorScrewRiskRow(
     risk: ColorScrewRiskCard,
     onClick: () -> Unit,
 ) {
+    val lang = currentAppLanguage()
     val pct = (risk.combinedOnTimeProbability * 100.0).roundToInt()
     val bottleneck = risk.bottleneckColor
     val hint = if (bottleneck != null) {
-        "+${risk.additionalSourcesNeeded.coerceAtLeast(1)} fonti ${bottleneck.labelIt}"
+        "+${risk.additionalSourcesNeeded.coerceAtLeast(1)} ${t("fonti", "sources")} ${bottleneck.localizedLabel(lang)}"
     } else {
-        "+${risk.additionalSourcesNeeded.coerceAtLeast(1)} terre/ramp"
+        "+${risk.additionalSourcesNeeded.coerceAtLeast(1)} ${t("terre/ramp", "lands/ramp")}"
     }
     Surface(
         shape = RoundedCornerShape(10.dp),
@@ -607,7 +621,7 @@ private fun ColorScrewRiskRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${risk.card.manaCost.orEmpty()} · Turno ${risk.targetTurn} · Consigliato: $hint",
+                    text = "${risk.card.manaCost.orEmpty()} · ${t("Turno", "Turn")} ${risk.targetTurn} · ${t("Consigliato", "Suggested")}: $hint",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

@@ -4,11 +4,14 @@ package com.mtgmanager.core.model
  * ManaBox-style 4-bucket classification when building or updating a physical Collection Deck
  * (`BinderType.DECK_BINDER`) from an abstract decklist (`decks` + `deck_cards`).
  */
-enum class DeckCardSourceBucket(val labelIt: String) {
-    ALREADY_IN_DECK("Già nel mazzo fisico"),
-    MOVE_FROM_BINDER("Da spostare da un raccoglitore"),
-    MOVE_FROM_OTHER_DECK("Impegnata in un altro mazzo"),
-    CREATE_NEW_MISSING("Mancante dalla collezione"),
+enum class DeckCardSourceBucket(val labelIt: String, val labelEn: String) {
+    ALREADY_IN_DECK("Già nel mazzo fisico", "Already in physical deck"),
+    MOVE_FROM_BINDER("Da spostare da un raccoglitore", "Move from a binder"),
+    MOVE_FROM_OTHER_DECK("Impegnata in un altro mazzo", "Committed to another deck"),
+    CREATE_NEW_MISSING("Mancante dalla collezione", "Missing from collection");
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
 }
 
 data class BuildDeckCardAllocation(
@@ -77,19 +80,36 @@ data class CollectionDeckDiff(
         get() = mismatches.filter { it.delta < 0 }.sumOf { -it.delta }
 }
 
-enum class DisassembleDeckMode(val labelIt: String, val descriptionIt: String) {
+enum class DisassembleDeckMode(
+    val labelIt: String,
+    val descriptionIt: String,
+    val labelEn: String,
+    val descriptionEn: String,
+) {
     RETURN_TO_SOURCE_BINDERS(
         labelIt = "Rimetti nei raccoglitori di origine",
         descriptionIt = "Ogni carta torna automaticamente al raccoglitore da cui era stata presa (o nel raccoglitore scelto se l'originale non esiste più).",
+        labelEn = "Return to source binders",
+        descriptionEn = "Each card automatically returns to the binder it came from (or to the chosen fallback binder if the original no longer exists).",
     ),
     MOVE_ALL_TO_BINDER(
         labelIt = "Sposta tutte in un raccoglitore",
         descriptionIt = "Tutte le carte del mazzo vengono spostate nel raccoglitore selezionato.",
+        labelEn = "Move all to a binder",
+        descriptionEn = "All cards from this deck are moved into the selected binder.",
     ),
     DELETE_FROM_COLLECTION(
         labelIt = "Rimuovi carte dalla collezione",
         descriptionIt = "Elimina le copie fisiche di questo mazzo dalla collezione. La decklist rimane salva nella sezione Mazzi.",
-    ),
+        labelEn = "Remove cards from collection",
+        descriptionEn = "Deletes the physical copies of this deck from your collection. The decklist remains saved in the Decks section.",
+    );
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
+
+    fun localizedDescription(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) descriptionEn else descriptionIt
 }
 
 /**

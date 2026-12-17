@@ -101,6 +101,8 @@ import com.mtgmanager.core.ui.components.CollectionDeckStatusBadge
 import com.mtgmanager.core.ui.components.GridSizeSelector
 import com.mtgmanager.core.ui.components.ProxyBadge
 import com.mtgmanager.core.ui.components.ValueHistoryChart
+import com.mtgmanager.core.ui.i18n.currentAppLanguage
+import com.mtgmanager.core.ui.i18n.t
 import com.mtgmanager.platform.PlatformBackHandler
 
 @Composable
@@ -170,7 +172,8 @@ fun CollectionScreen(
         }
     }
 
-    val groupedEntries = remember(filteredEntries, groupBy, sortBy, sortAscending) {
+    val lang = currentAppLanguage()
+    val groupedEntries = remember(filteredEntries, groupBy, sortBy, sortAscending, lang) {
         CardSortAndGroupEngine.groupAndSortCollectionEntries(
             entries = filteredEntries,
             groupBy = groupBy,
@@ -199,9 +202,9 @@ fun CollectionScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Collezione", style = MaterialTheme.typography.headlineMedium)
+                            Text(t("Collezione", "Collection"), style = MaterialTheme.typography.headlineMedium)
                             Text(
-                                text = "Valutazione ${activeStore.displayName} (${currency.code})",
+                                text = t("Valutazione ${activeStore.displayName} (${currency.code})", "Valuation ${activeStore.displayName} (${currency.code})"),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -211,13 +214,13 @@ fun CollectionScreen(
                                 IconButton(onClick = onOpenScanner) {
                                     Icon(
                                         imageVector = Icons.Outlined.CameraAlt,
-                                        contentDescription = "Scansiona carte",
+                                        contentDescription = t("Scansiona carte", "Scan cards"),
                                         tint = MaterialTheme.colorScheme.primary,
                                     )
                                 }
                             }
                             IconButton(onClick = onOpenImport) {
-                                Icon(Icons.Outlined.UploadFile, contentDescription = "Importa TXT/CSV")
+                                Icon(Icons.Outlined.UploadFile, contentDescription = t("Importa TXT/CSV", "Import TXT/CSV"))
                             }
                             FilledTonalButton(
                                 onClick = { showCreateBinderDialog = true },
@@ -225,7 +228,7 @@ fun CollectionScreen(
                             ) {
                                 Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.size(4.dp))
-                                Text("Nuovo")
+                                Text(t("Nuovo", "New"))
                             }
                         }
                     }
@@ -243,7 +246,7 @@ fun CollectionScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
-                                text = "Valore Totale (${activeStore.displayName})",
+                                text = t("Valore Totale (${activeStore.displayName})", "Total Value (${activeStore.displayName})"),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -254,7 +257,7 @@ fun CollectionScreen(
                                 color = MaterialTheme.colorScheme.primary,
                             )
                             Text(
-                                text = "${overview.totalCards} carte · ${overview.uniqueCards} stampe uniche",
+                                text = t("${overview.totalCards} carte · ${overview.uniqueCards} stampe uniche", "${overview.totalCards} cards · ${overview.uniqueCards} unique printings"),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -270,9 +273,9 @@ fun CollectionScreen(
                             ) {
                                 Text(
                                     text = if (useBinderScope) {
-                                        "Andamento · ${effectiveBinder?.binder?.name ?: "Contenitore"}"
+                                        t("Andamento · ${effectiveBinder?.binder?.name ?: "Contenitore"}", "Trend · ${effectiveBinder?.binder?.name ?: "Binder"}")
                                     } else {
-                                        "Andamento Valore Totale"
+                                        t("Andamento Valore Totale", "Total Value Trend")
                                     },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -285,12 +288,12 @@ fun CollectionScreen(
                                         FilterChip(
                                             selected = !showBinderChart,
                                             onClick = { showBinderChart = false },
-                                            label = { Text("Totale", style = MaterialTheme.typography.labelSmall) },
+                                            label = { Text(t("Totale", "Total"), style = MaterialTheme.typography.labelSmall) },
                                         )
                                         FilterChip(
                                             selected = showBinderChart,
                                             onClick = { showBinderChart = true },
-                                            label = { Text("Contenitore", style = MaterialTheme.typography.labelSmall) },
+                                            label = { Text(t("Contenitore", "Container"), style = MaterialTheme.typography.labelSmall) },
                                         )
                                     }
                                 }
@@ -306,7 +309,7 @@ fun CollectionScreen(
 
                 if (regularBinders.isNotEmpty()) {
                     item(key = "sec-regular") {
-                        CollectionSectionHeader("Raccoglitori (${regularBinders.size})")
+                        CollectionSectionHeader(t("Raccoglitori (${regularBinders.size})", "Binders (${regularBinders.size})"))
                     }
                     items(regularBinders, key = { it.binder.id }) { summary ->
                         val isSelected = summary.binder.id == effectiveBinder?.binder?.id && widthClass.supportsMasterDetail
@@ -321,7 +324,7 @@ fun CollectionScreen(
 
                 if (deckBinders.isNotEmpty()) {
                     item(key = "sec-decks") {
-                        CollectionSectionHeader("Mazzi in Collezione (${deckBinders.size})")
+                        CollectionSectionHeader(t("Mazzi in Collezione (${deckBinders.size})", "Decks in Collection (${deckBinders.size})"))
                     }
                     items(deckBinders, key = { it.binder.id }) { summary ->
                         val isSelected = summary.binder.id == effectiveBinder?.binder?.id && widthClass.supportsMasterDetail
@@ -336,7 +339,7 @@ fun CollectionScreen(
 
                 if (listBinders.isNotEmpty()) {
                     item(key = "sec-lists") {
-                        CollectionSectionHeader("Liste (${listBinders.size})")
+                        CollectionSectionHeader(t("Liste (${listBinders.size})", "Lists (${listBinders.size})"))
                     }
                     items(listBinders, key = { it.binder.id }) { summary ->
                         val isSelected = summary.binder.id == effectiveBinder?.binder?.id && widthClass.supportsMasterDetail
@@ -365,7 +368,7 @@ fun CollectionScreen(
                         ) {
                             if (!widthClass.supportsMasterDetail) {
                                 IconButton(onClick = { onSelectBinder(null) }) {
-                                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Indietro")
+                                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = t("Indietro", "Back"))
                                 }
                             }
                             Column(modifier = Modifier.weight(1f)) {
@@ -376,8 +379,8 @@ fun CollectionScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = "${effectiveBinder.totalCards} carte · ${MoneyFormatter.format(effectiveBinder.totalValue, effectiveBinder.currency)}" +
-                                        if (!effectiveBinder.binder.includeInTotalValue) " (escluso dal totale)" else "",
+                                    text = t("${effectiveBinder.totalCards} carte · ${MoneyFormatter.format(effectiveBinder.totalValue, effectiveBinder.currency)}", "${effectiveBinder.totalCards} cards · ${MoneyFormatter.format(effectiveBinder.totalValue, effectiveBinder.currency)}") +
+                                        if (!effectiveBinder.binder.includeInTotalValue) t(" (escluso dal totale)", " (excluded from total)") else "",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -398,14 +401,14 @@ fun CollectionScreen(
                                 IconButton(onClick = onOpenScanner) {
                                     Icon(
                                         imageVector = Icons.Outlined.CameraAlt,
-                                        contentDescription = "Scansiona nel raccoglitore",
+                                        contentDescription = t("Scansiona nel raccoglitore", "Scan into binder"),
                                         tint = MaterialTheme.colorScheme.primary,
                                     )
                                 }
                             }
                             Box {
                                 IconButton(onClick = { showBinderMenu = true }) {
-                                    Icon(Icons.Outlined.MoreVert, contentDescription = "Altre azioni")
+                                    Icon(Icons.Outlined.MoreVert, contentDescription = t("Altre azioni", "More actions"))
                                 }
                                 DropdownMenu(
                                     expanded = showBinderMenu,
@@ -413,7 +416,7 @@ fun CollectionScreen(
                                 ) {
                                     if (!effectiveBinder.binder.isDeckBinder) {
                                         DropdownMenuItem(
-                                            text = { Text("Importa TXT/CSV") },
+                                            text = { Text(t("Importa TXT/CSV", "Import TXT/CSV")) },
                                             leadingIcon = { Icon(Icons.Outlined.UploadFile, contentDescription = null) },
                                             onClick = {
                                                 showBinderMenu = false
@@ -423,7 +426,7 @@ fun CollectionScreen(
                                     }
                                     if (binderEntries.isNotEmpty()) {
                                         DropdownMenuItem(
-                                            text = { Text("Esporta CSV ManaBox") },
+                                            text = { Text(t("Esporta CSV", "Export CSV")) },
                                             leadingIcon = { Icon(Icons.Outlined.Download, contentDescription = null) },
                                             onClick = {
                                                 showBinderMenu = false
@@ -433,7 +436,7 @@ fun CollectionScreen(
                                     }
                                     if (!effectiveBinder.binder.isDeckBinder) {
                                         DropdownMenuItem(
-                                            text = { Text("Modifica raccoglitore") },
+                                            text = { Text(t("Modifica raccoglitore", "Edit binder")) },
                                             leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
                                             onClick = {
                                                 showBinderMenu = false
@@ -443,7 +446,7 @@ fun CollectionScreen(
                                     }
                                     if (effectiveBinder.binder.type == BinderType.CUSTOM) {
                                         DropdownMenuItem(
-                                            text = { Text("Elimina raccoglitore", color = MaterialTheme.colorScheme.error) },
+                                            text = { Text(t("Elimina raccoglitore", "Delete binder"), color = MaterialTheme.colorScheme.error) },
                                             leadingIcon = {
                                                 Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                                             },
@@ -503,7 +506,7 @@ fun CollectionScreen(
                                 ) {
                                     Icon(Icons.Outlined.Style, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.size(4.dp))
-                                    Text("Apri Decklist")
+                                    Text(t("Apri Decklist", "Open Decklist"))
                                 }
                                 if (effectiveBinder.mismatchCount > 0) {
                                     Button(
@@ -512,14 +515,14 @@ fun CollectionScreen(
                                     ) {
                                         Icon(Icons.Outlined.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.size(4.dp))
-                                        Text("Riconcilia")
+                                        Text(t("Riconcilia", "Reconcile"))
                                     }
                                 }
                                 OutlinedButton(
                                     onClick = { onOpenDeckDisassemble(linkedDeckId) },
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                 ) {
-                                    Text("Smonta Mazzo")
+                                    Text(t("Smonta Mazzo", "Disassemble Deck"))
                                 }
                             }
                         }
@@ -533,7 +536,7 @@ fun CollectionScreen(
                         OutlinedTextField(
                             value = binderSearch,
                             onValueChange = { binderSearch = it },
-                            placeholder = { Text("Filtra carte in ${effectiveBinder.binder.name}…") },
+                            placeholder = { Text(t("Filtra carte in ${effectiveBinder.binder.name}…", "Filter cards in ${effectiveBinder.binder.name}…")) },
                             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
@@ -549,7 +552,7 @@ fun CollectionScreen(
                                     modifier = Modifier.size(16.dp),
                                 )
                             },
-                            label = { Text(if (isGridView) "Griglia" else "Lista") },
+                            label = { Text(if (isGridView) t("Griglia", "Grid") else t("Lista", "List")) },
                         )
                         if (isGridView) {
                             GridSizeSelector(selectedSize = gridSize, onSizeSelected = { gridSize = it })
@@ -563,6 +566,7 @@ fun CollectionScreen(
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
                     ) {
+                        val lang = currentAppLanguage()
                         CardSortSelector(
                             sortBy = sortBy,
                             ascending = sortAscending,
@@ -574,7 +578,7 @@ fun CollectionScreen(
                         CardGroupBySelector(
                             selected = groupBy,
                             options = CollectionGroupBy.entries,
-                            labelFor = { it.labelIt },
+                            labelFor = { it.localizedLabel(lang) },
                             isHighlighted = groupBy != CollectionGroupBy.NONE,
                             onSelect = { groupBy = it },
                         )
@@ -591,16 +595,16 @@ fun CollectionScreen(
                             ) {
                                 Text(
                                     text = if (binderEntries.isEmpty()) {
-                                        "Questo raccoglitore è vuoto."
+                                        t("Questo raccoglitore è vuoto.", "This binder is empty.")
                                     } else {
-                                        "Nessuna carta corrisponde al filtro."
+                                        t("Nessuna carta corrisponde al filtro.", "No cards match the filter.")
                                     },
                                     style = MaterialTheme.typography.titleSmall,
                                 )
                                 Button(onClick = onNavigateToCatalog) {
                                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.size(6.dp))
-                                    Text("Cerca carte nel Catalogo")
+                                    Text(t("Cerca carte nel Catalogo", "Browse Cards in Catalog"))
                                 }
                             }
                         }
@@ -644,7 +648,7 @@ fun CollectionScreen(
                                             item.setCode,
                                             item.entry.finish.label,
                                             item.entry.condition.code,
-                                            item.sourceBinderName?.let { "da $it" },
+                                            item.sourceBinderName?.let { t("da $it", "from $it") },
                                         ).joinToString(" · "),
                                         priceAmount = item.totalPrice,
                                         priceCurrency = item.priceCurrency,
@@ -702,7 +706,7 @@ fun CollectionScreen(
             } else {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Text(
-                        text = "Seleziona un raccoglitore per gestirne le carte.",
+                        text = t("Seleziona un raccoglitore per gestirne le carte.", "Select a binder to manage its cards."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -809,7 +813,7 @@ private fun BinderRowCard(
                     }
                 }
                 Text(
-                    text = "${summary.totalCards} carte · ${summary.uniqueCards} uniche",
+                    text = t("${summary.totalCards} carte · ${summary.uniqueCards} uniche", "${summary.totalCards} cards · ${summary.uniqueCards} unique"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -822,7 +826,7 @@ private fun BinderRowCard(
                 )
                 if (!summary.binder.includeInTotalValue) {
                     Text(
-                        text = "Escluso",
+                        text = t("Escluso", "Excluded"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -830,7 +834,7 @@ private fun BinderRowCard(
             }
             if (!summary.binder.isDeckBinder) {
                 IconButton(onClick = onEdit, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Outlined.Edit, contentDescription = "Modifica", modifier = Modifier.size(16.dp))
+                    Icon(Icons.Outlined.Edit, contentDescription = t("Modifica", "Edit"), modifier = Modifier.size(16.dp))
                 }
             }
         }
@@ -876,7 +880,7 @@ private fun CollectionEntryRow(
                     IconButton(onClick = onCopyName, modifier = Modifier.size(22.dp)) {
                         Icon(
                             Icons.Outlined.ContentCopy,
-                            contentDescription = "Copia nome carta",
+                            contentDescription = t("Copia nome carta", "Copy card name"),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(13.dp),
                         )
@@ -887,7 +891,7 @@ private fun CollectionEntryRow(
                     add(item.entry.finish.label)
                     add(item.entry.condition.code)
                     add(item.entry.language.uppercase())
-                    item.sourceBinderName?.let { add("da $it") }
+                    item.sourceBinderName?.let { add(t("da $it", "from $it")) }
                     if (item.entry.isSigned) add("Signed")
                     if (item.entry.isAltered) add("Altered")
                     if (item.entry.isMisprint) add("Misprint")
@@ -901,10 +905,10 @@ private fun CollectionEntryRow(
                 )
                 Text(
                     text = if (item.entry.isProxy) {
-                        "Proxy · valore ${MoneyFormatter.format(0.0, item.priceCurrency)}"
+                        t("Proxy · valore ${MoneyFormatter.format(0.0, item.priceCurrency)}", "Proxy · value ${MoneyFormatter.format(0.0, item.priceCurrency)}")
                     } else {
-                        "Tot: ${MoneyFormatter.format(item.totalPrice, item.priceCurrency)}" +
-                            (item.unitPrice?.let { " (${MoneyFormatter.format(it, item.priceCurrency)} cad.)" }.orEmpty())
+                        t("Tot: ${MoneyFormatter.format(item.totalPrice, item.priceCurrency)}", "Total: ${MoneyFormatter.format(item.totalPrice, item.priceCurrency)}") +
+                            (item.unitPrice?.let { t(" (${MoneyFormatter.format(it, item.priceCurrency)} cad.)", " (${MoneyFormatter.format(it, item.priceCurrency)} ea.)") }.orEmpty())
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = if (item.entry.isProxy) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
@@ -914,7 +918,7 @@ private fun CollectionEntryRow(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onDecrement, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Outlined.Remove, contentDescription = "Rimuovi una copia", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Outlined.Remove, contentDescription = t("Rimuovi una copia", "Remove 1 copy"), modifier = Modifier.size(18.dp))
                 }
                 Text(
                     text = item.entry.quantity.toString(),
@@ -923,7 +927,7 @@ private fun CollectionEntryRow(
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
                 IconButton(onClick = onIncrement, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Outlined.Add, contentDescription = "Aggiungi una copia", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Outlined.Add, contentDescription = t("Aggiungi una copia", "Add 1 copy"), modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -948,32 +952,33 @@ private fun BinderEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "Nuovo Raccoglitore" else "Modifica Raccoglitore") },
+        title = { Text(if (initial == null) t("Nuovo Raccoglitore", "New Binder") else t("Modifica Raccoglitore", "Edit Binder")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Nome raccoglitore") },
+                    label = { Text(t("Nome raccoglitore", "Binder name")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    BinderType.userSelectableTypes.forEach { t ->
+                    val lang = currentAppLanguage()
+                    BinderType.userSelectableTypes.forEach { bt ->
                         FilterChip(
-                            selected = type == t,
+                            selected = type == bt,
                             onClick = {
-                                type = t
-                                if (initial == null) includeInValue = t.defaultIncludeInValue
+                                type = bt
+                                if (initial == null) includeInValue = bt.defaultIncludeInValue
                             },
-                            label = { Text(t.labelIt) },
+                            label = { Text(bt.localizedLabel(lang)) },
                         )
                     }
                 }
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("Descrizione opzionale") },
+                    label = { Text(t("Descrizione opzionale", "Optional description")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -982,18 +987,18 @@ private fun BinderEditorDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Includi nel valore totale", style = MaterialTheme.typography.bodyMedium)
+                    Text(t("Includi nel valore totale", "Include in total value"), style = MaterialTheme.typography.bodyMedium)
                     Switch(checked = includeInValue, onCheckedChange = { includeInValue = it })
                 }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(t("Annulla", "Cancel")) } },
         confirmButton = {
             Button(
                 enabled = name.trim().isNotEmpty(),
                 onClick = { onSave(name.trim(), type, description.takeIf { it.isNotBlank() }, initial?.colorHex ?: "#A98BFF", includeInValue) },
             ) {
-                Text("Salva")
+                Text(t("Salva", "Save"))
             }
         },
     )
@@ -1019,13 +1024,13 @@ private fun EditCollectionEntryDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Modifica Copia") },
+        title = { Text(t("Modifica Copia", "Edit Copy")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 Text("${item.cardName} (${item.setCode} #${item.collectorNumber})", style = MaterialTheme.typography.titleSmall)
                 item.sourceBinderName?.let { src ->
                     Text(
-                        text = "Raccoglitore di origine: $src",
+                        text = t("Raccoglitore di origine: $src", "Origin binder: $src"),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -1035,7 +1040,7 @@ private fun EditCollectionEntryDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Quantità")
+                    Text(t("Quantità", "Quantity"))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { if (quantity > 1) quantity-- }) { Icon(Icons.Outlined.Remove, contentDescription = null) }
                         Text(quantity.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -1053,20 +1058,20 @@ private fun EditCollectionEntryDialog(
                     }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = isProxy, onClick = { isProxy = !isProxy }, label = { Text("Proxy (valore 0)") })
-                    FilterChip(selected = isSigned, onClick = { isSigned = !isSigned }, label = { Text("Firmata") })
-                    FilterChip(selected = isAltered, onClick = { isAltered = !isAltered }, label = { Text("Alterata") })
+                    FilterChip(selected = isProxy, onClick = { isProxy = !isProxy }, label = { Text(t("Proxy (valore 0)", "Proxy (0 value)")) })
+                    FilterChip(selected = isSigned, onClick = { isSigned = !isSigned }, label = { Text(t("Firmata", "Signed")) })
+                    FilterChip(selected = isAltered, onClick = { isAltered = !isAltered }, label = { Text(t("Alterata", "Altered")) })
                 }
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("Note") },
+                    label = { Text(t("Note", "Notes")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (otherBinders.isNotEmpty()) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Text("Sposta in altro raccoglitore", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(t("Sposta in altro raccoglitore", "Move to another binder"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         otherBinders.take(8).forEach { target ->
                             FilterChip(
@@ -1082,9 +1087,9 @@ private fun EditCollectionEntryDialog(
         dismissButton = {
             Row {
                 TextButton(onClick = onDelete) {
-                    Text("Elimina", color = MaterialTheme.colorScheme.error)
+                    Text(t("Elimina", "Delete"), color = MaterialTheme.colorScheme.error)
                 }
-                TextButton(onClick = onDismiss) { Text("Annulla") }
+                TextButton(onClick = onDismiss) { Text(t("Annulla", "Cancel")) }
             }
         },
         confirmButton = {
@@ -1103,7 +1108,7 @@ private fun EditCollectionEntryDialog(
                     )
                 },
             ) {
-                Text("Salva")
+                Text(t("Salva", "Save"))
             }
         },
     )

@@ -1,5 +1,8 @@
 package com.mtgmanager.screens
 
+import com.mtgmanager.core.ui.i18n.currentAppLanguage
+import com.mtgmanager.core.ui.i18n.t
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -53,7 +56,7 @@ fun BuildCollectionDeckDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = if (plan.existingDeckBinderId != null) "Sincronizza in Collezione" else "Monta Mazzo in Collezione",
+                text = if (plan.existingDeckBinderId != null) t("Sincronizza in Collezione", "Sync in Collection") else t("Monta Mazzo in Collezione", "Build Deck in Collection"),
             )
         },
         text = {
@@ -65,7 +68,7 @@ fun BuildCollectionDeckDialog(
                     .verticalScroll(rememberScrollState()),
             ) {
                 Text(
-                    text = "Mazzo: ${plan.deckName} (${plan.totalRequiredCards} carte richieste)",
+                    text = t("Mazzo: ${plan.deckName} (${plan.totalRequiredCards} carte richieste)", "Deck: ${plan.deckName} (${plan.totalRequiredCards} cards required)"),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -79,10 +82,10 @@ fun BuildCollectionDeckDialog(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.padding(12.dp),
                     ) {
-                        BucketSummaryRow("Già in questo mazzo", plan.alreadyInDeckCount, ext.legalFg)
-                        BucketSummaryRow("Da spostare dai raccoglitori", plan.fromBindersCount, MaterialTheme.colorScheme.primary)
-                        BucketSummaryRow("Presenti in altri mazzi", plan.fromOtherDecksCount, ext.restrictedFg)
-                        BucketSummaryRow("Mancanti in collezione", plan.missingCount, MaterialTheme.colorScheme.error)
+                        BucketSummaryRow(t("Già in questo mazzo", "Already in this deck"), plan.alreadyInDeckCount, ext.legalFg)
+                        BucketSummaryRow(t("Da spostare dai raccoglitori", "Move from binders"), plan.fromBindersCount, MaterialTheme.colorScheme.primary)
+                        BucketSummaryRow(t("Presenti in altri mazzi", "In other decks"), plan.fromOtherDecksCount, ext.restrictedFg)
+                        BucketSummaryRow(t("Mancanti in collezione", "Missing from collection"), plan.missingCount, MaterialTheme.colorScheme.error)
                     }
                 }
 
@@ -93,9 +96,9 @@ fun BuildCollectionDeckDialog(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text("Preleva anche da altri mazzi", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(t("Preleva anche da altri mazzi", "Also pull from other decks"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                             Text(
-                                "Sposta le ${plan.fromOtherDecksCount} carte già montate in altri mazzi.",
+                                t("Sposta le ${plan.fromOtherDecksCount} carte già montate in altri mazzi.", "Moves the ${plan.fromOtherDecksCount} cards already built into other decks."),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -111,9 +114,9 @@ fun BuildCollectionDeckDialog(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text("Crea carte mancanti in collezione", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(t("Crea carte mancanti in collezione", "Create missing cards in collection"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                             Text(
-                                "Aggiunge le ${plan.missingCount} carte mancanti direttamente nel mazzo fisico.",
+                                t("Aggiunge le ${plan.missingCount} carte mancanti direttamente nel mazzo fisico.", "Adds the ${plan.missingCount} missing cards directly into the physical deck."),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -123,18 +126,18 @@ fun BuildCollectionDeckDialog(
                 }
 
                 Text(
-                    text = "Ogni carta spostata ricorda il proprio raccoglitore di origine, così potrai smontare il mazzo con un solo tap.",
+                    text = t("Ogni carta spostata ricorda il proprio raccoglitore di origine, così potrai smontare il mazzo con un solo tap.", "Every moved card remembers its origin binder, so you can disassemble the deck in one tap."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Annulla") }
+            TextButton(onClick = onDismiss) { Text(t("Annulla", "Cancel")) }
         },
         confirmButton = {
             Button(onClick = { onConfirm(includeOtherDecks, createMissingCards) }) {
-                Text(if (plan.existingDeckBinderId != null) "Sincronizza" else "Monta Mazzo")
+                Text(if (plan.existingDeckBinderId != null) t("Sincronizza", "Sync") else t("Monta Mazzo", "Build Deck"))
             }
         },
     )
@@ -175,7 +178,7 @@ fun CollectionDeckReconcileDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Riconcilia Mazzo ↔ Collezione") },
+        title = { Text(t("Riconcilia Mazzo ↔ Collezione", "Reconcile Deck ↔ Collection")) },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -186,9 +189,9 @@ fun CollectionDeckReconcileDialog(
             ) {
                 Text(
                     text = if (diff.isInSync) {
-                        "Il mazzo \"${diff.deckName}\" è perfettamente sincronizzato con la Collezione!"
+                        t("Il mazzo \"${diff.deckName}\" è perfettamente sincronizzato con la Collezione!", "Deck \"${diff.deckName}\" is fully in sync with your Collection!")
                     } else {
-                        "Trovate $totalMismatchCopies differenze tra la decklist di \"${diff.deckName}\" e le carte fisiche in Collezione."
+                        t("Trovate $totalMismatchCopies differenze tra la decklist di \"${diff.deckName}\" e le carte fisiche in Collezione.", "Found $totalMismatchCopies differences between \"${diff.deckName}\" decklist and physical cards in Collection.")
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -204,19 +207,19 @@ fun CollectionDeckReconcileDialog(
                             modifier = Modifier.padding(12.dp),
                         ) {
                             Text(
-                                text = "Solo in Decklist (mancano nel mazzo fisico)",
+                                text = t("Solo in Decklist (mancano nel mazzo fisico)", "Decklist Only (missing from physical deck)"),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary,
                             )
                             onlyInDecklist.take(10).forEach { item ->
                                 Text(
-                                    text = "• ${item.cardName}: decklist ${item.deckQuantity}x vs collezione ${item.collectionDeckQuantity}x",
+                                    text = t("• ${item.cardName}: decklist ${item.deckQuantity}x vs collezione ${item.collectionDeckQuantity}x", "• ${item.cardName}: decklist ${item.deckQuantity}x vs collection ${item.collectionDeckQuantity}x"),
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
                             if (onlyInDecklist.size > 10) {
                                 Text(
-                                    text = "… e altre ${onlyInDecklist.size - 10} carte",
+                                    text = t("… e altre ${onlyInDecklist.size - 10} carte", "… and ${onlyInDecklist.size - 10} more cards"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -236,19 +239,19 @@ fun CollectionDeckReconcileDialog(
                             modifier = Modifier.padding(12.dp),
                         ) {
                             Text(
-                                text = "Solo nel Mazzo Fisico (non più in decklist)",
+                                text = t("Solo nel Mazzo Fisico (non più in decklist)", "Physical Deck Only (not in decklist)"),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = ext.restrictedFg,
                             )
                             onlyInCollection.take(10).forEach { item ->
                                 Text(
-                                    text = "• ${item.cardName}: collezione ${item.collectionDeckQuantity}x vs decklist ${item.deckQuantity}x",
+                                    text = t("• ${item.cardName}: collezione ${item.collectionDeckQuantity}x vs decklist ${item.deckQuantity}x", "• ${item.cardName}: collection ${item.collectionDeckQuantity}x vs decklist ${item.deckQuantity}x"),
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
                             if (onlyInCollection.size > 10) {
                                 Text(
-                                    text = "… e altre ${onlyInCollection.size - 10} carte",
+                                    text = t("… e altre ${onlyInCollection.size - 10} carte", "… and ${onlyInCollection.size - 10} more cards"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -264,20 +267,20 @@ fun CollectionDeckReconcileDialog(
                             onClick = onSyncDeckToCollection,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text("Sincronizza Mazzo → Collezione")
+                            Text(t("Sincronizza Mazzo → Collezione", "Sync Deck → Collection"))
                         }
                         OutlinedButton(
                             onClick = onSyncCollectionToDeck,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text("Aggiorna Decklist ← Collezione")
+                            Text(t("Aggiorna Decklist ← Collezione", "Update Decklist ← Collection"))
                         }
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Chiudi") }
+            TextButton(onClick = onDismiss) { Text(t("Chiudi", "Close")) }
         },
     )
 }
@@ -297,43 +300,43 @@ fun DisassembleCollectionDeckDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Smonta Mazzo dalla Collezione") },
+        title = { Text(t("Smonta Mazzo dalla Collezione", "Disassemble Deck from Collection")) },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = "Smontando \"$deckName\" la decklist rimarrà intatta nella scheda Mazzi, mentre le carte fisiche usciranno dal contenitore del mazzo.",
+                    text = t("Smontando \"$deckName\" la decklist rimarrà intatta nella scheda Mazzi, mentre le carte fisiche usciranno dal contenitore del mazzo.", "Disassembling \"$deckName\" keeps your decklist intact in the Decks tab while returning physical cards out of the deck container."),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
                 DisassembleOptionRow(
                     selected = mode == DisassembleDeckMode.RETURN_TO_SOURCE_BINDERS,
-                    title = "Restituisci ai raccoglitori di origine (1-tap)",
-                    subtitle = "Ogni carta torna nel raccoglitore da cui era stata prelevata.",
+                    title = t("Restituisci ai raccoglitori di origine (1-tap)", "Return to origin binders (1-tap)"),
+                    subtitle = t("Ogni carta torna nel raccoglitore da cui era stata prelevata.", "Each card goes back to the binder it was taken from."),
                     onClick = { mode = DisassembleDeckMode.RETURN_TO_SOURCE_BINDERS },
                 )
                 DisassembleOptionRow(
                     selected = mode == DisassembleDeckMode.MOVE_ALL_TO_BINDER,
-                    title = "Sposta tutte le carte in un raccoglitore",
-                    subtitle = "Scegli un singolo raccoglitore di destinazione.",
+                    title = t("Sposta tutte le carte in un raccoglitore", "Move all cards to a binder"),
+                    subtitle = t("Scegli un singolo raccoglitore di destinazione.", "Choose a single destination binder."),
                     onClick = { mode = DisassembleDeckMode.MOVE_ALL_TO_BINDER },
                 )
                 DisassembleOptionRow(
                     selected = mode == DisassembleDeckMode.DELETE_FROM_COLLECTION,
-                    title = "Rimuovi carte dalla collezione",
-                    subtitle = "Elimina le carte fisiche dall'inventario (irreversibile).",
+                    title = t("Rimuovi carte dalla collezione", "Remove cards from collection"),
+                    subtitle = t("Elimina le carte fisiche dall'inventario (irreversibile).", "Deletes the physical cards from inventory (irreversible)."),
                     onClick = { mode = DisassembleDeckMode.DELETE_FROM_COLLECTION },
                 )
 
                 if (mode != DisassembleDeckMode.DELETE_FROM_COLLECTION && regularBinders.isNotEmpty()) {
                     Text(
                         text = if (mode == DisassembleDeckMode.RETURN_TO_SOURCE_BINDERS) {
-                            "Raccoglitore di fallback (per carte create senza origine):"
+                            t("Raccoglitore di fallback (per carte create senza origine):", "Fallback binder (for cards created without origin):")
                         } else {
-                            "Raccoglitore di destinazione:"
+                            t("Raccoglitore di destinazione:", "Destination binder:")
                         },
                         style = MaterialTheme.typography.labelLarge,
                     )
@@ -350,7 +353,7 @@ fun DisassembleCollectionDeckDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Annulla") }
+            TextButton(onClick = onDismiss) { Text(t("Annulla", "Cancel")) }
         },
         confirmButton = {
             Button(
@@ -361,7 +364,7 @@ fun DisassembleCollectionDeckDialog(
                     ButtonDefaults.buttonColors()
                 },
             ) {
-                Text("Smonta Mazzo")
+                Text(t("Smonta Mazzo", "Disassemble Deck"))
             }
         },
     )

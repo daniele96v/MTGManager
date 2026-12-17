@@ -9,7 +9,9 @@ import com.mtgmanager.core.database.user.UserDatabase
 import com.mtgmanager.core.database.user.User_settings
 import com.mtgmanager.core.database.user.Valuation_snapshots
 import com.mtgmanager.core.model.LwwResolver
+import com.mtgmanager.core.model.ResolvedAppLanguage
 import com.mtgmanager.core.model.currentEpochMillis
+import com.mtgmanager.core.model.tr
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -22,11 +24,13 @@ data class LocalUserDataInspection(
     val hasMeaningfulData: Boolean
         get() = activeDecks > 0L || activeCollectionEntries > 0L || activeCustomBinders > 0L
 
-    fun summaryIt(): String {
+    fun summaryIt(): String = localizedSummary(ResolvedAppLanguage.IT)
+
+    fun localizedSummary(lang: ResolvedAppLanguage = com.mtgmanager.core.model.AppLocalization.current): String {
         val parts = buildList {
-            if (activeDecks > 0L) add("$activeDecks mazzi")
-            if (activeCollectionEntries > 0L) add("$activeCollectionEntries carte in collezione")
-            if (activeCustomBinders > 0L) add("$activeCustomBinders raccoglitori personalizzati")
+            if (activeDecks > 0L) add("$activeDecks ${tr("mazzi", "decks", lang)}")
+            if (activeCollectionEntries > 0L) add("$activeCollectionEntries ${tr("carte in collezione", "collection cards", lang)}")
+            if (activeCustomBinders > 0L) add("$activeCustomBinders ${tr("raccoglitori personalizzati", "custom binders", lang)}")
         }
         return parts.joinToString(", ")
     }

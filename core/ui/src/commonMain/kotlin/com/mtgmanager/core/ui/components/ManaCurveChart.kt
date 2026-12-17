@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mtgmanager.core.model.ManaColor
+import com.mtgmanager.core.ui.i18n.t
 import com.mtgmanager.core.ui.theme.MtgTheme
 
 @Composable
@@ -130,11 +131,11 @@ fun ColorDistributionComparison(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            text = "Simboli mana: $pips ($pipPct%)",
+                            text = "${t("Simboli mana", "Mana pips")}: $pips ($pipPct%)",
                             style = MaterialTheme.typography.labelMedium,
                         )
                         Text(
-                            text = "Fonti terre: $sources ($srcPct%)",
+                            text = "${t("Fonti terre", "Land sources")}: $sources ($srcPct%)",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.End,
@@ -175,7 +176,10 @@ fun ColorDistributionComparison(
         }
         if (pipCounts.values.sum() == 0 && sourceCounts.values.sum() == 0) {
             Text(
-                text = "Aggiungi carte al mazzo per analizzare la distribuzione colori rispetto alle fonti di mana.",
+                text = t(
+                    "Aggiungi carte al mazzo per analizzare la distribuzione colori rispetto alle fonti di mana.",
+                    "Add cards to the deck to analyze color distribution vs mana sources.",
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

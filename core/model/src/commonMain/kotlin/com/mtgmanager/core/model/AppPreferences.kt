@@ -3,11 +3,14 @@ package com.mtgmanager.core.model
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class AppThemeMode(val dbKey: String, val labelIt: String) {
-    DARK("dark", "Scuro"),
-    OLED("oled", "Nero OLED"),
-    LIGHT("light", "Chiaro"),
-    SYSTEM("system", "Sistema");
+enum class AppThemeMode(val dbKey: String, val labelIt: String, val labelEn: String) {
+    DARK("dark", "Scuro", "Dark"),
+    OLED("oled", "Nero OLED", "OLED Black"),
+    LIGHT("light", "Chiaro", "Light"),
+    SYSTEM("system", "Sistema", "System");
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
 
     companion object {
         fun fromDbKey(key: String): AppThemeMode {
@@ -21,19 +24,23 @@ enum class AppThemeMode(val dbKey: String, val labelIt: String) {
 enum class AppAccentColor(
     val dbKey: String,
     val labelIt: String,
+    val labelEn: String,
     val swatchArgb: Long,
 ) {
-    COBALT("cobalt", "Blu Nativo", 0xFF5B93F5),
-    AMBER("amber", "Ambra", 0xFFF5A623),
-    GOLD("gold", "Oro", 0xFFD4B56A),
-    SAGE("sage", "Verde Salvia", 0xFF8FC477),
-    TEAL("teal", "Turchese", 0xFF5DC4B8),
-    SLATE_BLUE("slate", "Indaco", 0xFF849BE0),
-    LAVENDER("lavender", "Lavanda", 0xFFB59AE8),
-    CORAL("coral", "Corallo", 0xFFE09E8E),
-    MAGENTA("magenta", "Magenta", 0xFFF04885),
-    RUBY("ruby", "Rosso", 0xFFEF5B40),
-    ORANGE("orange", "Arancio", 0xFFF28533);
+    COBALT("cobalt", "Blu Nativo", "Native Blue", 0xFF5B93F5),
+    AMBER("amber", "Ambra", "Amber", 0xFFF5A623),
+    GOLD("gold", "Oro", "Gold", 0xFFD4B56A),
+    SAGE("sage", "Verde Salvia", "Sage Green", 0xFF8FC477),
+    TEAL("teal", "Turchese", "Teal", 0xFF5DC4B8),
+    SLATE_BLUE("slate", "Indaco", "Indigo", 0xFF849BE0),
+    LAVENDER("lavender", "Lavanda", "Lavender", 0xFFB59AE8),
+    CORAL("coral", "Corallo", "Coral", 0xFFE09E8E),
+    MAGENTA("magenta", "Magenta", "Magenta", 0xFFF04885),
+    RUBY("ruby", "Rosso", "Ruby Red", 0xFFEF5B40),
+    ORANGE("orange", "Arancio", "Orange", 0xFFF28533);
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
 
     companion object {
         fun fromDbKey(key: String?): AppAccentColor {
@@ -52,17 +59,31 @@ enum class AppAccentColor(
     }
 }
 
-enum class AppDestination(val labelIt: String, val shortLabelIt: String) {
-    CATALOG("Catalogo", "Catalogo"),
-    COLLECTION("Collezione", "Collezione"),
-    DECKS("Mazzi", "Mazzi"),
-    SETTINGS("Impostazioni", "Impostazioni"),
+enum class AppDestination(
+    val labelIt: String,
+    val shortLabelIt: String,
+    val labelEn: String,
+    val shortLabelEn: String,
+) {
+    CATALOG("Catalogo", "Catalogo", "Catalog", "Catalog"),
+    COLLECTION("Collezione", "Collezione", "Collection", "Collection"),
+    DECKS("Mazzi", "Mazzi", "Decks", "Decks"),
+    SETTINGS("Impostazioni", "Impostazioni", "Settings", "Settings");
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
+
+    fun localizedShortLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) shortLabelEn else shortLabelIt
 }
 
-enum class SyncConnectionState(val labelIt: String) {
-    LOCAL_ONLY("Solo locale"),
-    SYNCED("Sincronizzato"),
-    SYNCING("Sincronizzazione…"),
-    OFFLINE_PENDING("Offline (in coda)"),
-    ERROR("Errore sync"),
+enum class SyncConnectionState(val labelIt: String, val labelEn: String) {
+    LOCAL_ONLY("Solo locale", "Local only"),
+    SYNCED("Sincronizzato", "Synced"),
+    SYNCING("Sincronizzazione…", "Syncing…"),
+    OFFLINE_PENDING("Offline (in coda)", "Offline (queued)"),
+    ERROR("Errore sync", "Sync error");
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
 }

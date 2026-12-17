@@ -33,15 +33,22 @@ enum class MtgFormat(
 }
 
 @Serializable
-enum class LegalityStatus(val dbKey: String, val labelIt: String) {
-    LEGAL("legal", "Legale"),
-    NOT_LEGAL("not_legal", "Non legale"),
-    RESTRICTED("restricted", "Limitata"),
-    BANNED("banned", "Bandita");
+enum class LegalityStatus(val dbKey: String, val labelIt: String, val labelEn: String) {
+    LEGAL("legal", "Legale", "Legal"),
+    NOT_LEGAL("not_legal", "Non legale", "Not legal"),
+    RESTRICTED("restricted", "Limitata", "Restricted"),
+    BANNED("banned", "Bandita", "Banned");
 
-    fun labelForFormat(format: MtgFormat): String = when {
-        format == MtgFormat.DUEL_COMMANDER && this == RESTRICTED -> "Bandita come Comandante"
-        else -> labelIt
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
+
+    fun labelForFormat(
+        format: MtgFormat,
+        lang: ResolvedAppLanguage = AppLocalization.current,
+    ): String = when {
+        format == MtgFormat.DUEL_COMMANDER && this == RESTRICTED ->
+            tr("Bandita come Comandante", "Banned as Commander", lang)
+        else -> localizedLabel(lang)
     }
 
     companion object {

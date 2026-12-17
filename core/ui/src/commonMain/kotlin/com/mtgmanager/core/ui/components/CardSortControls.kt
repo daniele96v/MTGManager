@@ -27,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mtgmanager.core.model.CardSortOption
+import com.mtgmanager.core.ui.i18n.currentAppLanguage
+import com.mtgmanager.core.ui.i18n.t
 
 /**
  * ManaBox-inspired Sort criterion dropdown + Asc/Desc direction toggle.
@@ -40,6 +42,7 @@ fun CardSortSelector(
     onSortChange: (CardSortOption, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val lang = currentAppLanguage()
     var menuExpanded by remember { mutableStateOf(false) }
 
     Row(
@@ -58,7 +61,7 @@ fun CardSortSelector(
                         modifier = Modifier.size(16.dp),
                     )
                 },
-                label = { Text("Ordina: ${sortBy.shortLabelIt}") },
+                label = { Text("${t("Ordina", "Sort")}: ${sortBy.localizedShortLabel(lang)}") },
                 trailingIcon = {
                     Icon(
                         imageVector = Icons.Outlined.ArrowDropDown,
@@ -76,7 +79,7 @@ fun CardSortSelector(
                     DropdownMenuItem(
                         text = {
                             Text(
-                                text = option.labelIt,
+                                text = option.localizedLabel(lang),
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                             )
@@ -112,11 +115,11 @@ fun CardSortSelector(
             leadingIcon = {
                 Icon(
                     imageVector = if (ascending) Icons.Outlined.ArrowUpward else Icons.Outlined.ArrowDownward,
-                    contentDescription = if (ascending) "Ordine crescente" else "Ordine decrescente",
+                    contentDescription = if (ascending) t("Ordine crescente", "Ascending order") else t("Ordine decrescente", "Descending order"),
                     modifier = Modifier.size(15.dp),
                 )
             },
-            label = { Text(if (ascending) "Cresc." else "Decresc.") },
+            label = { Text(if (ascending) t("Cresc.", "Asc.") else t("Decresc.", "Desc.")) },
         )
     }
 }
@@ -133,6 +136,7 @@ fun <T> CardGroupBySelector(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val lang = currentAppLanguage()
     var menuExpanded by remember { mutableStateOf(false) }
 
     Box(modifier = modifier) {
@@ -146,7 +150,7 @@ fun <T> CardGroupBySelector(
                     modifier = Modifier.size(16.dp),
                 )
             },
-            label = { Text("Gruppo: ${labelFor(selected)}") },
+            label = { Text("${t("Gruppo", "Group")}: ${labelFor(selected)}") },
             trailingIcon = {
                 Icon(
                     imageVector = Icons.Outlined.ArrowDropDown,

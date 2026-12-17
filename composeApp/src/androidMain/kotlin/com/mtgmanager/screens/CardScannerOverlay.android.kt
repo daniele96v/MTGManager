@@ -1,5 +1,9 @@
 package com.mtgmanager.screens
 
+import com.mtgmanager.core.model.tr
+import com.mtgmanager.core.ui.i18n.currentAppLanguage
+import com.mtgmanager.core.ui.i18n.t
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
@@ -446,7 +450,7 @@ actual fun CardScannerOverlay(
                                     contentColor = Color.White,
                                 ),
                             ) {
-                                Icon(Icons.Outlined.Close, contentDescription = "Chiudi o rivedi sessione")
+                                Icon(Icons.Outlined.Close, contentDescription = t("Chiudi o rivedi sessione", "Close or review session"))
                             }
 
                             Surface(
@@ -470,11 +474,11 @@ actual fun CardScannerOverlay(
                                 ) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Outlined.FactCheck,
-                                        contentDescription = "Apri coda scansione",
+                                        contentDescription = t("Apri coda scansione", "Open scan queue"),
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Text(
-                                        text = "Coda (${scannerState.totalStagedCards})",
+                                        text = t("Coda (${scannerState.totalStagedCards})", "Queue (${scannerState.totalStagedCards})"),
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
                                     )
@@ -500,7 +504,7 @@ actual fun CardScannerOverlay(
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
                                     ) {
-                                        Icon(Icons.Outlined.Cameraswitch, contentDescription = "Cambia lente", modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Outlined.Cameraswitch, contentDescription = t("Cambia lente", "Switch lens"), modifier = Modifier.size(16.dp))
                                         Text(
                                             text = currentLens?.label ?: "1x",
                                             style = MaterialTheme.typography.labelMedium,
@@ -526,7 +530,7 @@ actual fun CardScannerOverlay(
                                     } else {
                                         Icons.AutoMirrored.Outlined.VolumeOff
                                     },
-                                    contentDescription = "Suono scansione",
+                                    contentDescription = t("Suono scansione", "Scan sound"),
                                 )
                             }
 
@@ -542,7 +546,7 @@ actual fun CardScannerOverlay(
                             ) {
                                 Icon(
                                     imageVector = if (scannerState.isPaused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
-                                    contentDescription = if (scannerState.isPaused) "Riprendi scansione" else "Metti in pausa",
+                                    contentDescription = if (scannerState.isPaused) t("Riprendi scansione", "Resume scanning") else t("Metti in pausa", "Pause"),
                                 )
                             }
 
@@ -558,7 +562,7 @@ actual fun CardScannerOverlay(
                             ) {
                                 Icon(
                                     imageVector = if (torchEnabled) Icons.Outlined.FlashOn else Icons.Outlined.FlashOff,
-                                    contentDescription = "Torcia",
+                                    contentDescription = t("Torcia", "Flashlight"),
                                 )
                             }
                         }
@@ -590,14 +594,14 @@ actual fun CardScannerOverlay(
                             ) {
                                 Icon(
                                     imageVector = if (lockedSets.isNotEmpty()) Icons.Outlined.Lock else Icons.Outlined.FilterList,
-                                    contentDescription = "Blocca espansione",
+                                    contentDescription = t("Blocca espansione", "Lock expansion"),
                                     modifier = Modifier.size(14.dp),
                                 )
                                 Text(
                                     text = if (lockedSets.isEmpty()) {
-                                        "Blocca Set"
+                                        t("Blocca Set", "Lock Set")
                                     } else {
-                                        "Set: ${lockedSets.sorted().joinToString(", ")}"
+                                        t("Set: ${lockedSets.sorted().joinToString(", ")}", "Set: ${lockedSets.sorted().joinToString(", ")}")
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
@@ -651,12 +655,12 @@ actual fun CardScannerOverlay(
                                     modifier = Modifier.size(36.dp),
                                 )
                                 Text(
-                                    text = "Fotocamera in pausa",
+                                    text = t("Fotocamera in pausa", "Camera paused"),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
-                                    text = "Tocca ovunque per riprendere la scansione",
+                                    text = t("Tocca ovunque per riprendere la scansione", "Tap anywhere to resume scanning"),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -721,17 +725,17 @@ actual fun CardScannerOverlay(
                             ) {
                                 Text(
                                     text = if (scannerState.isPaused) {
-                                        "Scansione in pausa"
+                                        t("Scansione in pausa", "Scanning paused")
                                     } else {
-                                        "Inquadra la carta · doppio tap per fuoco · pizzica per zoom"
+                                        t("Inquadra la carta · doppio tap per fuoco · pizzica per zoom", "Frame the card · double-tap to focus · pinch to zoom")
                                     },
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     textAlign = TextAlign.Center,
                                 )
                                 Text(
-                                    text = scannerState.lastDetectedText?.let { "Lettura OCR: \"$it\"" }
-                                        ?: "Allinea il titolo della carta nella fascia superiore evidenziata",
+                                    text = scannerState.lastDetectedText?.let { t("Lettura OCR: \"$it\"", "OCR reading: \"$it\"") }
+                                        ?: t("Allinea il titolo della carta nella fascia superiore evidenziata", "Align the card title inside the highlighted top band"),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -745,7 +749,7 @@ actual fun CardScannerOverlay(
                                     ) {
                                         Icon(Icons.AutoMirrored.Outlined.FactCheck, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Rivedi e carica ${scannerState.totalStagedCards} carte in coda")
+                                        Text(t("Rivedi e carica ${scannerState.totalStagedCards} carte in coda", "Review and add ${scannerState.totalStagedCards} queued cards"))
                                     }
                                 }
                             }
@@ -943,7 +947,7 @@ private fun LiveMatchStageCard(
                                     modifier = Modifier.weight(1f, fill = false),
                                 )
                                 if (card.reprints.size > 1) {
-                                    Icon(Icons.Outlined.ArrowDropDown, contentDescription = "Cambia edizione", modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Outlined.ArrowDropDown, contentDescription = t("Cambia edizione", "Change printing"), modifier = Modifier.size(16.dp))
                                 }
                             }
                         }
@@ -993,7 +997,7 @@ private fun LiveMatchStageCard(
                         },
                     ) {
                         Text(
-                            text = if (ownedInCollectionCount > 0) "In coll: ${ownedInCollectionCount}x" else "Nuova",
+                            text = if (ownedInCollectionCount > 0) t("In coll: ${ownedInCollectionCount}x", "Owned: ${ownedInCollectionCount}x") else t("Nuova", "New"),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = if (ownedInCollectionCount > 0) {
@@ -1022,7 +1026,7 @@ private fun LiveMatchStageCard(
                     FilterChip(
                         selected = defaultBoard != DeckBoard.MAIN,
                         onClick = onCycleBoard,
-                        label = { Text(defaultBoard.labelIt) },
+                        label = { Text(defaultBoard.localizedLabel(currentAppLanguage())) },
                     )
                 }
 
@@ -1032,7 +1036,7 @@ private fun LiveMatchStageCard(
                     TextButton(onClick = onOpenReview) {
                         Icon(Icons.AutoMirrored.Outlined.FactCheck, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Rivedi ($totalStagedCards)")
+                        Text(t("Rivedi ($totalStagedCards)", "Review ($totalStagedCards)"))
                     }
                 }
             }
@@ -1040,11 +1044,11 @@ private fun LiveMatchStageCard(
             // Continuous scanning status + quick actions
             Text(
                 text = if (isCardLockedInFrame) {
-                    "✓ In coda · tocca lo schermo per +1 copia o inquadra la prossima"
+                    t("✓ In coda · tocca lo schermo per +1 copia o inquadra la prossima", "✓ Queued · tap screen for +1 copy or frame next card")
                 } else if (!lastDetectedText.isNullOrBlank()) {
-                    "Lettura OCR: \"$lastDetectedText\"…"
+                    t("Lettura OCR: \"$lastDetectedText\"…", "OCR reading: \"$lastDetectedText\"…")
                 } else {
-                    "Pronto · inquadra la prossima carta"
+                    t("Pronto · inquadra la prossima carta", "Ready · frame the next card")
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = if (isCardLockedInFrame) MtgTheme.extendedColors.legalFg else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1064,7 +1068,7 @@ private fun LiveMatchStageCard(
                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        if (alreadyInQueueCount > 0) "+1 copia (x$alreadyInQueueCount)" else "+1 in coda",
+                        if (alreadyInQueueCount > 0) t("+1 copia (x$alreadyInQueueCount)", "+1 copy (x$alreadyInQueueCount)") else t("+1 in coda", "+1 to queue"),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1076,7 +1080,7 @@ private fun LiveMatchStageCard(
                 ) {
                     Icon(Icons.AutoMirrored.Outlined.FactCheck, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Rivedi coda ($totalStagedCards)")
+                    Text(t("Rivedi coda ($totalStagedCards)", "Review queue ($totalStagedCards)"))
                 }
             }
         }
@@ -1124,8 +1128,8 @@ private fun ScannerSessionReviewMenu(
     }
 
     val targetLabel = when (scannerState.targetMode) {
-        ScannerTargetMode.COLLECTION -> binders.firstOrNull { it.binder.id == activeBinderId }?.binder?.name ?: "Raccoglitore"
-        ScannerTargetMode.DECK -> decks.firstOrNull { it.deck.id == activeDeckId }?.deck?.name ?: "Mazzo"
+        ScannerTargetMode.COLLECTION -> binders.firstOrNull { it.binder.id == activeBinderId }?.binder?.name ?: t("Raccoglitore", "Binder")
+        ScannerTargetMode.DECK -> decks.firstOrNull { it.deck.id == activeDeckId }?.deck?.name ?: t("Mazzo", "Deck")
     }
     val canCommit = selectedCount > 0 && !scannerState.isCommitting && when (scannerState.targetMode) {
         ScannerTargetMode.COLLECTION -> activeBinderId != null
@@ -1153,12 +1157,12 @@ private fun ScannerSessionReviewMenu(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Sessione di Scansione",
+                        text = t("Sessione di Scansione", "Scan Session"),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "${scannerState.totalStagedCards} carte in coda · ${selectedCount} selezionate · ${MoneyFormatter.format(estimatedTotal, currency)}",
+                        text = t("${scannerState.totalStagedCards} carte in coda · ${selectedCount} selezionate · ${MoneyFormatter.format(estimatedTotal, currency)}", "${scannerState.totalStagedCards} queued cards · ${selectedCount} selected · ${MoneyFormatter.format(estimatedTotal, currency)}"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1166,7 +1170,7 @@ private fun ScannerSessionReviewMenu(
                 FilledTonalButton(onClick = onBackToCamera) {
                     Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Scansiona")
+                    Text(t("Scansiona", "Scan"))
                 }
             }
 
@@ -1180,20 +1184,20 @@ private fun ScannerSessionReviewMenu(
                     .padding(horizontal = 16.dp, vertical = 4.dp),
             ) {
                 Text(
-                    text = "Destinazione:",
+                    text = t("Destinazione:", "Destination:"),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 FilterChip(
                     selected = scannerState.targetMode == ScannerTargetMode.COLLECTION,
                     onClick = { onTargetModeChange(ScannerTargetMode.COLLECTION) },
-                    label = { Text("Raccoglitore") },
+                    label = { Text(t("Raccoglitore", "Binder")) },
                 )
                 FilterChip(
                     selected = scannerState.targetMode == ScannerTargetMode.DECK,
                     onClick = { onTargetModeChange(ScannerTargetMode.DECK) },
                     enabled = decks.isNotEmpty(),
-                    label = { Text("Mazzo") },
+                    label = { Text(t("Mazzo", "Deck")) },
                 )
 
                 Box {
@@ -1260,29 +1264,29 @@ private fun ScannerSessionReviewMenu(
                     FilterChip(
                         selected = allSelected,
                         onClick = { onSelectAll(!allSelected) },
-                        label = { Text(if (allSelected) "Deseleziona tutte" else "Seleziona tutte") },
+                        label = { Text(if (allSelected) t("Deseleziona tutte", "Deselect all") else t("Seleziona tutte", "Select all")) },
                     )
                     if (scannerState.targetMode == ScannerTargetMode.COLLECTION) {
                         FilterChip(
                             selected = false,
                             onClick = { onBulkUpdateFinish(CardFinish.FOIL) },
-                            label = { Text("Tutte Foil") },
+                            label = { Text(t("Tutte Foil", "All Foil")) },
                         )
                         FilterChip(
                             selected = false,
                             onClick = { onBulkUpdateFinish(CardFinish.NONFOIL) },
-                            label = { Text("Tutte Normal") },
+                            label = { Text(t("Tutte Normal", "All Normal")) },
                         )
                     } else {
                         FilterChip(
                             selected = false,
                             onClick = { onBulkUpdateBoard(DeckBoard.MAIN) },
-                            label = { Text("Tutte Main") },
+                            label = { Text(t("Tutte Main", "All Main")) },
                         )
                         FilterChip(
                             selected = false,
                             onClick = { onBulkUpdateBoard(DeckBoard.SIDEBOARD) },
-                            label = { Text("Tutte Sideboard") },
+                            label = { Text(t("Tutte Sideboard", "All Sideboard")) },
                         )
                     }
                 }
@@ -1313,11 +1317,11 @@ private fun ScannerSessionReviewMenu(
                             modifier = Modifier.size(44.dp),
                         )
                         Text(
-                            text = "Nessuna carta in coda",
+                            text = t("Nessuna carta in coda", "No cards in queue"),
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Text(
-                            text = "Torna alla fotocamera, inquadra le carte e premi \"+ Metti in coda\" per salvarle qui temporaneamente.",
+                            text = t("Torna alla fotocamera, inquadra le carte e premi \"+ Metti in coda\" per salvarle qui temporaneamente.", "Return to the camera, frame your cards and tap \"+ Add to queue\" to stage them here."),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -1376,9 +1380,9 @@ private fun ScannerSessionReviewMenu(
                         }
                         Text(
                             text = if (scannerState.targetMode == ScannerTargetMode.COLLECTION) {
-                                "Carica $selectedCount carte in $targetLabel"
+                                t("Carica $selectedCount carte in $targetLabel", "Add $selectedCount cards to $targetLabel")
                             } else {
-                                "Carica $selectedCount carte nel mazzo $targetLabel"
+                                t("Carica $selectedCount carte nel mazzo $targetLabel", "Add $selectedCount cards to deck $targetLabel")
                             },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1396,7 +1400,7 @@ private fun ScannerSessionReviewMenu(
                         ) {
                             Icon(Icons.Outlined.BookmarkBorder, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Tieni in memoria")
+                            Text(t("Tieni in memoria", "Keep in memory"))
                         }
 
                         OutlinedButton(
@@ -1410,7 +1414,7 @@ private fun ScannerSessionReviewMenu(
                         ) {
                             Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Elimina sessione")
+                            Text(t("Elimina sessione", "Discard session"))
                         }
                     }
                 }
@@ -1505,7 +1509,7 @@ private fun StagedCardReviewRow(
                                     modifier = Modifier.weight(1f, fill = false),
                                 )
                                 if (item.card.reprints.size > 1) {
-                                    Icon(Icons.Outlined.ArrowDropDown, contentDescription = "Cambia edizione", modifier = Modifier.size(14.dp))
+                                    Icon(Icons.Outlined.ArrowDropDown, contentDescription = t("Cambia edizione", "Change printing"), modifier = Modifier.size(14.dp))
                                 }
                             }
                         }
@@ -1558,13 +1562,13 @@ private fun StagedCardReviewRow(
                     FilterChip(
                         selected = item.board != DeckBoard.MAIN,
                         onClick = onCycleBoard,
-                        label = { Text(item.board.labelIt) },
+                        label = { Text(item.board.localizedLabel(currentAppLanguage())) },
                     )
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { onAdjustQuantity(-1) }, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Outlined.Remove, contentDescription = "Diminuisci", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Outlined.Remove, contentDescription = t("Diminuisci", "Decrease"), modifier = Modifier.size(18.dp))
                     }
                     Text(
                         text = "${item.quantity}",
@@ -1573,12 +1577,12 @@ private fun StagedCardReviewRow(
                         modifier = Modifier.padding(horizontal = 6.dp),
                     )
                     IconButton(onClick = { onAdjustQuantity(1) }, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Outlined.Add, contentDescription = "Aumenta", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Outlined.Add, contentDescription = t("Aumenta", "Increase"), modifier = Modifier.size(18.dp))
                     }
                     IconButton(onClick = onRemove, modifier = Modifier.size(34.dp)) {
                         Icon(
                             imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = "Rimuovi dalla coda",
+                            contentDescription = t("Rimuovi dalla coda", "Remove from queue"),
                             tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(18.dp),
                         )
@@ -1834,7 +1838,7 @@ private fun CameraXCardPreview(
                 }
             }.onFailure { err ->
                 mainHandler.post {
-                    latestOnError(err.message ?: "Impossibile avviare la fotocamera posteriore.")
+                    latestOnError(err.message ?: tr("Impossibile avviare la fotocamera posteriore.", "Unable to start rear camera."))
                 }
             }
         }
@@ -2098,10 +2102,10 @@ private fun ScannerSetLockDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("Blocca Espansione (Set)")
+                Text(t("Blocca Espansione (Set)", "Lock Expansion (Set)"))
                 if (lockedSetCodes.isNotEmpty()) {
                     TextButton(onClick = onClearAll) {
-                        Text("Sblocca tutti")
+                        Text(t("Sblocca tutti", "Unlock all"))
                     }
                 }
             }
@@ -2109,14 +2113,14 @@ private fun ScannerSetLockDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Ideale quando apri bustine o box: lo scanner darà priorità assoluta alle stampe dei set bloccati.",
+                    text = t("Ideale quando apri bustine o box: lo scanner darà priorità assoluta alle stampe dei set bloccati.", "Ideal when opening packs or boxes: the scanner will prioritize printings from locked sets."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 OutlinedTextField(
                     value = search,
                     onValueChange = { search = it },
-                    placeholder = { Text("Cerca codice o nome set (es. FDN, DSK)…") },
+                    placeholder = { Text(t("Cerca codice o nome set (es. FDN, DSK)…", "Search set code or name (e.g. FDN, DSK)…")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -2162,7 +2166,7 @@ private fun ScannerSetLockDialog(
         },
         confirmButton = {
             Button(onClick = onDismiss) {
-                Text("Fatto")
+                Text(t("Fatto", "Done"))
             }
         },
     )
@@ -2197,19 +2201,19 @@ private fun EmptyCatalogScannerNotice(
                     modifier = Modifier.size(44.dp),
                 )
                 Text(
-                    text = "Scarica prima il catalogo offline",
+                    text = t("Scarica prima il catalogo offline", "Download the offline catalog first"),
                     style = MaterialTheme.typography.titleLarge,
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    text = "Lo scanner riconosce le carte istantaneamente offline confrontandole con il database locale. Avvia il download del catalogo Scryfall per iniziare.",
+                    text = t("Lo scanner riconosce le carte istantaneamente offline confrontandole con il database locale. Avvia il download del catalogo Scryfall per iniziare.", "The scanner recognizes cards offline by matching against the local database. Download the Scryfall catalog to begin."),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = onDismiss) { Text("Annulla") }
-                    Button(onClick = onDownloadCatalogClick) { Text("Scarica Catalogo") }
+                    OutlinedButton(onClick = onDismiss) { Text(t("Annulla", "Cancel")) }
+                    Button(onClick = onDownloadCatalogClick) { Text(t("Scarica Catalogo", "Download Catalog")) }
                 }
             }
         }
@@ -2245,19 +2249,19 @@ private fun CameraPermissionNotice(
                     modifier = Modifier.size(44.dp),
                 )
                 Text(
-                    text = "Permesso Fotocamera Richiesto",
+                    text = t("Permesso Fotocamera Richiesto", "Camera Permission Required"),
                     style = MaterialTheme.typography.titleLarge,
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    text = "Concedi l'accesso alla fotocamera per inquadrare e riconoscere automaticamente le tue carte Magic offline.",
+                    text = t("Concedi l'accesso alla fotocamera per inquadrare e riconoscere automaticamente le tue carte Magic offline.", "Grant camera access to frame and recognize your Magic cards offline automatically."),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = onDismiss) { Text("Chiudi") }
-                    Button(onClick = onRequestPermission) { Text("Consenti Fotocamera") }
+                    OutlinedButton(onClick = onDismiss) { Text(t("Chiudi", "Close")) }
+                    Button(onClick = onRequestPermission) { Text(t("Consenti Fotocamera", "Allow Camera")) }
                 }
             }
         }
@@ -2286,14 +2290,14 @@ private fun CameraErrorNotice(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.padding(24.dp),
             ) {
-                Text("Fotocamera non disponibile", style = MaterialTheme.typography.titleLarge)
+                Text(t("Fotocamera non disponibile", "Camera unavailable"), style = MaterialTheme.typography.titleLarge)
                 Text(
                     text = message,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-                Button(onClick = onDismiss) { Text("Chiudi") }
+                Button(onClick = onDismiss) { Text(t("Chiudi", "Close")) }
             }
         }
     }

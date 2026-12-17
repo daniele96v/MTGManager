@@ -52,6 +52,8 @@ import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.PriceStore
 import com.mtgmanager.core.model.SyncConnectionState
 import com.mtgmanager.core.ui.components.SyncStatusChip
+import com.mtgmanager.core.ui.i18n.currentAppLanguage
+import com.mtgmanager.core.ui.i18n.t
 import com.mtgmanager.core.ui.resources.Res
 import com.mtgmanager.core.ui.resources.app_logo
 import org.jetbrains.compose.resources.painterResource
@@ -103,6 +105,7 @@ fun AdaptiveAppScaffold(
                                     AppDestination.entries.forEach { destination ->
                                         val badgeCount = if (destination == AppDestination.DECKS) legalityAlertCount else 0
                                         val isSelected = destination == currentDestination
+                                        val lang = currentAppLanguage()
                                         NavigationBarItem(
                                             selected = isSelected,
                                             onClick = {
@@ -115,13 +118,13 @@ fun AdaptiveAppScaffold(
                                             icon = {
                                                 DestinationIconWithBadge(
                                                     icon = destination.icon(),
-                                                    contentDescription = destination.labelIt,
+                                                    contentDescription = destination.localizedLabel(lang),
                                                     badgeCount = badgeCount,
                                                 )
                                             },
                                             label = {
                                                 Text(
-                                                    text = destination.shortLabelIt,
+                                                    text = destination.localizedShortLabel(lang),
                                                     style = MaterialTheme.typography.labelMedium,
                                                     maxLines = 1,
                                                 )
@@ -165,6 +168,7 @@ fun AdaptiveAppScaffold(
                                 AppDestination.entries.forEach { destination ->
                                     val badgeCount = if (destination == AppDestination.DECKS) legalityAlertCount else 0
                                     val isSelected = destination == currentDestination
+                                    val lang = currentAppLanguage()
                                     NavigationRailItem(
                                         selected = isSelected,
                                         onClick = {
@@ -177,11 +181,11 @@ fun AdaptiveAppScaffold(
                                         icon = {
                                             DestinationIconWithBadge(
                                                 icon = destination.icon(),
-                                                contentDescription = destination.labelIt,
+                                                contentDescription = destination.localizedLabel(lang),
                                                 badgeCount = badgeCount,
                                             )
                                         },
-                                        label = { Text(destination.shortLabelIt, maxLines = 1) },
+                                        label = { Text(destination.localizedShortLabel(lang), maxLines = 1) },
                                         colors = NavigationRailItemDefaults.colors(
                                             selectedIconColor = MaterialTheme.colorScheme.primary,
                                             selectedTextColor = MaterialTheme.colorScheme.primary,
@@ -295,12 +299,12 @@ private fun DesktopSidebar(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Search,
-                            contentDescription = "Ricerca rapida",
+                            contentDescription = t("Ricerca rapida", "Quick search"),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = "Cerca carta…",
+                            text = t("Cerca carta…", "Search card…"),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -326,8 +330,9 @@ private fun DesktopSidebar(
             AppDestination.entries.forEach { destination ->
                 val badgeCount = if (destination == AppDestination.DECKS) legalityAlertCount else 0
                 val isSelected = destination == currentDestination
+                val lang = currentAppLanguage()
                 NavigationDrawerItem(
-                    label = { Text(destination.labelIt) },
+                    label = { Text(destination.localizedLabel(lang)) },
                     selected = isSelected,
                     onClick = {
                         if (isSelected) {
@@ -339,7 +344,7 @@ private fun DesktopSidebar(
                     icon = {
                         Icon(
                             imageVector = destination.icon(),
-                            contentDescription = destination.labelIt,
+                            contentDescription = destination.localizedLabel(lang),
                         )
                     },
                     badge = if (badgeCount > 0) {

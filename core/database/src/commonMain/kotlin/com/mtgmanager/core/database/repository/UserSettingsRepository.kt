@@ -5,12 +5,14 @@ import app.cash.sqldelight.coroutines.mapToOne
 import app.cash.sqldelight.coroutines.mapToOneOrNull
 import com.mtgmanager.core.database.user.UserDatabase
 import com.mtgmanager.core.model.AppAccentColor
+import com.mtgmanager.core.model.AppLanguage
 import com.mtgmanager.core.model.AppThemeMode
 import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.PriceMetric
 import com.mtgmanager.core.model.PriceStore
 import com.mtgmanager.core.model.UserSettingsModel
 import com.mtgmanager.core.model.currentEpochMillis
+import com.mtgmanager.core.model.tr
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -38,13 +40,14 @@ class UserSettingsRepository(
         val now = clockMillis()
         db.transaction {
             val isFirstRun = queries.selectSettings().executeAsOneOrNull() == null
+            val firstRunLang = AppLanguage.SYSTEM.resolve()
             if (isFirstRun) {
                 queries.upsertSettings(
                     price_provider = PriceStore.DEFAULT.dbKey,
                     price_metric = PriceMetric.TREND.dbKey,
                     display_currency = Currency.EUR.code,
                     theme_mode = AppThemeMode.DARK.dbKey,
-                    preferred_language = "en",
+                    preferred_language = AppLanguage.SYSTEM.dbKey,
                     auto_update_wifi_only = 1L,
                     legality_alerts_enabled = 1L,
                     updated_at = now,
@@ -55,9 +58,9 @@ class UserSettingsRepository(
             if (queries.countAllBinders().executeAsOne() == 0L) {
                 queries.insertBinderIfMissing(
                     id = "00000000-0000-7000-8000-000000000001",
-                    name = "Collezione Principale",
+                    name = tr("Collezione Principale", "Main Collection", firstRunLang),
                     type = "collection",
-                    description = "Raccolta principale delle carte possedute",
+                    description = tr("Raccolta principale delle carte possedute", "Main collection of owned cards", firstRunLang),
                     color_hex = "#A98BFF",
                     icon_name = "collections_bookmark",
                     sort_order = 0L,
@@ -68,9 +71,9 @@ class UserSettingsRepository(
                 )
                 queries.insertBinderIfMissing(
                     id = "00000000-0000-7000-8000-000000000002",
-                    name = "Scambi",
+                    name = tr("Scambi", "Trades", firstRunLang),
                     type = "trade",
-                    description = "Carte disponibili per scambi o vendita",
+                    description = tr("Carte disponibili per scambi o vendita", "Cards available for trade or sale", firstRunLang),
                     color_hex = "#E5B85C",
                     icon_name = "swap_horiz",
                     sort_order = 1L,
@@ -83,7 +86,7 @@ class UserSettingsRepository(
                     id = "00000000-0000-7000-8000-000000000003",
                     name = "Wishlist",
                     type = "wishlist",
-                    description = "Carte cercate (escluse dal valore totale)",
+                    description = tr("Carte cercate (escluse dal valore totale)", "Wanted cards (excluded from total value)", firstRunLang),
                     color_hex = "#4FD1C5",
                     icon_name = "favorite",
                     sort_order = 2L,
@@ -126,7 +129,7 @@ class UserSettingsRepository(
                     id = StarterSeedData.STARTER_DECK_ID,
                     name = StarterSeedData.STARTER_DECK_NAME,
                     format = StarterSeedData.STARTER_DECK_FORMAT,
-                    description = StarterSeedData.STARTER_DECK_DESCRIPTION,
+                    description = StarterSeedData.localizedStarterDeckDescription(firstRunLang),
                     cover_scryfall_id = StarterSeedData.STARTER_DECK_COVER_SCRYFALL_ID,
                     color_identity_mask = StarterSeedData.STARTER_DECK_COLOR_MASK,
                     created_at = now,

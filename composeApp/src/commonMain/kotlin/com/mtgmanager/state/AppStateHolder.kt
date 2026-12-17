@@ -8,7 +8,10 @@ import com.mtgmanager.core.database.repository.UserSettingsRepository
 import com.mtgmanager.core.model.AddToCollectionRequest
 import com.mtgmanager.core.model.AppAccentColor
 import com.mtgmanager.core.model.AppDestination
+import com.mtgmanager.core.model.AppLanguage
+import com.mtgmanager.core.model.AppLocalization
 import com.mtgmanager.core.model.AppThemeMode
+import com.mtgmanager.core.model.tr
 import com.mtgmanager.core.model.AppUpdateUiState
 import com.mtgmanager.core.model.AppVersionComparator
 import com.mtgmanager.core.model.BinderType
@@ -136,6 +139,7 @@ data class AppUiState(
     val currentDestination: AppDestination = AppDestination.CATALOG,
     val themeMode: AppThemeMode = AppThemeMode.DARK,
     val accentColor: AppAccentColor = AppAccentColor.COBALT,
+    val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val priceStore: PriceStore = PriceStore.DEFAULT,
     val priceMetric: PriceMetric = PriceMetric.TREND,
     val displayCurrency: Currency = Currency.EUR,
@@ -224,7 +228,10 @@ class AppStateHolder(
         _uiState.update {
             it.copy(
                 isImportProcessing = false,
-                importStatusBanner = "Errore: ${throwable.message ?: throwable::class.simpleName ?: "Operazione interrotta"}",
+                importStatusBanner = tr(
+                    "Errore: ${throwable.message ?: throwable::class.simpleName ?: "Operazione interrotta"}",
+                    "Error: ${throwable.message ?: throwable::class.simpleName ?: "Operation interrupted"}",
+                ),
             )
         }
     }
@@ -271,10 +278,13 @@ class AppStateHolder(
 
             scope.launch {
                 userSettingsRepository.observeSettings().collectLatest { settings ->
+                    val nextLang = settings.appLanguage
+                    AppLocalization.setLanguage(nextLang)
                     _uiState.update {
                         it.copy(
                             themeMode = settings.themeMode,
                             accentColor = settings.accentColor,
+                            appLanguage = nextLang,
                             priceStore = settings.priceProvider,
                             priceMetric = settings.priceMetric,
                             displayCurrency = settings.displayCurrency,
@@ -392,7 +402,7 @@ class AppStateHolder(
                 appUpdate = it.appUpdate.copy(
                     isChecking = true,
                     errorMessage = null,
-                    statusMessage = if (silent) it.appUpdate.statusMessage else "Controllo aggiornamenti in corso…",
+                    statusMessage = if (silent) it.appUpdate.statusMessage else tr("Controllo aggiornamenti in corso…", "Checking for updates…"),
                 ),
             )
         }
@@ -412,16 +422,25 @@ class AppStateHolder(
                                 availableUpdate = if (newer) remote else null,
                                 isDialogVisible = if (newer) true else false,
                                 statusMessage = if (newer) {
-                                    "Disponibile v${remote.versionName} (build ${remote.versionCode})"
+                                    tr(
+                                        "Disponibile v${remote.versionName} (build ${remote.versionCode})",
+                                        "Available v${remote.versionName} (build ${remote.versionCode})",
+                                    )
                                 } else if (!silent) {
-                                    "App già aggiornata (v${installer.currentVersionName})"
+                                    tr(
+                                        "App già aggiornata (v${installer.currentVersionName})",
+                                        "App already up to date (v${installer.currentVersionName})",
+                                    )
                                 } else {
                                     null
                                 },
                                 errorMessage = null,
                             ),
                             importStatusBanner = if (!newer && !silent) {
-                                "Hai già l'ultima versione di MTGManager (v${installer.currentVersionName})"
+                                tr(
+                                    "Hai già l'ultima versione di MTGManager (v${installer.currentVersionName})",
+                                    "You already have the latest MTGManager version (v${installer.currentVersionName})",
+                                )
                             } else {
                                 state.importStatusBanner
                             },
@@ -434,7 +453,7 @@ class AppStateHolder(
                             appUpdate = state.appUpdate.copy(
                                 isChecking = false,
                                 statusMessage = null,
-                                errorMessage = if (silent) null else (err.message ?: "Impossibile verificare aggiornamenti"),
+                                errorMessage = if (silent) null else (err.message ?: tr("Impossibile verificare aggiornamenti", "Unable to check for updates")),
                             ),
                         )
                     }
@@ -472,7 +491,7 @@ class AppStateHolder(
                     isDownloading = true,
                     downloadProgress = 0f,
                     errorMessage = null,
-                    statusMessage = "Download aggiornamento v${remote.versionName}…",
+                    statusMessage = tr("Download aggiornamento v${remote.versionName}…", "Downloading update v${remote.versionName}…"),
                 ),
             )
         }
@@ -498,7 +517,7 @@ class AppStateHolder(
                                     appUpdate = state.appUpdate.copy(
                                         isDownloading = false,
                                         isDialogVisible = false,
-                                        statusMessage = "Installer aperto per v${remote.versionName}",
+                                        statusMessage = tr("Installer aperto per v${remote.versionName}", "Installer opened for v${remote.versionName}"),
                                     ),
                                 )
                             }
@@ -510,7 +529,10 @@ class AppStateHolder(
                                     appUpdate = state.appUpdate.copy(
                                         isDownloading = false,
                                         downloadProgress = 1f,
-                                        statusMessage = "Abilita 'Consenti da questa fonte' per MTGManager e tocca di nuovo 'Aggiorna ora'.",
+                                        statusMessage = tr(
+                                            "Abilita 'Consenti da questa fonte' per MTGManager e tocca di nuovo 'Aggiorna ora'.",
+                                            "Enable 'Allow from this source' for MTGManager and tap 'Update now' again.",
+                                        ),
                                         errorMessage = null,
                                     ),
                                 )
@@ -524,7 +546,7 @@ class AppStateHolder(
                             appUpdate = state.appUpdate.copy(
                                 isDownloading = false,
                                 downloadProgress = null,
-                                errorMessage = err.message ?: "Errore durante il download dell'aggiornamento",
+                                errorMessage = err.message ?: tr("Errore durante il download dell'aggiornamento", "Error while downloading update"),
                             ),
                         )
                     }
@@ -566,6 +588,55 @@ class AppStateHolder(
     fun updateAccentColor(accent: AppAccentColor) {
         _uiState.update { it.copy(accentColor = accent) }
         persistSettings { it.copy(accentColor = accent) }
+    }
+
+    fun updateAppLanguage(language: AppLanguage) {
+        AppLocalization.setLanguage(language)
+        _uiState.update { state ->
+            val updatedBrackets = state.deckBracketAnalyses.mapValues { (deckId, analysis) ->
+                if (analysis.isFromOnlineSpellbook) {
+                    analysis.copy(
+                        reasonsIt = OfflineCommanderBracketEstimator.buildReasons(
+                            bracket = analysis.calculatedBracket,
+                            gameChangers = analysis.gameChangers,
+                            permanentFastMana = analysis.permanentFastMana,
+                            massLandDenial = analysis.massLandDenial,
+                            extraTurns = analysis.extraTurns,
+                            twoCardCombos = analysis.twoCardCombos,
+                            nonlandTutors = analysis.nonlandTutors,
+                            bannedCards = analysis.bannedCards,
+                        ),
+                    )
+                } else {
+                    val cards = if (deckId == state.selectedDeckId) state.selectedDeckCards else emptyList()
+                    if (cards.isNotEmpty()) {
+                        OfflineCommanderBracketEstimator.estimate(
+                            cards = cards,
+                            analyzedAtMillis = analysis.analyzedAtMillis,
+                            onlineError = analysis.onlineError,
+                        )
+                    } else {
+                        analysis.copy(
+                            reasonsIt = OfflineCommanderBracketEstimator.buildReasons(
+                                bracket = analysis.calculatedBracket,
+                                gameChangers = analysis.gameChangers,
+                                permanentFastMana = analysis.permanentFastMana,
+                                massLandDenial = analysis.massLandDenial,
+                                extraTurns = analysis.extraTurns,
+                                twoCardCombos = analysis.twoCardCombos,
+                                nonlandTutors = analysis.nonlandTutors,
+                                bannedCards = analysis.bannedCards,
+                            ),
+                        )
+                    }
+                }
+            }
+            state.copy(
+                appLanguage = language,
+                deckBracketAnalyses = updatedBrackets,
+            )
+        }
+        persistSettings { it.copy(preferredLanguage = language.dbKey) }
     }
 
     fun updatePriceStore(store: PriceStore) {
@@ -762,7 +833,7 @@ class AppStateHolder(
                     selectBinder(null)
                 }
             } catch (guard: DeckInCollectionGuardException) {
-                showBannerMessage(guard.message ?: "Smonta prima il mazzo in collezione.")
+                showBannerMessage(guard.message ?: tr("Smonta prima il mazzo in collezione.", "Disassemble the Collection Deck first."))
             }
         }
     }
@@ -773,8 +844,8 @@ class AppStateHolder(
             repo.moveEntryToBinder(entryId, targetBinderId)
             val s = _uiState.value
             repo.recordDailyValuationSnapshots(s.priceStore, s.priceMetric, s.displayCurrency)
-            val targetName = s.collectionOverview.binders.firstOrNull { it.binder.id == targetBinderId }?.binder?.name ?: "raccoglitore"
-            showBannerMessage("Carta spostata in $targetName")
+            val targetName = s.collectionOverview.binders.firstOrNull { it.binder.id == targetBinderId }?.binder?.name ?: tr("raccoglitore", "binder")
+            showBannerMessage(tr("Carta spostata in $targetName", "Card moved to $targetName"))
         }
     }
 
@@ -875,7 +946,7 @@ class AppStateHolder(
         scope.launch(Dispatchers.IO) {
             val copy = repo.duplicateDeck(deckId)
             if (copy != null) {
-                showBannerMessage("Mazzo duplicato: ${copy.name}")
+                showBannerMessage(tr("Mazzo duplicato: ${copy.name}", "Deck duplicated: ${copy.name}"))
             }
         }
     }
@@ -889,7 +960,7 @@ class AppStateHolder(
                     selectDeck(null)
                 }
             } catch (guard: DeckInCollectionGuardException) {
-                showBannerMessage(guard.message ?: "Smonta prima il mazzo dalla collezione.")
+                showBannerMessage(guard.message ?: tr("Smonta prima il mazzo dalla collezione.", "Disassemble the deck from collection first."))
             }
         }
     }
@@ -949,7 +1020,10 @@ class AppStateHolder(
             _uiState.update {
                 it.copy(
                     isCollectionDeckBusy = false,
-                    importStatusBanner = "Mazzo \"${binder.name}\" sincronizzato nella Collezione!",
+                    importStatusBanner = tr(
+                        "Mazzo \"${binder.name}\" sincronizzato nella Collezione!",
+                        "Deck \"${binder.name}\" synced to Collection!",
+                    ),
                 )
             }
         }
@@ -981,7 +1055,10 @@ class AppStateHolder(
             _uiState.update {
                 it.copy(
                     isCollectionDeckBusy = false,
-                    importStatusBanner = "Decklist aggiornata dalla Collezione ($syncedCount carte fisiche).",
+                    importStatusBanner = tr(
+                        "Decklist aggiornata dalla Collezione ($syncedCount carte fisiche).",
+                        "Decklist updated from Collection ($syncedCount physical cards).",
+                    ),
                 )
             }
         }
@@ -1015,9 +1092,18 @@ class AppStateHolder(
                 selectBinder(null)
             }
             val msg = when (mode) {
-                DisassembleDeckMode.RETURN_TO_SOURCE_BINDERS -> "Mazzo smontato: $movedCards carte restituite ai raccoglitori di origine."
-                DisassembleDeckMode.MOVE_ALL_TO_BINDER -> "Mazzo smontato: $movedCards carte spostate nel raccoglitore scelto."
-                DisassembleDeckMode.DELETE_FROM_COLLECTION -> "Mazzo smontato e $movedCards carte rimosse dalla collezione."
+                DisassembleDeckMode.RETURN_TO_SOURCE_BINDERS -> tr(
+                    "Mazzo smontato: $movedCards carte restituite ai raccoglitori di origine.",
+                    "Deck disassembled: $movedCards cards returned to source binders.",
+                )
+                DisassembleDeckMode.MOVE_ALL_TO_BINDER -> tr(
+                    "Mazzo smontato: $movedCards carte spostate nel raccoglitore scelto.",
+                    "Deck disassembled: $movedCards cards moved to the selected binder.",
+                )
+                DisassembleDeckMode.DELETE_FROM_COLLECTION -> tr(
+                    "Mazzo smontato e $movedCards carte rimosse dalla collezione.",
+                    "Deck disassembled and $movedCards cards removed from collection.",
+                )
             }
             _uiState.update {
                 it.copy(
@@ -1187,7 +1273,10 @@ class AppStateHolder(
                     _uiState.update {
                         it.copy(
                             isImportProcessing = false,
-                            importStatusBanner = "Errore import URL: ${err.message ?: "Impossibile scaricare il mazzo"}",
+                            importStatusBanner = tr(
+                                "Errore import URL: ${err.message ?: "Impossibile scaricare il mazzo"}",
+                                "URL import error: ${err.message ?: "Unable to fetch deck"}",
+                            ),
                         )
                     }
                 },
@@ -1208,7 +1297,7 @@ class AppStateHolder(
                 repo.createOrUpdateBinder(
                     name = newBinderName,
                     type = BinderType.CUSTOM,
-                    description = "Importato da ${report.fileName}",
+                    description = tr("Importato da ${report.fileName}", "Imported from ${report.fileName}"),
                     colorHex = "#A98BFF",
                     includeInTotalValue = true,
                 ).id
@@ -1237,7 +1326,10 @@ class AppStateHolder(
                 it.copy(
                     isImportProcessing = false,
                     currentDestination = AppDestination.COLLECTION,
-                    importStatusBanner = "Importate ${report.totalResolvedCopies} carte nel raccoglitore!",
+                    importStatusBanner = tr(
+                        "Importate ${report.totalResolvedCopies} carte nel raccoglitore!",
+                        "Imported ${report.totalResolvedCopies} cards into binder!",
+                    ),
                 )
             }
             selectBinder(targetBinderId)
@@ -1253,7 +1345,7 @@ class AppStateHolder(
                 repo.createOrUpdateDeck(
                     name = newDeckName,
                     format = newDeckFormat,
-                    description = "Importato da ${report.fileName}",
+                    description = tr("Importato da ${report.fileName}", "Imported from ${report.fileName}"),
                 ).id
             } else {
                 deckId ?: return@launch
@@ -1274,7 +1366,10 @@ class AppStateHolder(
                 it.copy(
                     isImportProcessing = false,
                     currentDestination = AppDestination.DECKS,
-                    importStatusBanner = "Importate ${report.totalResolvedCopies} carte nel mazzo!",
+                    importStatusBanner = tr(
+                        "Importate ${report.totalResolvedCopies} carte nel mazzo!",
+                        "Imported ${report.totalResolvedCopies} cards into deck!",
+                    ),
                 )
             }
             selectDeck(targetDeckId)
@@ -1286,7 +1381,7 @@ class AppStateHolder(
         val binder = s.collectionOverview.binders.firstOrNull { it.binder.id == s.selectedBinderId }
             ?: return null
         val safeName = binder.binder.name.replace(Regex("[^A-Za-z0-9_-]"), "_")
-        return "${safeName}_manabox.csv" to CardListExporter.exportBinderToManaBoxCsv(s.selectedBinderEntries)
+        return "${safeName}_collection.csv" to CardListExporter.exportBinderToManaBoxCsv(s.selectedBinderEntries)
     }
 
     fun buildSelectedDeckTxtExport(): Pair<String, String>? {
@@ -1365,7 +1460,10 @@ class AppStateHolder(
                         detail = newDetail,
                         isLoading = false,
                     ),
-                    importStatusBanner = "Versione aggiornata: ${newDetail.name} (${newDetail.setCode} #${newDetail.collectorNumber})",
+                    importStatusBanner = tr(
+                        "Versione aggiornata: ${newDetail.name} (${newDetail.setCode} #${newDetail.collectorNumber})",
+                        "Printing updated: ${newDetail.name} (${newDetail.setCode} #${newDetail.collectorNumber})",
+                    ),
                 )
             }
         }
@@ -1710,7 +1808,10 @@ class AppStateHolder(
                 },
                 onFailure = { err ->
                     val withError = offlineEstimate.copy(
-                        onlineError = err.message ?: "Connessione a Commander Spellbook non disponibile",
+                        onlineError = err.message ?: tr(
+                            "Connessione a Commander Spellbook non disponibile",
+                            "Commander Spellbook connection unavailable",
+                        ),
                     )
                     _uiState.update { state ->
                         state.copy(
@@ -1869,7 +1970,10 @@ class AppStateHolder(
                     lastAddedLabel = null,
                 ),
                 importStatusBanner = if (keptCount > 0) {
-                    "Sessione scanner mantenuta in memoria ($keptCount carte in coda)"
+                    tr(
+                        "Sessione scanner mantenuta in memoria ($keptCount carte in coda)",
+                        "Scanner session kept in memory ($keptCount queued cards)",
+                    )
                 } else {
                     it.importStatusBanner
                 },
@@ -1892,7 +1996,7 @@ class AppStateHolder(
                     soundEnabled = it.cardScanner.soundEnabled,
                     sessionVersion = it.cardScanner.sessionVersion + 1,
                 ),
-                importStatusBanner = "Sessione di scansione eliminata",
+                importStatusBanner = tr("Sessione di scansione eliminata", "Scanner session discarded"),
             )
         }.cardScanner
         persistScannerItemsAsync(emptyList(), next.sessionVersion)
@@ -2098,7 +2202,10 @@ class AppStateHolder(
             state.copy(
                 cardScanner = state.cardScanner.copy(
                     stagedItems = restored,
-                    lastAddedLabel = "Ripristinate ${restored.sumOf { it.quantity }} carte dalla sessione precedente",
+                    lastAddedLabel = tr(
+                        "Ripristinate ${restored.sumOf { it.quantity }} carte dalla sessione precedente",
+                        "Restored ${restored.sumOf { it.quantity }} cards from previous session",
+                    ),
                 ),
             )
         }
@@ -2410,7 +2517,10 @@ class AppStateHolder(
                             matchedCard = detail,
                             stagedItems = updatedQueue,
                             sessionVersion = state.cardScanner.sessionVersion + 1,
-                            lastAddedLabel = "Edizione aggiornata: ${detail.name} (${detail.setCode})",
+                            lastAddedLabel = tr(
+                                "Edizione aggiornata: ${detail.name} (${detail.setCode})",
+                                "Printing updated: ${detail.name} (${detail.setCode})",
+                            ),
                         ),
                     )
                 }.cardScanner
@@ -2451,7 +2561,10 @@ class AppStateHolder(
             }
             scanner.copy(
                 stagedItems = updated,
-                lastAddedLabel = "+1 ${card.name} (${card.setCode}) salvata in coda",
+                lastAddedLabel = tr(
+                    "+1 ${card.name} (${card.setCode}) salvata in coda",
+                    "+1 ${card.name} (${card.setCode}) added to queue",
+                ),
             )
         }
     }
@@ -2581,7 +2694,7 @@ class AppStateHolder(
             repo.recordDailyValuationSnapshots(s.priceStore, s.priceMetric, s.displayCurrency)
             refreshSelectedCardOwnedCount()
             val binderName = _uiState.value.collectionOverview.binders
-                .firstOrNull { it.binder.id == binderId }?.binder?.name ?: "Collezione"
+                .firstOrNull { it.binder.id == binderId }?.binder?.name ?: tr("Collezione", "Collection")
             val nextVersion = _uiState.value.cardScanner.sessionVersion + 1
             val remaining = _uiState.value.cardScanner.stagedItems.filterNot { it.id in committedIds }
             // Persist/delete scan_session.json BEFORE closing the overlay so even an instant app kill never resurrects committed cards.
@@ -2600,7 +2713,10 @@ class AppStateHolder(
                         matchedCard = null,
                         lastAddedLabel = null,
                     ),
-                    importStatusBanner = "Caricate $totalCopies carte in $binderName!",
+                    importStatusBanner = tr(
+                        "Caricate $totalCopies carte in $binderName!",
+                        "Added $totalCopies cards to $binderName!",
+                    ),
                 )
             }
         }
@@ -2634,7 +2750,7 @@ class AppStateHolder(
                 totalCopies += item.quantity
             }
             val deckName = _uiState.value.deckSummaries
-                .firstOrNull { it.deck.id == deckId }?.deck?.name ?: "Mazzo"
+                .firstOrNull { it.deck.id == deckId }?.deck?.name ?: tr("Mazzo", "Deck")
             val nextVersion = _uiState.value.cardScanner.sessionVersion + 1
             val remaining = _uiState.value.cardScanner.stagedItems.filterNot { it.id in committedIds }
             // Persist/delete scan_session.json BEFORE closing the overlay so even an instant app kill never resurrects committed cards.
@@ -2653,7 +2769,10 @@ class AppStateHolder(
                         matchedCard = null,
                         lastAddedLabel = null,
                     ),
-                    importStatusBanner = "Caricate $totalCopies carte nel mazzo $deckName!",
+                    importStatusBanner = tr(
+                        "Caricate $totalCopies carte nel mazzo $deckName!",
+                        "Added $totalCopies cards to deck $deckName!",
+                    ),
                 )
             }
         }
@@ -2766,7 +2885,7 @@ class AppStateHolder(
         parsed.onSuccess { archive ->
             _uiState.update { it.copy(pendingLocalBackupRestore = fileName to archive) }
         }.onFailure { err ->
-            showBannerMessage("Errore backup: ${err.message ?: "file JSON non valido"}")
+            showBannerMessage(tr("Errore backup: ${err.message ?: "file JSON non valido"}", "Backup error: ${err.message ?: "invalid JSON file"}"))
         }
     }
 
@@ -2784,7 +2903,7 @@ class AppStateHolder(
             _uiState.update {
                 it.copy(
                     isImportProcessing = false,
-                    importStatusBanner = result.summaryIt(),
+                    importStatusBanner = result.localizedSummary(),
                 )
             }
         }

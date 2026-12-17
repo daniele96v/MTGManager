@@ -1,5 +1,8 @@
 package com.mtgmanager.screens
 
+import com.mtgmanager.core.ui.i18n.currentAppLanguage
+import com.mtgmanager.core.ui.i18n.t
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -52,9 +55,12 @@ import com.mtgmanager.core.ui.theme.MtgTheme
 import com.mtgmanager.platform.pickImportTextFile
 import kotlinx.coroutines.launch
 
-enum class ImportTargetKind(val labelIt: String) {
-    DECK("Mazzo"),
-    BINDER("Raccoglitore"),
+enum class ImportTargetKind(val labelIt: String, val labelEn: String) {
+    DECK("Mazzo", "Deck"),
+    BINDER("Raccoglitore", "Binder"),
+    ;
+
+    val label: String get() = com.mtgmanager.core.model.tr(labelIt, labelEn)
 }
 
 @Composable
@@ -70,7 +76,7 @@ fun ManualImportInputDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Importa Carte (TXT / CSV / URL)") },
+        title = { Text(t("Importa Carte (TXT / CSV / URL)", "Import Cards (TXT / CSV / URL)")) },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -80,9 +86,9 @@ fun ManualImportInputDialog(
             ) {
                 Text(
                     text = if (isDesktop) {
-                        "Scegli un file .txt/.csv, trascinalo sulla finestra, incolla un link pubblico Archidekt/Moxfield oppure incolla la lista qui sotto."
+                        t("Scegli un file .txt/.csv, trascinalo sulla finestra, incolla un link pubblico Archidekt/Moxfield oppure incolla la lista qui sotto.", "Choose a .txt/.csv file, drag and drop it onto the window, paste a public Archidekt/Moxfield link, or paste the list below.")
                     } else {
-                        "Scegli un file .txt/.csv, incolla un link pubblico Archidekt/Moxfield oppure incolla qui una lista carte."
+                        t("Scegli un file .txt/.csv, incolla un link pubblico Archidekt/Moxfield oppure incolla qui una lista carte.", "Choose a .txt/.csv file, paste a public Archidekt/Moxfield link, or paste a card list below.")
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -102,7 +108,7 @@ fun ManualImportInputDialog(
                 ) {
                     Icon(Icons.Outlined.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.size(8.dp))
-                    Text("Scegli file .txt / .csv…")
+                    Text(t("Scegli file .txt / .csv…", "Choose .txt / .csv file…"))
                 }
 
                 Row(
@@ -113,7 +119,7 @@ fun ManualImportInputDialog(
                     OutlinedTextField(
                         value = deckUrl,
                         onValueChange = { deckUrl = it },
-                        label = { Text("URL Archidekt / Moxfield") },
+                        label = { Text(t("URL Archidekt / Moxfield", "Archidekt / Moxfield URL")) },
                         placeholder = { Text("https://archidekt.com/decks/…") },
                         leadingIcon = { Icon(Icons.Outlined.Link, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         singleLine = true,
@@ -127,14 +133,14 @@ fun ManualImportInputDialog(
                             onDismiss()
                         },
                     ) {
-                        Text("Scarica")
+                        Text(t("Scarica", "Fetch"))
                     }
                 }
 
                 OutlinedTextField(
                     value = pastedText,
                     onValueChange = { pastedText = it },
-                    label = { Text("Oppure incolla qui la lista") },
+                    label = { Text(t("Oppure incolla qui la lista", "Or paste your list here")) },
                     placeholder = {
                         Text(
                             "Commander\n1 Atraxa, Grand Unifier (ONE)\n\nMainboard\n4 Lightning Bolt (2X2) 117",
@@ -148,7 +154,7 @@ fun ManualImportInputDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Annulla") }
+            TextButton(onClick = onDismiss) { Text(t("Annulla", "Cancel")) }
         },
         confirmButton = {
             Button(
@@ -162,7 +168,7 @@ fun ManualImportInputDialog(
                     onDismiss()
                 },
             ) {
-                Text("Analizza lista")
+                Text(t("Analizza lista", "Parse list"))
             }
         },
     )
@@ -182,13 +188,14 @@ fun ImportConfirmationDialog(
     onDismiss: () -> Unit,
 ) {
     val ext = MtgTheme.extendedColors
-    val suggestedName = remember(report.fileName) {
+    val lang = currentAppLanguage()
+    val suggestedName = remember(report.fileName, lang) {
         report.fileName
             .substringBeforeLast('.')
             .replace('_', ' ')
             .replace('-', ' ')
             .trim()
-            .ifBlank { "Lista Importata" }
+            .ifBlank { com.mtgmanager.core.model.tr("Lista Importata", "Imported List", lang) }
     }
 
     var targetKind by remember(report.fileName) {
@@ -219,7 +226,7 @@ fun ImportConfirmationDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Importa ${report.fileName} (${report.detectedFormat})") },
+        title = { Text(t("Importa ${report.fileName} (${report.detectedFormat})", "Import ${report.fileName} (${report.detectedFormat})")) },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -236,13 +243,13 @@ fun ImportConfirmationDialog(
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "${report.resolved.size} carte riconosciute (${report.totalResolvedCopies} copie totali)",
+                            text = t("${report.resolved.size} carte riconosciute (${report.totalResolvedCopies} copie totali)", "${report.resolved.size} cards recognized (${report.totalResolvedCopies} total copies)"),
                             style = MaterialTheme.typography.titleSmall,
                             color = if (report.resolved.isNotEmpty()) ext.legalFg else ext.bannedFg,
                         )
                         if (report.unresolved.isNotEmpty()) {
                             Text(
-                                text = "${report.unresolved.size} righe non trovate nel catalogo locale (assicurati di aver scaricato il catalogo Scryfall).",
+                                text = t("${report.unresolved.size} righe non trovate nel catalogo locale (assicurati di aver scaricato il catalogo Scryfall).", "${report.unresolved.size} lines not found in local catalog (make sure you have downloaded the Scryfall catalog)."),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
@@ -251,7 +258,7 @@ fun ImportConfirmationDialog(
                 }
 
                 // Target selector: Deck vs Binder
-                Text("Dove vuoi importare queste carte?", style = MaterialTheme.typography.labelLarge)
+                Text(t("Dove vuoi importare queste carte?", "Where do you want to import these cards?"), style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ImportTargetKind.entries.forEach { kind ->
                         FilterChip(
@@ -269,13 +276,13 @@ fun ImportConfirmationDialog(
                         FilterChip(
                             selected = !createNewTarget,
                             onClick = { createNewTarget = false },
-                            label = { Text("Esistente") },
+                            label = { Text(t("Esistente", "Existing")) },
                         )
                     }
                     FilterChip(
                         selected = createNewTarget,
                         onClick = { createNewTarget = true },
-                        label = { Text(if (targetKind == ImportTargetKind.DECK) "Nuovo mazzo" else "Nuovo raccoglitore") },
+                        label = { Text(if (targetKind == ImportTargetKind.DECK) t("Nuovo mazzo", "New deck") else t("Nuovo raccoglitore", "New binder")) },
                     )
                 }
 
@@ -283,7 +290,7 @@ fun ImportConfirmationDialog(
                     OutlinedTextField(
                         value = newName,
                         onValueChange = { newName = it },
-                        label = { Text(if (targetKind == ImportTargetKind.DECK) "Nome nuovo mazzo" else "Nome nuovo raccoglitore") },
+                        label = { Text(if (targetKind == ImportTargetKind.DECK) t("Nome nuovo mazzo", "New deck name") else t("Nome nuovo raccoglitore", "New binder name")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -322,7 +329,7 @@ fun ImportConfirmationDialog(
 
                 if (report.resolved.isNotEmpty()) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Text("Anteprima carte riconosciute", style = MaterialTheme.typography.labelLarge)
+                    Text(t("Anteprima carte riconosciute", "Recognized cards preview"), style = MaterialTheme.typography.labelLarge)
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
@@ -354,7 +361,7 @@ fun ImportConfirmationDialog(
                                         modifier = Modifier.weight(1f),
                                     )
                                     Text(
-                                        text = "${item.resolvedSetCode} · ${item.parsed.board.labelIt}",
+                                        text = "${item.resolvedSetCode} · ${item.parsed.board.localizedLabel(currentAppLanguage())}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -362,7 +369,7 @@ fun ImportConfirmationDialog(
                             }
                             if (report.resolved.size > 25) {
                                 Text(
-                                    text = "… e altre ${report.resolved.size - 25} carte",
+                                    text = t("… e altre ${report.resolved.size - 25} carte", "… and ${report.resolved.size - 25} more cards"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -373,7 +380,7 @@ fun ImportConfirmationDialog(
 
                 if (report.unresolved.isNotEmpty()) {
                     Text(
-                        text = "Non trovate: " + report.unresolved.take(5).joinToString(", ") { it.cardName.ifBlank { it.rawLine } } +
+                        text = t("Non trovate: ", "Not found: ") + report.unresolved.take(5).joinToString(", ") { it.cardName.ifBlank { it.rawLine } } +
                             if (report.unresolved.size > 5) " (+${report.unresolved.size - 5})" else "",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error,
@@ -382,7 +389,7 @@ fun ImportConfirmationDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Annulla") }
+            TextButton(onClick = onDismiss) { Text(t("Annulla", "Cancel")) }
         },
         confirmButton = {
             val canConfirm = report.resolved.isNotEmpty() && (
@@ -407,7 +414,7 @@ fun ImportConfirmationDialog(
                     }
                 },
             ) {
-                Text("Importa ${report.totalResolvedCopies} carte")
+                Text(t("Importa ${report.totalResolvedCopies} carte", "Import ${report.totalResolvedCopies} cards"))
             }
         },
     )

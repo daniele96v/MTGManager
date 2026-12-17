@@ -72,6 +72,8 @@ import com.mtgmanager.core.ui.components.ColorIdentityRow
 import com.mtgmanager.core.ui.components.FlippableCardArtwork
 import com.mtgmanager.core.ui.components.LegalityBadge
 import com.mtgmanager.core.ui.components.ManaCostRow
+import com.mtgmanager.core.ui.i18n.currentAppLanguage
+import com.mtgmanager.core.ui.i18n.t
 
 /**
  * In-place overlay card inspector & printing/version selector opened directly over Decks or Collection
@@ -172,7 +174,7 @@ fun CardInspectorOverlayDialog(
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.ContentCopy,
-                                    contentDescription = "Copia nome carta",
+                                    contentDescription = t("Copia nome carta", "Copy card name"),
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -183,7 +185,7 @@ fun CardInspectorOverlayDialog(
                             }
                         }
                         IconButton(onClick = onDismiss) {
-                            Icon(Icons.Outlined.Close, contentDescription = "Chiudi")
+                            Icon(Icons.Outlined.Close, contentDescription = t("Chiudi", "Close"))
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -216,7 +218,7 @@ fun CardInspectorOverlayDialog(
                                     ) {
                                         Icon(Icons.Outlined.Flip, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.size(6.dp))
-                                        Text(if (faceIndex == 0) "Gira carta" else "Mostra fronte")
+                                        Text(if (faceIndex == 0) t("Gira carta", "Flip card") else t("Mostra fronte", "Show front"))
                                     }
                                 }
 
@@ -239,12 +241,12 @@ fun CardInspectorOverlayDialog(
                                                 modifier = Modifier.fillMaxWidth(),
                                             ) {
                                                 Text(
-                                                    text = if (deckCardEntry != null) "Copie reali nel mazzo" else "Copie nel raccoglitore",
+                                                    text = if (deckCardEntry != null) t("Copie reali nel mazzo", "Real copies in deck") else t("Copie nel raccoglitore", "Copies in binder"),
                                                     style = MaterialTheme.typography.labelLarge,
                                                 )
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     IconButton(onClick = { onAdjustQuantity(-1) }, modifier = Modifier.size(30.dp)) {
-                                                        Icon(Icons.Outlined.Remove, contentDescription = "Rimuovi 1")
+                                                        Icon(Icons.Outlined.Remove, contentDescription = t("Rimuovi 1", "Remove 1"))
                                                     }
                                                     Text(
                                                         text = currentQty.toString(),
@@ -253,7 +255,7 @@ fun CardInspectorOverlayDialog(
                                                         modifier = Modifier.padding(horizontal = 6.dp),
                                                     )
                                                     IconButton(onClick = { onAdjustQuantity(+1) }, modifier = Modifier.size(30.dp)) {
-                                                        Icon(Icons.Outlined.Add, contentDescription = "Aggiungi 1")
+                                                        Icon(Icons.Outlined.Add, contentDescription = t("Aggiungi 1", "Add 1"))
                                                     }
                                                 }
                                             }
@@ -265,14 +267,14 @@ fun CardInspectorOverlayDialog(
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                                 modifier = Modifier.fillMaxWidth(),
                                             ) {
-                                                Text("Copie Proxy (valore 0)", style = MaterialTheme.typography.labelLarge)
+                                                Text(t("Copie Proxy (valore 0)", "Proxy Copies (0 value)"), style = MaterialTheme.typography.labelLarge)
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     IconButton(
                                                         onClick = { onAdjustDeckProxyQuantity(-1) },
                                                         enabled = deckCardEntry.effectiveProxyQuantity > 0,
                                                         modifier = Modifier.size(30.dp),
                                                     ) {
-                                                        Icon(Icons.Outlined.Remove, contentDescription = "Meno proxy")
+                                                        Icon(Icons.Outlined.Remove, contentDescription = t("Meno proxy", "Fewer proxies"))
                                                     }
                                                     Text(
                                                         text = deckCardEntry.effectiveProxyQuantity.toString(),
@@ -284,17 +286,17 @@ fun CardInspectorOverlayDialog(
                                                         onClick = { onAdjustDeckProxyQuantity(+1) },
                                                         modifier = Modifier.size(30.dp),
                                                     ) {
-                                                        Icon(Icons.Outlined.Add, contentDescription = "Più proxy")
+                                                        Icon(Icons.Outlined.Add, contentDescription = t("Più proxy", "More proxies"))
                                                     }
                                                 }
                                             }
-                                            Text("Sezione (Board)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(t("Sezione (Board)", "Board"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 DeckBoard.entries.forEach { b ->
                                                     FilterChip(
                                                         selected = deckCardEntry.board == b,
                                                         onClick = { onChangeDeckBoard(b) },
-                                                        label = { Text(b.labelIt) },
+                                                        label = { Text(b.localizedLabel(currentAppLanguage())) },
                                                     )
                                                 }
                                             }
@@ -304,9 +306,9 @@ fun CardInspectorOverlayDialog(
                                             FilterChip(
                                                 selected = collectionEntry.isProxy,
                                                 onClick = { onUpdateCollectionEntry(collectionEntry.copy(isProxy = !collectionEntry.isProxy)) },
-                                                label = { Text(if (collectionEntry.isProxy) "Proxy attiva (valore €0)" else "Segna come Proxy") },
+                                                label = { Text(if (collectionEntry.isProxy) t("Proxy attiva (valore €0)", "Proxy active (0 value)") else t("Segna come Proxy", "Mark as Proxy")) },
                                             )
-                                            Text("Finitura", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(t("Finitura", "Finish"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 CardFinish.entries.forEach { f ->
                                                     FilterChip(
@@ -316,7 +318,7 @@ fun CardInspectorOverlayDialog(
                                                     )
                                                 }
                                             }
-                                            Text("Condizione", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(t("Condizione", "Condition"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 CardCondition.entries.forEach { c ->
                                                     FilterChip(
@@ -362,7 +364,7 @@ fun CardInspectorOverlayDialog(
                                                 modifier = Modifier.clickable { onBrowseSet(card.setCode) },
                                             )
                                             Text(
-                                                text = "· #${card.collectorNumber} · ${card.rarity.labelIt}",
+                                                text = "· #${card.collectorNumber} · ${card.rarity.localizedLabel(currentAppLanguage())}",
                                                 style = MaterialTheme.typography.labelLarge,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -390,7 +392,7 @@ fun CardInspectorOverlayDialog(
                                                 AssistChip(onClick = {}, label = { Text("$displayedPower / $displayedToughness") })
                                             }
                                             if (!displayedLoyalty.isNullOrBlank()) {
-                                                AssistChip(onClick = {}, label = { Text("Fedeltà: $displayedLoyalty") })
+                                                AssistChip(onClick = {}, label = { Text(t("Fedeltà: $displayedLoyalty", "Loyalty: $displayedLoyalty")) })
                                             }
                                             if (!card.artist.isNullOrBlank()) {
                                                 val artistName = card.artist.orEmpty()
@@ -412,12 +414,16 @@ fun CardInspectorOverlayDialog(
                                 // Version / Printing Picker (updates the card in-place in Deck or Collection!)
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(
-                                        text = "Scegli Versione / Edizione (${card.reprints.size})",
+                                        text = t("Scegli Versione / Edizione (${card.reprints.size})", "Choose Version / Printing (${card.reprints.size})"),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MaterialTheme.colorScheme.primary,
                                     )
                                     Text(
-                                        text = "Clicca un'edizione per sostituire subito la stampa e l'artwork in questo ${if (deckCardEntry != null) "mazzo" else "raccoglitore"}.",
+                                        text = if (deckCardEntry != null) {
+                                            t("Clicca un'edizione per sostituire subito la stampa e l'artwork in questo mazzo.", "Click a printing to immediately swap version and artwork in this deck.")
+                                        } else {
+                                            t("Clicca un'edizione per sostituire subito la stampa e l'artwork in questo raccoglitore.", "Click a printing to immediately swap version and artwork in this binder.")
+                                        },
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -465,7 +471,7 @@ fun CardInspectorOverlayDialog(
                                                         val details = buildList {
                                                             add("#${printing.collectorNumber}")
                                                             printing.releasedAt?.let(::add)
-                                                            add(printing.rarity.labelIt)
+                                                            add(printing.rarity.localizedLabel(currentAppLanguage()))
                                                             if (printing.frameEffects.isNotEmpty()) {
                                                                 add(printing.frameEffects.joinToString(", "))
                                                             }
@@ -487,7 +493,7 @@ fun CardInspectorOverlayDialog(
                                                     if (isCurrent) {
                                                         Icon(
                                                             imageVector = Icons.Outlined.Check,
-                                                            contentDescription = "Versione attiva",
+                                                            contentDescription = t("Versione attiva", "Active version"),
                                                             tint = MaterialTheme.colorScheme.primary,
                                                             modifier = Modifier.size(18.dp),
                                                         )
@@ -500,7 +506,7 @@ fun CardInspectorOverlayDialog(
 
                                 // Multi-Store Prices
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("Listini Multi-Negozio", style = MaterialTheme.typography.titleMedium)
+                                    Text(t("Listini Multi-Negozio", "Multi-Store Prices"), style = MaterialTheme.typography.titleMedium)
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         PriceStore.entries.forEach { store ->
                                             val normalRec = card.prices.firstOrNull { it.provider == store && it.finish == CardFinish.NONFOIL }
@@ -544,7 +550,7 @@ fun CardInspectorOverlayDialog(
                                 // Legalities
                                 if (card.legalities.isNotEmpty()) {
                                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text("Legalità Formati", style = MaterialTheme.typography.titleMedium)
+                                        Text(t("Legalità Formati", "Format Legalities"), style = MaterialTheme.typography.titleMedium)
                                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                             card.legalities.forEach { (format, status) ->
                                                 LegalityBadge(status = status, formatLabel = format.displayName)
@@ -585,7 +591,7 @@ fun CardInspectorOverlayDialog(
                                         FilledTonalButton(onClick = { faceIndex = (faceIndex + 1) % card.faces.size }) {
                                             Icon(Icons.Outlined.Flip, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.size(6.dp))
-                                            Text(if (faceIndex == 0) "Gira carta" else "Mostra fronte")
+                                            Text(if (faceIndex == 0) t("Gira carta", "Flip card") else t("Mostra fronte", "Show front"))
                                         }
                                     }
                                 }
@@ -601,7 +607,7 @@ fun CardInspectorOverlayDialog(
                                             if (displayedOracle.isNotBlank()) Text(displayedOracle, style = MaterialTheme.typography.bodyMedium)
                                         }
                                     }
-                                    Text("Scegli Versione (${card.reprints.size})", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                                    Text(t("Scegli Versione (${card.reprints.size})", "Choose Printing (${card.reprints.size})"), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                                     card.reprints.take(20).forEach { printing ->
                                         val isCurrent = printing.scryfallId == card.scryfallId
                                         Surface(

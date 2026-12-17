@@ -3,6 +3,8 @@ package com.mtgmanager.core.database.repository
 import com.mtgmanager.core.model.CardFinish
 import com.mtgmanager.core.model.CardRarity
 import com.mtgmanager.core.model.Currency
+import com.mtgmanager.core.model.ResolvedAppLanguage
+import com.mtgmanager.core.model.tr
 
 internal data class StarterCollectionCardSeed(
     val entryId: String,
@@ -78,6 +80,8 @@ internal object StarterSeedData {
     const val STARTER_DECK_NAME = "Urza"
     const val STARTER_DECK_FORMAT = "commander"
     const val STARTER_DECK_DESCRIPTION = "Mazzo Commander di esempio precaricato"
+    fun localizedStarterDeckDescription(lang: ResolvedAppLanguage): String =
+        tr("Mazzo Commander di esempio precaricato", "Preloaded sample Commander deck", lang)
     const val STARTER_DECK_COVER_SCRYFALL_ID = "65b45f98-ce3f-4a20-93ea-03d169df9c30"
     const val STARTER_DECK_COLOR_MASK = 2L
 

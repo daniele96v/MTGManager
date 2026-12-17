@@ -26,6 +26,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.mtgmanager.core.model.CatalogSyncStage
+import com.mtgmanager.core.model.tr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -49,7 +50,7 @@ class CatalogSyncWorker(
         val title = notificationTitle(pricesOnly)
         val notification = buildProgressNotification(
             title = title,
-            message = "Preparazione aggiornamento in background…",
+            message = tr("Preparazione aggiornamento in background…", "Preparing background update…"),
             progressFraction = null,
         )
         return createForegroundInfo(notification)
@@ -67,9 +68,9 @@ class CatalogSyncWorker(
             val initialNotification = buildProgressNotification(
                 title = title,
                 message = if (pricesOnly) {
-                    "Aggiornamento prezzi e tassi di cambio…"
+                    tr("Aggiornamento prezzi e tassi di cambio…", "Updating prices and exchange rates…")
                 } else {
-                    "Avvio download catalogo e prezzi…"
+                    tr("Avvio download catalogo e prezzi…", "Starting catalog and price download…")
                 },
                 progressFraction = null,
             )
@@ -95,7 +96,7 @@ class CatalogSyncWorker(
                                 notifyProgressIfPermitted(
                                     buildProgressNotification(
                                         title = title,
-                                        message = progress.message.ifBlank { progress.stage.labelIt },
+                                        message = progress.message.ifBlank { progress.stage.localizedLabel() },
                                         progressFraction = progress.progressFraction,
                                     ),
                                 )
@@ -122,9 +123,9 @@ class CatalogSyncWorker(
             if (syncResult.isSuccess) {
                 if (runAsForeground) {
                     val summary = orchestrator.progress.value.message
-                        .ifBlank { "Aggiornamento completato" }
+                        .ifBlank { tr("Aggiornamento completato", "Update complete") }
                     notifyResultIfPermitted(
-                        title = if (pricesOnly) "Prezzi MTG aggiornati" else "Catalogo MTG aggiornato",
+                        title = if (pricesOnly) tr("Prezzi MTG aggiornati", "MTG prices updated") else tr("Catalogo MTG aggiornato", "MTG catalog updated"),
                         message = summary,
                     )
                 }
@@ -133,9 +134,9 @@ class CatalogSyncWorker(
                 if (runAsForeground) {
                     val errText = orchestrator.progress.value.errorMessage
                         ?: syncResult.exceptionOrNull()?.message
-                        ?: "Errore durante l'aggiornamento"
+                        ?: tr("Errore durante l'aggiornamento", "Error while updating")
                     notifyResultIfPermitted(
-                        title = "Aggiornamento non riuscito",
+                        title = tr("Aggiornamento non riuscito", "Update failed"),
                         message = errText,
                     )
                     // Manual sync: report failure once instead of silently retrying in a loop.
@@ -193,7 +194,7 @@ class CatalogSyncWorker(
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Annulla", cancelIntent)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, tr("Annulla", "Cancel"), cancelIntent)
 
         launchAppPendingIntent()?.let { builder.setContentIntent(it) }
 
@@ -256,7 +257,7 @@ class CatalogSyncWorker(
     }
 
     private fun notificationTitle(pricesOnly: Boolean): String =
-        if (pricesOnly) "Aggiornamento prezzi MTG" else "Aggiornamento catalogo MTG"
+        if (pricesOnly) tr("Aggiornamento prezzi MTG", "MTG price update") else tr("Aggiornamento catalogo MTG", "MTG catalog update")
 
     companion object {
         private const val TAG = "CatalogSyncWorker"
@@ -277,19 +278,25 @@ class CatalogSyncWorker(
 
             val progressChannel = NotificationChannel(
                 CHANNEL_PROGRESS_ID,
-                "Download catalogo e prezzi",
+                tr("Download catalogo e prezzi", "Catalog & price downloads"),
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "Avanzamento del download in background del catalogo Scryfall e dei listini MTGJSON"
+                description = tr(
+                    "Avanzamento del download in background del catalogo Scryfall e dei listini MTGJSON",
+                    "Background download progress for Scryfall catalog and MTGJSON prices",
+                )
                 setShowBadge(false)
             }
 
             val resultChannel = NotificationChannel(
                 CHANNEL_RESULT_ID,
-                "Completamento aggiornamenti",
+                tr("Completamento aggiornamenti", "Update completion"),
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
-                description = "Notifica al termine dell'aggiornamento in background del catalogo o dei prezzi"
+                description = tr(
+                    "Notifica al termine dell'aggiornamento in background del catalogo o dei prezzi",
+                    "Notification when background catalog or price updates finish",
+                )
             }
 
             manager.createNotificationChannel(progressChannel)
@@ -347,9 +354,9 @@ class AndroidBackgroundSyncScheduler(
         CatalogSyncWorker.ensureNotificationChannels(context)
         orchestrator.markQueued(
             if (pricesOnly) {
-                "Avvio aggiornamento prezzi in background…"
+                tr("Avvio aggiornamento prezzi in background…", "Starting background price update…")
             } else {
-                "Avvio download catalogo in background…"
+                tr("Avvio download catalogo in background…", "Starting background catalog download…")
             },
         )
 

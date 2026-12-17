@@ -5,6 +5,7 @@ import com.mtgmanager.core.database.repository.CatalogSyncMetaRecord
 import com.mtgmanager.core.model.CatalogSyncProgress
 import com.mtgmanager.core.model.CatalogSyncStage
 import com.mtgmanager.core.model.currentEpochMillis
+import com.mtgmanager.core.model.tr
 import com.mtgmanager.core.network.FxRatesApiClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,7 +29,7 @@ class CatalogAndPriceSyncOrchestrator(
     val isRunning: Boolean
         get() = syncMutex.isLocked || _progress.value.isRunning
 
-    fun markQueued(message: String = "Avvio aggiornamento in background…") {
+    fun markQueued(message: String = tr("Avvio aggiornamento in background…", "Starting background update…")) {
         if (!syncMutex.isLocked && !_progress.value.isRunning) {
             _progress.value = CatalogSyncProgress(
                 stage = CatalogSyncStage.CHECKING,
@@ -43,7 +44,7 @@ class CatalogAndPriceSyncOrchestrator(
             _progress.value = CatalogSyncProgress(
                 stage = CatalogSyncStage.IDLE,
                 isRunning = false,
-                message = "Aggiornamento annullato",
+                message = tr("Aggiornamento annullato", "Update cancelled"),
             )
         }
     }
@@ -89,7 +90,7 @@ class CatalogAndPriceSyncOrchestrator(
         _progress.value = CatalogSyncProgress(
             stage = CatalogSyncStage.SYNCING_FX,
             isRunning = true,
-            message = "Aggiornamento tasso di cambio EUR ↔ USD…",
+            message = tr("Aggiornamento tasso di cambio EUR ↔ USD…", "Updating EUR ↔ USD exchange rate…"),
         )
         runCatching {
             val rate = fxRatesApiClient.fetchEurToUsdRate()
@@ -122,7 +123,7 @@ class CatalogAndPriceSyncOrchestrator(
             val summaryText = results
                 .filter { it.summary.isNotBlank() }
                 .joinToString(" · ") { it.summary }
-                .ifBlank { "Tutti i dati sono aggiornati" }
+                .ifBlank { tr("Tutti i dati sono aggiornati", "All data is up to date") }
             _progress.value = CatalogSyncProgress(
                 stage = CatalogSyncStage.COMPLETED,
                 isRunning = false,
@@ -135,15 +136,15 @@ class CatalogAndPriceSyncOrchestrator(
             _progress.value = CatalogSyncProgress(
                 stage = CatalogSyncStage.IDLE,
                 isRunning = false,
-                message = "Aggiornamento annullato",
+                message = tr("Aggiornamento annullato", "Update cancelled"),
             )
             throw ce
         } catch (t: Throwable) {
             _progress.value = CatalogSyncProgress(
                 stage = CatalogSyncStage.ERROR,
                 isRunning = false,
-                message = "Aggiornamento interrotto",
-                errorMessage = t.message ?: t::class.simpleName ?: "Errore sconosciuto",
+                message = tr("Aggiornamento interrotto", "Update interrupted"),
+                errorMessage = t.message ?: t::class.simpleName ?: tr("Errore sconosciuto", "Unknown error"),
             )
             Result.failure(t)
         } finally {

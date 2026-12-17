@@ -1,5 +1,8 @@
 package com.mtgmanager.screens
 
+import com.mtgmanager.core.ui.i18n.currentAppLanguage
+import com.mtgmanager.core.ui.i18n.t
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -77,7 +80,7 @@ fun CatalogFiltersDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Filtri Avanzati Catalogo") },
+        title = { Text(t("Filtri Avanzati Catalogo", "Advanced Catalog Filters")) },
         text = {
             Column(
                 modifier = Modifier
@@ -87,7 +90,7 @@ fun CatalogFiltersDialog(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 // Colors & Match Mode
-                Text("Colori & Identità Colore", style = MaterialTheme.typography.titleSmall)
+                Text(t("Colori & Identità Colore", "Colors & Color Identity"), style = MaterialTheme.typography.titleSmall)
                 ManaColorFilterRow(
                     selectedColorsMask = draft.selectedColorsMask,
                     colorlessSelected = draft.colorMatchMode == ColorMatchMode.COLORLESS,
@@ -120,7 +123,7 @@ fun CatalogFiltersDialog(
                                     draft.copy(colorMatchMode = mode)
                                 }
                             },
-                            label = { Text(mode.labelIt) },
+                            label = { Text(mode.localizedLabel(currentAppLanguage())) },
                         )
                     }
                 }
@@ -128,11 +131,11 @@ fun CatalogFiltersDialog(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 // Card Type
-                Text("Tipo Carta", style = MaterialTheme.typography.titleSmall)
+                Text(t("Tipo Carta", "Card Type"), style = MaterialTheme.typography.titleSmall)
                 OutlinedTextField(
                     value = draft.typeContains,
                     onValueChange = { draft = draft.copy(typeContains = it) },
-                    placeholder = { Text("Es. Dragon, Elf, Equipment…") },
+                    placeholder = { Text(t("Es. Dragon, Elf, Equipment…", "E.g. Dragon, Elf, Equipment…")) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth(),
@@ -177,7 +180,7 @@ fun CatalogFiltersDialog(
                     )
                 }
 
-                Text("Fascia Prezzo (${displayCurrency.code})", style = MaterialTheme.typography.titleSmall)
+                Text(t("Fascia Prezzo (${displayCurrency.code})", "Price Range (${displayCurrency.code})"), style = MaterialTheme.typography.titleSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(
                         value = minPriceText,
@@ -204,13 +207,13 @@ fun CatalogFiltersDialog(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 // Rarity
-                Text("Rarità", style = MaterialTheme.typography.titleSmall)
+                Text(t("Rarità", "Rarity"), style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(CardRarity.COMMON, CardRarity.UNCOMMON, CardRarity.RARE, CardRarity.MYTHIC).forEach { rarity ->
                         FilterChip(
                             selected = draft.rarity == rarity,
                             onClick = { draft = draft.copy(rarity = if (draft.rarity == rarity) null else rarity) },
-                            label = { Text(rarity.labelIt) },
+                            label = { Text(rarity.localizedLabel(currentAppLanguage())) },
                         )
                     }
                 }
@@ -218,7 +221,7 @@ fun CatalogFiltersDialog(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 // Legal format
-                Text("Formato Legale", style = MaterialTheme.typography.titleSmall)
+                Text(t("Formato Legale", "Format Legality"), style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     MtgFormat.entries.filter { it != MtgFormat.CASUAL }.forEach { format ->
                         FilterChip(
@@ -232,14 +235,14 @@ fun CatalogFiltersDialog(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 // Set code
-                Text("Espansione / Set", style = MaterialTheme.typography.titleSmall)
+                Text(t("Espansione / Set", "Expansion / Set"), style = MaterialTheme.typography.titleSmall)
                 OutlinedTextField(
                     value = setQuery,
                     onValueChange = {
                         setQuery = it
                         draft = draft.copy(setCode = it.trim().takeIf { s -> s.isNotEmpty() }?.lowercase())
                     },
-                    placeholder = { Text("Codice set o nome (es. MH3, LTR, ONE)…") },
+                    placeholder = { Text(t("Codice set o nome (es. MH3, LTR, ONE)…", "Set code or name (e.g. MH3, LTR, ONE)…")) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth(),
@@ -263,13 +266,13 @@ fun CatalogFiltersDialog(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 // Sort & Tokens
-                Text("Ordinamento", style = MaterialTheme.typography.titleSmall)
+                Text(t("Ordinamento", "Sort By"), style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     CatalogSortOption.entries.forEach { option ->
                         FilterChip(
                             selected = draft.sortBy == option,
                             onClick = { draft = draft.copy(sortBy = option) },
-                            label = { Text(option.labelIt) },
+                            label = { Text(option.localizedLabel(currentAppLanguage())) },
                         )
                     }
                 }
@@ -279,7 +282,7 @@ fun CatalogFiltersDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Includi Token ed Emblemi", style = MaterialTheme.typography.bodyMedium)
+                    Text(t("Includi Token ed Emblemi", "Include Tokens & Emblems"), style = MaterialTheme.typography.bodyMedium)
                     Switch(
                         checked = draft.includeTokens,
                         onCheckedChange = { draft = draft.copy(includeTokens = it) },
@@ -295,10 +298,10 @@ fun CatalogFiltersDialog(
                         onDismiss()
                     },
                 ) {
-                    Text("Ripristina")
+                    Text(t("Ripristina", "Reset"))
                 }
                 TextButton(onClick = onDismiss) {
-                    Text("Annulla")
+                    Text(t("Annulla", "Cancel"))
                 }
             }
         },
@@ -309,7 +312,7 @@ fun CatalogFiltersDialog(
                     onDismiss()
                 },
             ) {
-                Text("Applica filtri")
+                Text(t("Applica filtri", "Apply filters"))
             }
         },
     )

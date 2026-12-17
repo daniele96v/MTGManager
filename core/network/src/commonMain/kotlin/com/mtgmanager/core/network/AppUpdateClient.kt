@@ -1,6 +1,7 @@
 package com.mtgmanager.core.network
 
 import com.mtgmanager.core.model.RemoteAppVersionManifest
+import com.mtgmanager.core.model.tr
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
@@ -23,7 +24,7 @@ class AppUpdateClient(
     suspend fun fetchLatestManifest(): Result<RemoteAppVersionManifest> = runCatching {
         val response = httpClient.get(manifestUrl)
         if (!response.status.isSuccess()) {
-            error("HTTP ${response.status.value} nel controllo aggiornamenti")
+            error(tr("HTTP ${response.status.value} nel controllo aggiornamenti", "HTTP ${response.status.value} while checking for updates"))
         }
         parseManifest(response.bodyAsText())
     }

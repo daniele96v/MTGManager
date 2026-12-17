@@ -4,6 +4,7 @@ import com.mtgmanager.core.database.repository.CatalogRepository
 import com.mtgmanager.core.database.repository.CatalogSyncMetaRecord
 import com.mtgmanager.core.model.CatalogSyncProgress
 import com.mtgmanager.core.model.CatalogSyncStage
+import com.mtgmanager.core.model.tr
 import com.mtgmanager.core.network.MtgJsonApiClient
 
 class MtgJsonMultiStorePriceSource(
@@ -24,7 +25,7 @@ class MtgJsonMultiStorePriceSource(
             CatalogSyncProgress(
                 stage = CatalogSyncStage.CHECKING,
                 isRunning = true,
-                message = "Verifica versione MTGJSON (Meta.json)…",
+                message = tr("Verifica versione MTGJSON (Meta.json)…", "Checking MTGJSON version (Meta.json)…"),
             ),
         )
 
@@ -35,7 +36,7 @@ class MtgJsonMultiStorePriceSource(
                 sourceId = id,
                 updated = false,
                 recordCount = existingPricesMeta.recordCount,
-                summary = "Listini MTGJSON già aggiornati (${meta.date})",
+                summary = tr("Listini MTGJSON già aggiornati (${meta.date})", "MTGJSON prices already up to date (${meta.date})"),
             )
         }
 
@@ -47,7 +48,7 @@ class MtgJsonMultiStorePriceSource(
                 CatalogSyncProgress(
                     stage = CatalogSyncStage.SYNCING_IDENTIFIERS,
                     isRunning = true,
-                    message = "Mappatura identificatori MTGJSON ↔ Scryfall…",
+                    message = tr("Mappatura identificatori MTGJSON ↔ Scryfall…", "Mapping MTGJSON ↔ Scryfall identifiers…"),
                 ),
             )
             val idOutcome = mtgJsonApiClient.streamCardIdentifiers(
@@ -59,7 +60,7 @@ class MtgJsonMultiStorePriceSource(
                     CatalogSyncProgress(
                         stage = CatalogSyncStage.SYNCING_IDENTIFIERS,
                         isRunning = true,
-                        message = "Mappatura MTGJSON: $totalMapped identificatori…",
+                        message = tr("Mappatura MTGJSON: $totalMapped identificatori…", "Mapping MTGJSON: $totalMapped identifiers…"),
                         processedItems = totalMapped,
                     ),
                 )
@@ -83,7 +84,7 @@ class MtgJsonMultiStorePriceSource(
                 sourceId = id,
                 updated = false,
                 recordCount = 0L,
-                summary = "Catalogo locale vuoto: importa prima il catalogo Scryfall",
+                summary = tr("Catalogo locale vuoto: importa prima il catalogo Scryfall", "Local catalog empty: import the Scryfall catalog first"),
             )
         }
 
@@ -107,7 +108,7 @@ class MtgJsonMultiStorePriceSource(
                 CatalogSyncProgress(
                     stage = CatalogSyncStage.SYNCING_PRICES,
                     isRunning = true,
-                    message = "Listini multi-negozio: $totalPrices quotazioni aggiornate…",
+                    message = tr("Listini multi-negozio: $totalPrices quotazioni aggiornate…", "Multi-store prices: $totalPrices quotes updated…"),
                     processedItems = totalPrices,
                 ),
             )
@@ -118,7 +119,7 @@ class MtgJsonMultiStorePriceSource(
                 sourceId = id,
                 updated = false,
                 recordCount = existingPricesMeta?.recordCount ?: 0L,
-                summary = "Listini MTGJSON invariati (HTTP 304)",
+                summary = tr("Listini MTGJSON invariati (HTTP 304)", "MTGJSON prices unchanged (HTTP 304)"),
             )
         }
 
@@ -138,7 +139,7 @@ class MtgJsonMultiStorePriceSource(
             sourceId = id,
             updated = true,
             recordCount = priceOutcome.recordCount,
-            summary = "Aggiornate ${priceOutcome.recordCount} quotazioni multi-negozio (${meta.date})",
+            summary = tr("Aggiornate ${priceOutcome.recordCount} quotazioni multi-negozio (${meta.date})", "Updated ${priceOutcome.recordCount} multi-store price quotes (${meta.date})"),
         )
     }
 }

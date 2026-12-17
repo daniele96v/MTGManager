@@ -47,6 +47,7 @@ import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.MoneyFormatter
 import com.mtgmanager.core.model.PriceStore
 import com.mtgmanager.core.model.ValuationSnapshotRecord
+import com.mtgmanager.core.ui.i18n.t
 import com.mtgmanager.core.ui.theme.MtgTheme
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -81,15 +82,16 @@ fun ValueHistoryChart(
             .sortedBy { it.snapshotDate }
     }
 
+    val todayLabel = t("Oggi", "Today")
     // 2. Update the latest day's point IN-PLACE if live currentValue changed ahead of DB emission (never append extra dot!)
-    val rawEffectiveSnapshots = remember(collapsedDaily, currentValue, currency) {
+    val rawEffectiveSnapshots = remember(collapsedDaily, currentValue, currency, todayLabel) {
         when {
             collapsedDaily.isEmpty() && currentValue != null && currentValue > 0.0 -> listOf(
                 ValuationSnapshotRecord(
                     id = "live-today",
                     scopeType = "total",
                     scopeId = null,
-                    snapshotDate = "Oggi",
+                    snapshotDate = todayLabel,
                     provider = PriceStore.DEFAULT,
                     currency = currency,
                     totalValue = currentValue,
@@ -112,7 +114,10 @@ fun ValueHistoryChart(
 
     if (effectiveSnapshots.isEmpty()) {
         Text(
-            text = "Nessuno storico ancora registrato: aggiungi carte alla collezione o aggiorna i prezzi per iniziare il grafico giornaliero.",
+            text = t(
+                "Nessuno storico ancora registrato: aggiungi carte alla collezione o aggiorna i prezzi per iniziare il grafico giornaliero.",
+                "No history recorded yet: add cards to your collection or update prices to start the daily trend chart.",
+            ),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = modifier.padding(vertical = 8.dp),
@@ -170,7 +175,7 @@ fun ValueHistoryChart(
                     ""
                 }
                 Text(
-                    text = "Attuale: ${MoneyFormatter.format(latestVal, currency)}$deltaText",
+                    text = "${t("Attuale", "Current")}: ${MoneyFormatter.format(latestVal, currency)}$deltaText",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -484,7 +489,7 @@ fun ValueHistoryChart(
                                     add("$sign${MoneyFormatter.format(abs(dayDelta), currency)}")
                                 }
                                 if (inspectedSnap.cardCount > 0) {
-                                    add("${inspectedSnap.cardCount} carte")
+                                    add("${inspectedSnap.cardCount} ${t("carte", "cards")}")
                                 }
                             }
                             if (subParts.isNotEmpty()) {
@@ -535,7 +540,10 @@ fun ValueHistoryChart(
 
         if (effectiveSnapshots.size >= 2 && activeIdx == null) {
             Text(
-                text = "Tocca o scorri sul grafico per vedere il valore giorno per giorno",
+                text = t(
+                    "Tocca o scorri sul grafico per vedere il valore giorno per giorno",
+                    "Tap or drag along the chart to inspect day-by-day value",
+                ),
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
                 modifier = Modifier.padding(start = yAxisWidth),

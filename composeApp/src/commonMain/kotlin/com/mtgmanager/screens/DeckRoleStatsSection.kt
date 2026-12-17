@@ -50,6 +50,8 @@ import com.mtgmanager.core.model.DeckRoleCardRef
 import com.mtgmanager.core.model.EdhrecCommanderProfile
 import com.mtgmanager.core.model.RoleTargetStatus
 import com.mtgmanager.core.ui.components.CardThumbnail
+import com.mtgmanager.core.ui.i18n.currentAppLanguage
+import com.mtgmanager.core.ui.i18n.t
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -79,15 +81,15 @@ fun DeckRolesAndEdhrecSection(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "Ruoli Funzionali del Mazzo",
+                        text = t("Ruoli Funzionali del Mazzo", "Deck Functional Roles"),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
                         text = if (roleAnalysis.format.usesCommander) {
-                            "Analisi automatica (Ramp, Pesca, Removal, Wipe, Counter, Tutori, Ricorsione) confrontata con le linee guida Commander (Archidekt / Command Zone). Tocca una riga per vedere le carte."
+                            t("Analisi automatica (Ramp, Pesca, Removal, Wipe, Counter, Tutori, Ricorsione) confrontata con le linee guida Commander (Archidekt / Command Zone). Tocca una riga per vedere le carte.", "Automatic breakdown (Ramp, Draw, Removal, Wipes, Counters, Tutors, Recursion) compared against Commander guidelines (Archidekt / Command Zone). Tap a row to view cards.")
                         } else {
-                            "Classificazione automatica tramite testo Oracle e categorie funzionali. Tocca una riga per vedere le carte."
+                            t("Classificazione automatica tramite testo Oracle e categorie funzionali. Tocca una riga per vedere le carte.", "Automatic classification via Oracle text and functional categories. Tap a row to view cards.")
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -121,12 +123,12 @@ fun DeckRolesAndEdhrecSection(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Piano / Sinergia del Mazzo",
+                                text = t("Piano / Sinergia del Mazzo", "Deck Core Plan / Synergy"),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                text = "Carte non-terra dedicate alla strategia principale (fuori dalle categorie utility sopra).",
+                                text = t("Carte non-terra dedicate alla strategia principale (fuori dalle categorie utility sopra).", "Nonland cards dedicated to your main strategy (outside the utility categories above)."),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -190,9 +192,9 @@ fun DeckRolesAndEdhrecSection(
                         Column {
                             Text(
                                 text = if (roleAnalysis.format.usesCommander) {
-                                    "Tipi di Carta & Confronto EDHREC"
+                                    t("Tipi di Carta & Confronto EDHREC", "Card Types & EDHREC Comparison")
                                 } else {
-                                    "Ripartizione Tipi di Carta"
+                                    t("Ripartizione Tipi di Carta", "Card Type Breakdown")
                                 },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
@@ -200,13 +202,13 @@ fun DeckRolesAndEdhrecSection(
                             if (edhrecProfile != null) {
                                 val decksFormatted = if (edhrecProfile.numDecks >= 1000) {
                                     val k = ((edhrecProfile.numDecks / 100.0).roundToInt()) / 10.0
-                                    "${k}k mazzi"
+                                    t("${k}k mazzi", "${k}k decks")
                                 } else {
-                                    "${edhrecProfile.numDecks} mazzi"
+                                    t("${edhrecProfile.numDecks} mazzi", "${edhrecProfile.numDecks} decks")
                                 }
                                 Text(
                                     text = buildString {
-                                        append("Media EDHREC per ${edhrecProfile.commanderName} ($decksFormatted")
+                                        append(t("Media EDHREC per ${edhrecProfile.commanderName} ($decksFormatted", "EDHREC average for ${edhrecProfile.commanderName} ($decksFormatted"))
                                         edhrecProfile.rank?.let { append(" · Rank #$it") }
                                         edhrecProfile.salt?.let {
                                             val s = (it * 100.0).roundToInt() / 100.0
@@ -219,7 +221,7 @@ fun DeckRolesAndEdhrecSection(
                                 )
                             } else if (roleAnalysis.format.usesCommander && !hasCommander) {
                                 Text(
-                                    text = "Imposta una carta come Comandante (★ Cmd) per confrontare il mazzo con la media EDHREC.",
+                                    text = t("Imposta una carta come Comandante (★ Cmd) per confrontare il mazzo con la media EDHREC.", "Set a card as Commander (★ Cmd) to compare your deck against EDHREC averages."),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -246,15 +248,15 @@ fun DeckRolesAndEdhrecSection(
 
                 // Type Comparison Table (Your Deck vs EDHREC Average)
                 val typeRows = listOf(
-                    Triple("Creature", roleAnalysis.typeCounts["Creature"] ?: 0, edhrecProfile?.avgCreature),
-                    Triple("Istantanei", roleAnalysis.typeCounts["Instant"] ?: 0, edhrecProfile?.avgInstant),
-                    Triple("Stregonerie", roleAnalysis.typeCounts["Sorcery"] ?: 0, edhrecProfile?.avgSorcery),
-                    Triple("Artefatti", roleAnalysis.typeCounts["Artifact"] ?: 0, edhrecProfile?.avgArtifact),
-                    Triple("Incantesimi", roleAnalysis.typeCounts["Enchantment"] ?: 0, edhrecProfile?.avgEnchantment),
+                    Triple(t("Creature", "Creatures"), roleAnalysis.typeCounts["Creature"] ?: 0, edhrecProfile?.avgCreature),
+                    Triple(t("Istantanei", "Instants"), roleAnalysis.typeCounts["Instant"] ?: 0, edhrecProfile?.avgInstant),
+                    Triple(t("Stregonerie", "Sorceries"), roleAnalysis.typeCounts["Sorcery"] ?: 0, edhrecProfile?.avgSorcery),
+                    Triple(t("Artefatti", "Artifacts"), roleAnalysis.typeCounts["Artifact"] ?: 0, edhrecProfile?.avgArtifact),
+                    Triple(t("Incantesimi", "Enchantments"), roleAnalysis.typeCounts["Enchantment"] ?: 0, edhrecProfile?.avgEnchantment),
                     Triple("Planeswalker", roleAnalysis.typeCounts["Planeswalker"] ?: 0, edhrecProfile?.avgPlaneswalker),
-                    Triple("Terre Totali", roleAnalysis.typeCounts["Land"] ?: 0, edhrecProfile?.avgLand),
-                    Triple("  ↳ Terre Base", roleAnalysis.typeCounts["Basic Land"] ?: 0, edhrecProfile?.avgBasicLand),
-                    Triple("  ↳ Terre Non-Base", roleAnalysis.typeCounts["Nonbasic Land"] ?: 0, edhrecProfile?.avgNonbasicLand),
+                    Triple(t("Terre Totali", "Total Lands"), roleAnalysis.typeCounts["Land"] ?: 0, edhrecProfile?.avgLand),
+                    Triple(t("  ↳ Terre Base", "  ↳ Basic Lands"), roleAnalysis.typeCounts["Basic Land"] ?: 0, edhrecProfile?.avgBasicLand),
+                    Triple(t("  ↳ Terre Non-Base", "  ↳ Nonbasic Lands"), roleAnalysis.typeCounts["Nonbasic Land"] ?: 0, edhrecProfile?.avgNonbasicLand),
                 )
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -272,7 +274,7 @@ fun DeckRolesAndEdhrecSection(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Temi più giocati su EDHREC",
+                            text = t("Temi più giocati su EDHREC", "Most Played Themes on EDHREC"),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -301,7 +303,7 @@ fun DeckRolesAndEdhrecSection(
                     val totalB = edhrecProfile.bracketDistribution.values.sum().coerceAtLeast(1)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Distribuzione Bracket su EDHREC",
+                            text = t("Distribuzione Bracket su EDHREC", "EDHREC Bracket Distribution"),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -370,14 +372,15 @@ private fun RoleProgressRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                val lang = currentAppLanguage()
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = bucket.role.labelIt,
+                        text = bucket.role.localizedLabel(lang),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = bucket.role.descriptionIt,
+                        text = bucket.role.localizedDescription(lang),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -405,7 +408,7 @@ private fun RoleProgressRow(
                             contentColor = barColor,
                         ) {
                             Text(
-                                text = bucket.status.labelIt,
+                                text = bucket.status.localizedLabel(lang),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),

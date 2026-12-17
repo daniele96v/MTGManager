@@ -1,6 +1,7 @@
 package com.mtgmanager.core.sync
 
 import com.mtgmanager.core.model.CatalogSyncProgress
+import com.mtgmanager.core.model.tr
 
 data class PriceSourceSyncResult(
     val sourceId: String,
@@ -44,14 +45,14 @@ class SupabasePriceDeltaSource(
                 sourceId = id,
                 updated = false,
                 recordCount = 0L,
-                summary = "Delta CDN non configurato (uso diretto Scryfall/MTGJSON)",
+                summary = tr("Delta CDN non configurato (uso diretto Scryfall/MTGJSON)", "Delta CDN not configured (using Scryfall/MTGJSON directly)"),
             )
         }
         return PriceSourceSyncResult(
             sourceId = id,
             updated = false,
             recordCount = 0L,
-            summary = "Endpoint configurato: $deltaBundleUrl",
+            summary = tr("Endpoint configurato: $deltaBundleUrl", "Configured endpoint: $deltaBundleUrl"),
         )
     }
 }

@@ -58,6 +58,8 @@ import com.mtgmanager.core.model.SaltyCardContribution
 import com.mtgmanager.core.ui.components.CardThumbnail
 import com.mtgmanager.core.ui.components.DeckRadarChart
 import com.mtgmanager.core.ui.components.ManabaseGradesCard
+import com.mtgmanager.core.ui.i18n.currentAppLanguage
+import com.mtgmanager.core.ui.i18n.t
 import com.mtgmanager.core.ui.theme.MtgTheme
 
 /**
@@ -79,6 +81,7 @@ fun DeckSaltAndReportTab(
     onOpenBracketDetails: () -> Unit,
 ) {
     val salt = profile.saltReport
+    val lang = currentAppLanguage()
     val ext = MtgTheme.extendedColors
     var expandedFamily by remember { mutableStateOf<SaltFamily?>(null) }
 
@@ -103,7 +106,8 @@ fun DeckSaltAndReportTab(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(
+            val lang = currentAppLanguage()
+    Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.padding(16.dp),
             ) {
@@ -112,14 +116,15 @@ fun DeckSaltAndReportTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val lang = currentAppLanguage()
+    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "Report & Scheda Rule 0",
+                            text = t("Report & Scheda Rule 0", "Report & Rule 0 Card"),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = "Velocità stimata: ${profile.estimatedThreatTurn}",
+                            text = t("Velocità stimata: ${profile.estimatedThreatTurn}", "Estimated speed: ${profile.estimatedThreatTurn}"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -130,7 +135,7 @@ fun DeckSaltAndReportTab(
                     ) {
                         Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Copia Rule 0")
+                        Text(t("Copia Rule 0", "Copy Rule 0"))
                     }
                 }
 
@@ -150,7 +155,8 @@ fun DeckSaltAndReportTab(
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.clickable(onClick = onOpenBracketDetails),
                         ) {
-                            Column(
+                            val lang = currentAppLanguage()
+    Column(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
@@ -165,7 +171,7 @@ fun DeckSaltAndReportTab(
                     }
                     ReportMetricTile(
                         label = "Salt Score",
-                        value = "${salt.totalSaltScore} · ${salt.tier.labelIt}",
+                        value = "${salt.totalSaltScore} · ${salt.tier.localizedLabel(lang)}",
                         accent = saltTierColor,
                     )
                     ReportMetricTile(
@@ -197,15 +203,16 @@ fun DeckSaltAndReportTab(
                             tint = saltTierColor,
                             modifier = Modifier.size(22.dp),
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        val lang = currentAppLanguage()
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "Personalità Salt: ${salt.personality.titleIt}",
+                                text = t("Personalità Salt: ${salt.personality.localizedTitle(lang)}", "Salt Personality: ${salt.personality.localizedTitle(lang)}"),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = saltTierColor,
                             )
                             Text(
-                                text = salt.personality.subtitleIt,
+                                text = salt.personality.localizedSubtitle(lang),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
@@ -222,12 +229,13 @@ fun DeckSaltAndReportTab(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(
+            val lang = currentAppLanguage()
+    Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.padding(16.dp),
             ) {
                 Text(
-                    text = "Profilo Prestazioni a 6 Assi",
+                    text = t("Profilo Prestazioni a 6 Assi", "6-Axis Performance Profile"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -238,7 +246,8 @@ fun DeckSaltAndReportTab(
                 }
 
                 if (profile.strengths.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val lang = currentAppLanguage()
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -250,7 +259,7 @@ fun DeckSaltAndReportTab(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = "Punti di Forza",
+                                text = t("Punti di Forza", "Strengths"),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 color = ext.legalFg,
@@ -263,7 +272,8 @@ fun DeckSaltAndReportTab(
                 }
 
                 if (profile.improvements.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val lang = currentAppLanguage()
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -275,7 +285,7 @@ fun DeckSaltAndReportTab(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = "Suggerimenti di Miglioramento",
+                                text = t("Suggerimenti di Miglioramento", "Suggested Improvements"),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 color = ext.restrictedFg,
@@ -296,7 +306,8 @@ fun DeckSaltAndReportTab(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(
+            val lang = currentAppLanguage()
+    Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.padding(16.dp),
             ) {
@@ -305,14 +316,15 @@ fun DeckSaltAndReportTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    val lang = currentAppLanguage()
+    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Analisi Salt & Famiglie di Frustrazione",
+                            text = t("Analisi Salt & Famiglie di Frustrazione", "Salt Analysis & Frustration Families"),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = "${salt.saltyCardCount} carte rilevanti · Media ${salt.averageSaltScore} per carta · ${salt.tier.summaryIt}",
+                            text = t("${salt.saltyCardCount} carte rilevanti · Media ${salt.averageSaltScore} per carta · ${salt.tier.localizedSummary(lang)}", "${salt.saltyCardCount} relevant cards · Avg ${salt.averageSaltScore} per card · ${salt.tier.localizedSummary(lang)}"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -338,7 +350,8 @@ fun DeckSaltAndReportTab(
                                 contentDescription = loudest.cardName,
                                 modifier = Modifier.width(36.dp),
                             )
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            val lang = currentAppLanguage()
+    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -350,7 +363,7 @@ fun DeckSaltAndReportTab(
                                         modifier = Modifier.size(15.dp),
                                     )
                                     Text(
-                                        text = "Carta più Salty: ${loudest.cardName}",
+                                        text = t("Carta più Salty: ${loudest.cardName}", "Saltiest Card: ${loudest.cardName}"),
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
@@ -377,7 +390,7 @@ fun DeckSaltAndReportTab(
 
                 if (salt.familyBreakdowns.isEmpty()) {
                     Text(
-                        text = "Nessuna carta ad alto Salt Score rilevata in questo mazzo.",
+                        text = t("Nessuna carta ad alto Salt Score rilevata in questo mazzo.", "No high Salt Score cards detected in this deck."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -419,7 +432,8 @@ private fun ReportMetricTile(
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
     ) {
-        Column(
+        val lang = currentAppLanguage()
+    Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
@@ -447,6 +461,7 @@ private fun SaltFamilyExpandableRow(
     onToggle: () -> Unit,
     onInspectDeckCard: (deckCardId: String, scryfallId: String) -> Unit,
 ) {
+    val lang = currentAppLanguage()
     Column(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
@@ -459,14 +474,15 @@ private fun SaltFamilyExpandableRow(
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            val lang = currentAppLanguage()
+    Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = breakdown.family.labelIt,
+                    text = breakdown.family.localizedLabel(lang),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "${breakdown.cardCount} carte · ${breakdown.family.descriptionIt}",
+                    text = t("${breakdown.cardCount} carte · ${breakdown.family.localizedDescription(lang)}", "${breakdown.cardCount} cards · ${breakdown.family.localizedDescription(lang)}"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -508,7 +524,8 @@ private fun SaltFamilyExpandableRow(
         }
 
         AnimatedVisibility(visible = expanded) {
-            Column(
+            val lang = currentAppLanguage()
+    Column(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.padding(top = 4.dp, start = 4.dp),
             ) {
@@ -528,7 +545,8 @@ private fun SaltFamilyExpandableRow(
                             contentDescription = card.cardName,
                             modifier = Modifier.width(26.dp),
                         )
-                        Column(modifier = Modifier.weight(1f)) {
+                        val lang = currentAppLanguage()
+    Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = card.cardName,
                                 style = MaterialTheme.typography.labelMedium,

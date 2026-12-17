@@ -392,7 +392,10 @@ class DeckRepository(
         val linkedBinder = queries.selectActiveDeckBinderByDeckId(deckId).executeAsOneOrNull()
         if (linkedBinder != null) {
             throw DeckInCollectionGuardException(
-                "Questo mazzo è montato nella collezione (\"${linkedBinder.name}\"). Smontalo prima di eliminarlo.",
+                com.mtgmanager.core.model.tr(
+                    "Questo mazzo è montato nella collezione (\"${linkedBinder.name}\"). Smontalo prima di eliminarlo.",
+                    "This deck is built in your collection (\"${linkedBinder.name}\"). Disassemble it before deleting.",
+                ),
             )
         }
         val children = queries.selectActiveDeckCards(deckId).executeAsList().map { it.toModel() }

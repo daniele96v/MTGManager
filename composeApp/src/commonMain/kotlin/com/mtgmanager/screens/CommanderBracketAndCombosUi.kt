@@ -65,6 +65,8 @@ import com.mtgmanager.core.model.CommanderDeckAnalysis
 import com.mtgmanager.core.model.DeckComboModel
 import com.mtgmanager.core.model.MtgFormat
 import com.mtgmanager.core.ui.components.CardThumbnail
+import com.mtgmanager.core.ui.i18n.currentAppLanguage
+import com.mtgmanager.core.ui.i18n.t
 import kotlin.math.roundToInt
 
 private data class BracketPalette(
@@ -113,6 +115,7 @@ fun CommanderBracketBadge(
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val lang = currentAppLanguage()
     val palette = bracketPalette(bracket)
     Surface(
         shape = RoundedCornerShape(999.dp),
@@ -132,7 +135,7 @@ fun CommanderBracketBadge(
             ),
         ) {
             Text(
-                text = if (compact) bracket.shortBadge else bracket.labelIt,
+                text = if (compact) bracket.shortBadge else bracket.localizedLabel(lang),
                 style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -146,7 +149,7 @@ fun CommanderBracketBadge(
             } else if (!compact && onClick != null) {
                 Icon(
                     imageVector = Icons.Outlined.Info,
-                    contentDescription = "Dettagli bracket",
+                    contentDescription = t("Dettagli bracket", "Bracket details"),
                     tint = palette.content,
                     modifier = Modifier.size(13.dp),
                 )
@@ -162,9 +165,10 @@ fun GameChangerBadge(
 ) {
     val pillar = cardName?.let(CommanderBracketKnowledge::gameChangerPillar)
     val isFastMana = cardName?.let(CommanderBracketKnowledge::isPermanentFastMana) == true
+    val lang = currentAppLanguage()
     val badgeText = when {
         isFastMana -> "Game Changer · Fast Mana"
-        pillar != null -> "Game Changer · ${pillar.shortTagIt}"
+        pillar != null -> "Game Changer · ${pillar.localizedShortTag(lang)}"
         else -> "Game Changer"
     }
     Surface(
@@ -203,6 +207,7 @@ fun CommanderBracketBreakdownDialog(
     onCopyCardName: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val lang = currentAppLanguage()
     val palette = bracketPalette(analysis.calculatedBracket)
 
     Dialog(
@@ -231,7 +236,7 @@ fun CommanderBracketBreakdownDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Perché questo bracket?",
+                            text = t("Perché questo bracket?", "Why this bracket?"),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                         )
@@ -244,7 +249,7 @@ fun CommanderBracketBreakdownDialog(
                         )
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Chiudi")
+                        Icon(Icons.Outlined.Close, contentDescription = t("Chiudi", "Close"))
                     }
                 }
                 HorizontalDivider()
@@ -275,7 +280,7 @@ fun CommanderBracketBreakdownDialog(
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(
-                                    text = analysis.calculatedBracket.labelIt,
+                                    text = analysis.calculatedBracket.localizedLabel(lang),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                 )
@@ -284,14 +289,14 @@ fun CommanderBracketBreakdownDialog(
                                     color = Color.Black.copy(alpha = 0.25f),
                                 ) {
                                     Text(
-                                        text = "Durata attesa: ${analysis.calculatedBracket.turnExpectationIt}",
+                                        text = t("Durata attesa: ${analysis.calculatedBracket.localizedTurnExpectation(lang)}", "Expected turns: ${analysis.calculatedBracket.localizedTurnExpectation(lang)}"),
                                         style = MaterialTheme.typography.labelSmall,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                     )
                                 }
                             }
                             Text(
-                                text = analysis.calculatedBracket.summaryIt,
+                                text = analysis.calculatedBracket.localizedSummary(lang),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.content.copy(alpha = 0.92f),
                             )
@@ -300,25 +305,25 @@ fun CommanderBracketBreakdownDialog(
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 val sourceLabel = if (analysis.isFromOnlineSpellbook) {
-                                    "Regole WotC 14 Dic 2026 + Commander Spellbook"
+                                    t("Regole WotC 14 Dic 2026 + Commander Spellbook", "WotC Dec 14, 2026 Rules + Commander Spellbook")
                                 } else {
-                                    "Regole WotC 14 Dic 2026 (Stima Offline)"
+                                    t("Regole WotC 14 Dic 2026 (Stima Offline)", "WotC Dec 14, 2026 Rules (Offline Estimate)")
                                 }
                                 Text(
                                     text = sourceLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = palette.content.copy(alpha = 0.85f),
                                 )
-                                CommanderBracket.spellbookTagLabelIt(analysis.spellbookBracketTag)?.let { tag ->
+                                CommanderBracket.spellbookTagLabel(analysis.spellbookBracketTag, lang)?.let { tag ->
                                     Text(
-                                        text = "· Tag Spellbook: $tag",
+                                        text = t("· Tag Spellbook: $tag", "· Spellbook Tag: $tag"),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = palette.content.copy(alpha = 0.85f),
                                     )
                                 }
                                 analysis.formattedAverageSalt?.let { salt ->
                                     Text(
-                                        text = "· Salt medio combo: $salt/4",
+                                        text = t("· Salt medio combo: $salt/4", "· Avg combo salt: $salt/4"),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = palette.content.copy(alpha = 0.85f),
                                     )
@@ -346,7 +351,7 @@ fun CommanderBracketBreakdownDialog(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = "Il bracket calcolato è solo un minimo (aggiornamento ufficiale WotC 14 Dic 2026): l'intento, la sinergia e la velocità del mazzo possono collocarlo in un bracket superiore (es. Bracket 4 High-Power o Bracket 5 Unlimited).",
+                                text = t("Il bracket calcolato è solo un minimo (aggiornamento ufficiale WotC 14 Dic 2026): l'intento, la sinergia e la velocità del mazzo possono collocarlo in un bracket superiore (es. Bracket 4 High-Power o Bracket 5 Unlimited).", "The calculated bracket is only a floor (official WotC Dec 14, 2026 update): deck intent, synergy, and speed may place it in a higher bracket (e.g. Bracket 4 High-Power or Bracket 5 Unlimited)."),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -357,7 +362,7 @@ fun CommanderBracketBreakdownDialog(
                     if (analysis.reasonsIt.isNotEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                text = "Fattori rilevati",
+                                text = t("Fattori rilevati", "Detected Factors"),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                             )
@@ -383,7 +388,7 @@ fun CommanderBracketBreakdownDialog(
                     BracketCategorySection(
                         category = BracketCardCategory.GAME_CHANGER,
                         items = analysis.gameChangers.map { name ->
-                            val pillar = CommanderBracketKnowledge.gameChangerPillar(name)?.shortTagIt
+                            val pillar = CommanderBracketKnowledge.gameChangerPillar(name)?.localizedShortTag(lang)
                             if (pillar != null) "$name · $pillar" else name
                         },
                         accentColor = Color(0xFFFCD34D),
@@ -422,7 +427,7 @@ fun CommanderBracketBreakdownDialog(
 
                     analysis.onlineError?.let { err ->
                         Text(
-                            text = "Nota offline: $err",
+                            text = t("Nota offline: $err", "Offline note: $err"),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -447,10 +452,10 @@ fun CommanderBracketBreakdownDialog(
                             Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         }
                         Spacer(modifier = Modifier.size(6.dp))
-                        Text("Aggiorna da Spellbook")
+                        Text(t("Aggiorna da Spellbook", "Refresh from Spellbook"))
                     }
                     Button(onClick = onDismiss) {
-                        Text("Chiudi")
+                        Text(t("Chiudi", "Close"))
                     }
                 }
             }
@@ -481,7 +486,7 @@ private fun BracketCategorySection(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = category.labelIt,
+                    text = category.localizedLabel(currentAppLanguage()),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = if (items.isNotEmpty()) accentColor else MaterialTheme.colorScheme.onSurface,
@@ -499,13 +504,13 @@ private fun BracketCategorySection(
                 }
             }
             Text(
-                text = category.subtitleIt,
+                text = category.localizedSubtitle(currentAppLanguage()),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (items.isEmpty()) {
                 Text(
-                    text = "Nessuna carta rilevata",
+                    text = t("Nessuna carta rilevata", "No cards detected"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 )
@@ -532,7 +537,7 @@ private fun BracketCategorySection(
                                 )
                                 Icon(
                                     imageVector = Icons.Outlined.ContentCopy,
-                                    contentDescription = "Copia",
+                                    contentDescription = t("Copia", "Copy"),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(11.dp),
                                 )
@@ -591,7 +596,7 @@ fun DeckCombosTab(
                                 modifier = Modifier.size(20.dp),
                             )
                             Text(
-                                text = if (format.usesCommanderBrackets) "Bracket & Combo del Mazzo" else "Combo del Mazzo",
+                                text = if (format.usesCommanderBrackets) t("Bracket & Combo del Mazzo", "Deck Bracket & Combos") else t("Combo del Mazzo", "Deck Combos"),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -607,7 +612,7 @@ fun DeckCombosTab(
                                 Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
                             }
                             Spacer(modifier = Modifier.size(5.dp))
-                            Text("Aggiorna")
+                            Text(t("Aggiorna", "Refresh"))
                         }
                     }
 
@@ -625,12 +630,12 @@ fun DeckCombosTab(
                                 )
                             }
                             ComboMetricChip(
-                                label = "Combo trovate",
+                                label = t("Combo trovate", "Combos found"),
                                 value = analysis.includedCombos.size.toString(),
                             )
                             if (analysis.twoCardCombos.isNotEmpty()) {
                                 ComboMetricChip(
-                                    label = "2 Carte",
+                                    label = t("2 Carte", "2-Card"),
                                     value = analysis.twoCardCombos.size.toString(),
                                 )
                             }
@@ -648,7 +653,7 @@ fun DeckCombosTab(
                             }
                             analysis.formattedAverageSalt?.let { salt ->
                                 ComboMetricChip(
-                                    label = "Salt medio",
+                                    label = t("Salt medio", "Avg salt"),
                                     value = "$salt/4",
                                 )
                             }
@@ -661,10 +666,10 @@ fun DeckCombosTab(
                         ) {
                             Text(
                                 text = when {
-                                    isLoading -> "Interrogazione Commander Spellbook in corso…"
-                                    analysis.isFromOnlineSpellbook -> "Dati live da Commander Spellbook + WotC"
-                                    analysis.onlineError != null -> "Modalità offline (rilevate solo combo iconiche locali)"
-                                    else -> "Analisi locale istantanea"
+                                    isLoading -> t("Interrogazione Commander Spellbook in corso…", "Querying Commander Spellbook…")
+                                    analysis.isFromOnlineSpellbook -> t("Dati live da Commander Spellbook + WotC", "Live data from Commander Spellbook + WotC")
+                                    analysis.onlineError != null -> t("Modalità offline (rilevate solo combo iconiche locali)", "Offline mode (local iconic combos only)")
+                                    else -> t("Analisi locale istantanea", "Instant local analysis")
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -675,7 +680,7 @@ fun DeckCombosTab(
                                     onClick = onOpenBracketDetails,
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                 ) {
-                                    Text("Perché questo bracket?")
+                                    Text(t("Perché questo bracket?", "Why this bracket?"))
                                 }
                             }
                         }
@@ -686,14 +691,14 @@ fun DeckCombosTab(
                         ) {
                             CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                             Text(
-                                text = "Ricerca combo su Commander Spellbook…",
+                                text = t("Ricerca combo su Commander Spellbook…", "Searching combos on Commander Spellbook…"),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     } else {
                         Text(
-                            text = "Aggiungi carte al mazzo per analizzare il Bracket e scoprire le combo presenti.",
+                            text = t("Aggiungi carte al mazzo per analizzare il Bracket e scoprire le combo presenti.", "Add cards to your deck to analyze its Bracket and discover combos."),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -717,15 +722,15 @@ fun DeckCombosTab(
                             modifier = Modifier.padding(18.dp),
                         ) {
                             Text(
-                                text = "Nessuna combo completa rilevata",
+                                text = t("Nessuna combo completa rilevata", "No complete combos detected"),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
                                 text = if (analysis.isFromOnlineSpellbook) {
-                                    "Commander Spellbook non ha trovato combo complete tra le carte attualmente nel mazzo."
+                                    t("Commander Spellbook non ha trovato combo complete tra le carte attualmente nel mazzo.", "Commander Spellbook found no complete combos among cards currently in your deck.")
                                 } else {
-                                    "Nessuna combo iconica rilevata offline. Premi \"Aggiorna\" con connessione internet per controllare l'intero database Commander Spellbook."
+                                    t("Nessuna combo iconica rilevata offline. Premi \"Aggiorna\" con connessione internet per controllare l'intero database Commander Spellbook.", "No iconic combos detected offline. Tap \"Refresh\" with an internet connection to check the full Commander Spellbook database.")
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -736,7 +741,7 @@ fun DeckCombosTab(
             } else {
                 item(key = "included-title") {
                     Text(
-                        text = "Combo presenti nel mazzo (${analysis.includedCombos.size})",
+                        text = t("Combo presenti nel mazzo (${analysis.includedCombos.size})", "Combos in deck (${analysis.includedCombos.size})"),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
@@ -768,12 +773,12 @@ fun DeckCombosTab(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Combo quasi complete — manca 1 carta (${analysis.almostIncludedCombos.size})",
+                                    text = t("Combo quasi complete — manca 1 carta (${analysis.almostIncludedCombos.size})", "Almost included combos — missing 1 card (${analysis.almostIncludedCombos.size})"),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
-                                    text = "Potenziali upgrade suggeriti da Commander Spellbook",
+                                    text = t("Potenziali upgrade suggeriti da Commander Spellbook", "Potential upgrades suggested by Commander Spellbook"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -863,7 +868,7 @@ private fun ComboCardItem(
                         contentColor = Color(0xFFFCD34D),
                     ) {
                         Text(
-                            text = "2 Carte",
+                            text = t("2 Carte", "2-Card"),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -875,7 +880,7 @@ private fun ComboCardItem(
                         color = MaterialTheme.colorScheme.surfaceVariant,
                     ) {
                         Text(
-                            text = "${combo.cardNames.size} Carte",
+                            text = t("${combo.cardNames.size} Carte", "${combo.cardNames.size} Cards"),
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                         )
@@ -919,9 +924,9 @@ private fun ComboCardItem(
                 if (combo.popularity > 0) {
                     val popLabel = if (combo.popularity >= 1000) {
                         val k = ((combo.popularity / 100.0).roundToInt()) / 10.0
-                        "${k}k mazzi EDHREC"
+                        t("${k}k mazzi EDHREC", "${k}k EDHREC decks")
                     } else {
-                        "${combo.popularity} mazzi"
+                        t("${combo.popularity} mazzi", "${combo.popularity} decks")
                     }
                     Surface(
                         shape = RoundedCornerShape(999.dp),
@@ -974,7 +979,7 @@ private fun ComboCardItem(
                             Column {
                                 if (isMissing) {
                                     Text(
-                                        text = "MANCA",
+                                        text = t("MANCA", "MISSING"),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.error,
                                         fontWeight = FontWeight.Bold,
@@ -1025,7 +1030,7 @@ private fun ComboCardItem(
                         .padding(top = 2.dp),
                 ) {
                     Text(
-                        text = if (expanded) "Nascondi passaggi" else "Mostra prerequisiti e passaggi",
+                        text = if (expanded) t("Nascondi passaggi", "Hide steps") else t("Mostra prerequisiti e passaggi", "Show prerequisites & steps"),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold,
@@ -1050,7 +1055,7 @@ private fun ComboCardItem(
                             if (!prereqs.isNullOrBlank()) {
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
-                                        text = "Prerequisiti",
+                                        text = t("Prerequisiti", "Prerequisites"),
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1064,7 +1069,7 @@ private fun ComboCardItem(
                             if (combo.steps.isNotBlank()) {
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
-                                        text = "Esecuzione",
+                                        text = t("Esecuzione", "Execution"),
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,

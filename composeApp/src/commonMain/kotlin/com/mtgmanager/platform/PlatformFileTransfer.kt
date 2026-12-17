@@ -1,5 +1,6 @@
 package com.mtgmanager.platform
 
+import com.mtgmanager.core.model.tr
 import io.github.vinceglb.filekit.FileKit
 import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.openFilePicker
@@ -23,7 +24,7 @@ data class PickedTextFile(
 suspend fun pickImportTextFile(): PickedTextFile? {
     val file = FileKit.openFilePicker(
         type = FileKitType.File(extensions = listOf("txt", "csv")),
-        title = "Seleziona lista carte (.txt / .csv)",
+        title = tr("Seleziona lista carte (.txt / .csv)", "Select card list (.txt / .csv)"),
     ) ?: return null
     val content = runCatching { file.readString() }.getOrNull() ?: return null
     return PickedTextFile(fileName = file.name, content = content)
@@ -32,7 +33,7 @@ suspend fun pickImportTextFile(): PickedTextFile? {
 suspend fun pickBackupJsonFile(): PickedTextFile? {
     val file = FileKit.openFilePicker(
         type = FileKitType.File(extensions = listOf("json")),
-        title = "Seleziona file di backup MTGManager (.json)",
+        title = tr("Seleziona file di backup MTGManager (.json)", "Select MTGManager backup file (.json)"),
     ) ?: return null
     val content = runCatching { file.readString() }.getOrNull() ?: return null
     return PickedTextFile(fileName = file.name, content = content)

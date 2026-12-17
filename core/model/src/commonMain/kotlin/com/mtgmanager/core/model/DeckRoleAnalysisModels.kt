@@ -12,6 +12,9 @@ enum class DeckCardRole(
     val labelIt: String,
     val shortLabelIt: String,
     val descriptionIt: String,
+    val labelEn: String,
+    val shortLabelEn: String,
+    val descriptionEn: String,
     val commanderTargetMin: Int?,
     val commanderTargetMax: Int?,
 ) {
@@ -19,6 +22,9 @@ enum class DeckCardRole(
         labelIt = "Terre",
         shortLabelIt = "Terre",
         descriptionIt = "Fonti di mana base e non-base (inclusi MDFC terra).",
+        labelEn = "Lands",
+        shortLabelEn = "Lands",
+        descriptionEn = "Basic and nonbasic mana sources (including land MDFCs).",
         commanderTargetMin = 35,
         commanderTargetMax = 38,
     ),
@@ -26,6 +32,9 @@ enum class DeckCardRole(
         labelIt = "Ramp & Mana",
         shortLabelIt = "Ramp",
         descriptionIt = "Artefatti da mana, creature da mana, land ramp, tesori e riduttori di costo.",
+        labelEn = "Ramp & Mana",
+        shortLabelEn = "Ramp",
+        descriptionEn = "Mana rocks, mana dorks, land ramp, treasures, and cost reducers.",
         commanderTargetMin = 10,
         commanderTargetMax = 12,
     ),
@@ -33,6 +42,9 @@ enum class DeckCardRole(
         labelIt = "Pesca & Vantaggio",
         shortLabelIt = "Pesca",
         descriptionIt = "Motori di pesca, vantaggio carte continuo, impulse draw e cantrip.",
+        labelEn = "Card Draw & Advantage",
+        shortLabelEn = "Draw",
+        descriptionEn = "Draw engines, recurring card advantage, impulse draw, and cantrips.",
         commanderTargetMin = 10,
         commanderTargetMax = 12,
     ),
@@ -40,6 +52,9 @@ enum class DeckCardRole(
         labelIt = "Rimozioni Mirate",
         shortLabelIt = "Removal",
         descriptionIt = "Interazione mirata su creature, artefatti, incantesimi e permanenti.",
+        labelEn = "Spot Removal",
+        shortLabelEn = "Removal",
+        descriptionEn = "Targeted interaction for creatures, artifacts, enchantments, and permanents.",
         commanderTargetMin = 8,
         commanderTargetMax = 12,
     ),
@@ -47,6 +62,9 @@ enum class DeckCardRole(
         labelIt = "Board Wipes",
         shortLabelIt = "Wipe",
         descriptionIt = "Rimozioni di massa (distruzione, esilio, rimbalzo globale o -X/-X).",
+        labelEn = "Board Wipes",
+        shortLabelEn = "Wipes",
+        descriptionEn = "Mass removal (destroy, exile, mass bounce, or -X/-X sweepers).",
         commanderTargetMin = 3,
         commanderTargetMax = 6,
     ),
@@ -54,6 +72,9 @@ enum class DeckCardRole(
         labelIt = "Counter & Protezione",
         shortLabelIt = "Counter/Prot.",
         descriptionIt = "Counterspell, protezione del comandante/board, hexproof, indistruttibile e fasi.",
+        labelEn = "Counters & Protection",
+        shortLabelEn = "Counter/Prot.",
+        descriptionEn = "Counterspells, commander/board protection, hexproof, indestructible, and phasing.",
         commanderTargetMin = 4,
         commanderTargetMax = 8,
     ),
@@ -61,6 +82,9 @@ enum class DeckCardRole(
         labelIt = "Tutori",
         shortLabelIt = "Tutori",
         descriptionIt = "Ricerca di carte specifiche non-terra nel grimorio (varia in base al Bracket).",
+        labelEn = "Tutors",
+        shortLabelEn = "Tutors",
+        descriptionEn = "Nonland library searches for key pieces (varies by Commander Bracket).",
         commanderTargetMin = null,
         commanderTargetMax = null,
     ),
@@ -68,16 +92,31 @@ enum class DeckCardRole(
         labelIt = "Ricorsione / Cimitero",
         shortLabelIt = "Ricorsione",
         descriptionIt = "Rianimazione e recupero di carte dal cimitero alla mano o al campo.",
+        labelEn = "Recursion / Graveyard",
+        shortLabelEn = "Recursion",
+        descriptionEn = "Reanimation and recovering cards from the graveyard to hand or battlefield.",
         commanderTargetMin = null,
         commanderTargetMax = null,
-    ),
+    );
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
+
+    fun localizedShortLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) shortLabelEn else shortLabelIt
+
+    fun localizedDescription(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) descriptionEn else descriptionIt
 }
 
-enum class RoleTargetStatus(val labelIt: String) {
-    LOW("Sotto target"),
-    OPTIMAL("Bilanciato"),
-    HIGH("Sopra target"),
-    INFO("Informativo"),
+enum class RoleTargetStatus(val labelIt: String, val labelEn: String) {
+    LOW("Sotto target", "Below target"),
+    OPTIMAL("Bilanciato", "On target"),
+    HIGH("Sopra target", "Above target"),
+    INFO("Informativo", "Info only");
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
 }
 
 data class DeckRoleCardRef(
@@ -156,7 +195,10 @@ data class EdhrecRecommendationSection(
     val headerEn: String,
     val labelIt: String,
     val cards: List<EdhrecRecommendationCard>,
-)
+) {
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) headerEn.ifBlank { labelIt } else labelIt
+}
 
 /**
  * EDHREC recommendation enriched with local `catalog.db` metadata (Scryfall printing, HD artwork,

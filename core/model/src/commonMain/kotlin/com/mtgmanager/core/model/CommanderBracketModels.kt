@@ -19,6 +19,9 @@ enum class CommanderBracket(
     val labelIt: String,
     val turnExpectationIt: String,
     val summaryIt: String,
+    val labelEn: String,
+    val turnExpectationEn: String,
+    val summaryEn: String,
 ) {
     EXHIBITION(
         level = 1,
@@ -27,6 +30,9 @@ enum class CommanderBracket(
         labelIt = "Bracket 1 · Exhibition",
         turnExpectationIt = "9+ turni",
         summaryIt = "Mazzi tematici ed espressivi: 0 Game Changers, 0 Permanent Fast Mana, 0 combo da 2 carte, 0 Mass Land Denial e nessun turno extra a catena.",
+        labelEn = "Bracket 1 · Exhibition",
+        turnExpectationEn = "9+ turns",
+        summaryEn = "Theme-first & expressive decks: 0 Game Changers, 0 Permanent Fast Mana, 0 2-card combos, 0 Mass Land Denial, and no chained extra turns.",
     ),
     BATTLECRUISER(
         level = 2,
@@ -35,6 +41,9 @@ enum class CommanderBracket(
         labelIt = "Bracket 2 · Battlecruiser",
         turnExpectationIt = "8+ turni",
         summaryIt = "Commander classico e lineare: 0 Game Changers, 0 Permanent Fast Mana, 0 combo da 2 carte, 0 Mass Land Denial e nessun turno extra a catena.",
+        labelEn = "Bracket 2 · Battlecruiser",
+        turnExpectationEn = "8+ turns",
+        summaryEn = "Classic core Commander: 0 Game Changers, 0 Permanent Fast Mana, 0 2-card combos, 0 Mass Land Denial, and no chained extra turns.",
     ),
     CLASH(
         level = 3,
@@ -43,6 +52,9 @@ enum class CommanderBracket(
         labelIt = "Bracket 3 · Clash",
         turnExpectationIt = "6–7 turni",
         summaryIt = "Mazzi sinergici potenziati: fino a 3 Game Changers, 0 Permanent Fast Mana, 0 combo da 2 carte, 0 Mass Land Denial e niente turni extra a catena.",
+        labelEn = "Bracket 3 · Clash",
+        turnExpectationEn = "6–7 turns",
+        summaryEn = "Upgraded synergistic decks: up to 3 Game Changers, 0 Permanent Fast Mana, 0 2-card combos, 0 Mass Land Denial, and no chained extra turns.",
     ),
     HIGH_POWER(
         level = 4,
@@ -51,6 +63,9 @@ enum class CommanderBracket(
         labelIt = "Bracket 4 · High-Power",
         turnExpectationIt = "5 turni",
         summaryIt = "Alta potenza pre-cEDH: fino a 6 Game Changers (max 3 Permanent Fast Mana), ammesse combo da 2 carte e turni extra a catena, ma ancora 0 Mass Land Denial.",
+        labelEn = "Bracket 4 · High-Power",
+        turnExpectationEn = "5 turns",
+        summaryEn = "High-power pre-cEDH: up to 6 Game Changers (max 3 Permanent Fast Mana), 2-card combos & chained extra turns allowed, still 0 Mass Land Denial.",
     ),
     UNLIMITED(
         level = 5,
@@ -59,7 +74,19 @@ enum class CommanderBracket(
         labelIt = "Bracket 5 · Unlimited",
         turnExpectationIt = "1–4 turni / cEDH",
         summaryIt = "Nessuna restrizione oltre alla banlist ufficiale: 7+ Game Changers, 4+ Permanent Fast Mana, Mass Land Denial e metagame competitivo cEDH.",
+        labelEn = "Bracket 5 · Unlimited",
+        turnExpectationEn = "1–4 turns / cEDH",
+        summaryEn = "No restrictions beyond the official banlist: 7+ Game Changers, 4+ Permanent Fast Mana, Mass Land Denial, and competitive cEDH meta.",
     );
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
+
+    fun localizedTurnExpectation(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) turnExpectationEn else turnExpectationIt
+
+    fun localizedSummary(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) summaryEn else summaryIt
 
     companion object {
         /**
@@ -79,16 +106,20 @@ enum class CommanderBracket(
             else -> null
         }
 
-        fun spellbookTagLabelIt(tag: String?): String? = when (tag?.trim()?.uppercase()) {
-            "E" -> "Exhibition (B1)"
-            "C" -> "Core / Battlecruiser (B2)"
-            "O" -> "Oddball (B2)"
-            "P" -> "Powerful / Clash (B3)"
-            "S" -> "Spicy / Clash (B3)"
-            "R" -> "Ruthless (B4+)"
-            "B" -> "Contiene carte bandite"
-            else -> null
-        }
+        fun spellbookTagLabelIt(tag: String?): String? =
+            spellbookTagLabel(tag, ResolvedAppLanguage.IT)
+
+        fun spellbookTagLabel(tag: String?, lang: ResolvedAppLanguage = AppLocalization.current): String? =
+            when (tag?.trim()?.uppercase()) {
+                "E" -> "Exhibition (B1)"
+                "C" -> "Core / Battlecruiser (B2)"
+                "O" -> "Oddball (B2)"
+                "P" -> "Powerful / Clash (B3)"
+                "S" -> "Spicy / Clash (B3)"
+                "R" -> "Ruthless (B4+)"
+                "B" -> tr("Contiene carte bandite", "Contains banned cards", lang)
+                else -> null
+            }
     }
 }
 
@@ -96,44 +127,80 @@ enum class CommanderBracket(
  * The 5 official Game Changers pillars introduced in the Dec 14, 2026 WotC update (59 cards total).
  */
 @Serializable
-enum class GameChangerPillar(val labelIt: String, val shortTagIt: String) {
-    PERMANENT_FAST_MANA("Permanent Fast Mana", "Fast Mana"),
-    TUTORS("Tutori", "Tutore"),
-    DISRUPTION("Disruption", "Disruption"),
-    RESOURCE_ADVANTAGE("Vantaggio Risorse", "Risorse"),
-    COMBO_PIECES("Pezzi Combo", "Combo"),
+enum class GameChangerPillar(
+    val labelIt: String,
+    val shortTagIt: String,
+    val labelEn: String,
+    val shortTagEn: String,
+) {
+    PERMANENT_FAST_MANA("Permanent Fast Mana", "Fast Mana", "Permanent Fast Mana", "Fast Mana"),
+    TUTORS("Tutori", "Tutore", "Tutors", "Tutor"),
+    DISRUPTION("Disruption", "Disruption", "Disruption", "Disruption"),
+    RESOURCE_ADVANTAGE("Vantaggio Risorse", "Risorse", "Resource Advantage", "Resources"),
+    COMBO_PIECES("Pezzi Combo", "Combo", "Combo Pieces", "Combo");
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
+
+    fun localizedShortTag(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) shortTagEn else shortTagIt
 }
 
 @Serializable
-enum class BracketCardCategory(val labelIt: String, val subtitleIt: String) {
+enum class BracketCardCategory(
+    val labelIt: String,
+    val subtitleIt: String,
+    val labelEn: String,
+    val subtitleEn: String,
+) {
     GAME_CHANGER(
         labelIt = "Game Changers",
         subtitleIt = "Lista ufficiale WotC (59 carte · max 0 in B1–B2, max 3 in B3 Clash, max 6 in B4 High-Power)",
+        labelEn = "Game Changers",
+        subtitleEn = "Official WotC list (59 cards · max 0 in B1–B2, max 3 in B3 Clash, max 6 in B4 High-Power)",
     ),
     PERMANENT_FAST_MANA(
         labelIt = "Permanent Fast Mana",
         subtitleIt = "12 acceleratori permanenti WotC (vietati in B1–B3 Clash, max 3 in B4 High-Power, 4+ → B5 Unlimited)",
+        labelEn = "Permanent Fast Mana",
+        subtitleEn = "12 WotC permanent mana rocks/lands (banned in B1–B3 Clash, max 3 in B4 High-Power, 4+ → B5 Unlimited)",
     ),
     MASS_LAND_DENIAL(
         labelIt = "Mass Land Denial",
         subtitleIt = "Vietata in B1–B4: qualsiasi effetto di MLD spinge automaticamente il mazzo in B5 Unlimited",
+        labelEn = "Mass Land Denial",
+        subtitleEn = "Prohibited in B1–B4: any MLD effect automatically moves the deck to B5 Unlimited",
     ),
     EXTRA_TURNS(
         labelIt = "Turni Extra",
         subtitleIt = "Max 1 non concatenabile in B1–B3; turni extra a catena ammessi da B4 High-Power",
+        labelEn = "Extra Turns",
+        subtitleEn = "Max 1 non-chained in B1–B3; chained extra turns allowed from B4 High-Power",
     ),
     TWO_CARD_COMBO(
         labelIt = "Combo da 2 Carte",
         subtitleIt = "Vietate in B1–B3 Clash (rimossa la vecchia regola del turno 6): ammesse da B4 High-Power",
+        labelEn = "2-Card Combos",
+        subtitleEn = "Prohibited in B1–B3 Clash (turn-6 exception removed): allowed from B4 High-Power",
     ),
     NONLAND_TUTOR(
         labelIt = "Tutori Non-Terra",
         subtitleIt = "Carte che cercano pezzi chiave nel grimorio (utili nel confronto pre-partita Rule 0)",
+        labelEn = "Nonland Tutors",
+        subtitleEn = "Cards that tutor key pieces from your library (useful for pre-game Rule 0 discussion)",
     ),
     BANNED(
         labelIt = "Carte Bandite",
         subtitleIt = "Carte non legali nella banlist ufficiale di Commander",
-    ),
+        labelEn = "Banned Cards",
+        subtitleEn = "Cards not legal on the official Commander banlist",
+    );
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
+
+    fun localizedSubtitle(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) subtitleEn else subtitleIt
 }
 
 @Serializable
@@ -447,6 +514,8 @@ object CommanderBracketKnowledge {
         val earlyGame: Boolean,
         val results: List<String>,
         val steps: String,
+        val resultsEn: List<String> = results,
+        val stepsEn: String = steps,
     )
 
     internal val ICONIC_TWO_CARD_COMBOS: List<OfflineComboTemplate> = listOf(
@@ -458,6 +527,8 @@ object CommanderBracketKnowledge {
             earlyGame = true,
             results = listOf("Vinci la partita"),
             steps = "Lancia Thassa's Oracle; con il suo trigger in pila lancia Demonic Consultation nominando una carta non presente nel mazzo per esiliare il grimorio e vincere alla risoluzione.",
+            resultsEn = listOf("Win the game"),
+            stepsEn = "Cast Thassa's Oracle; with its trigger on the stack cast Demonic Consultation naming a card not in your deck to exile your library and win on resolution.",
         ),
         OfflineComboTemplate(
             id = "offline-thoracle-pact",
@@ -467,6 +538,8 @@ object CommanderBracketKnowledge {
             earlyGame = true,
             results = listOf("Vinci la partita"),
             steps = "Lancia Thassa's Oracle; con il trigger in pila lancia Tainted Pact esiliando l'intero grimorio per vincere la partita.",
+            resultsEn = listOf("Win the game"),
+            stepsEn = "Cast Thassa's Oracle; with its trigger on the stack cast Tainted Pact exiling your library to win the game.",
         ),
         OfflineComboTemplate(
             id = "offline-exquisite-sanguine",
@@ -476,6 +549,8 @@ object CommanderBracketKnowledge {
             earlyGame = false,
             results = listOf("Perdita di vita infinita agli avversari", "Guadagno di vita infinito"),
             steps = "Con entrambi gli incantesimi in campo, fai perdere vita a un avversario o guadagna vita per innescare un loop infinito di drenaggio.",
+            resultsEn = listOf("Infinite lifeloss for opponents", "Infinite lifegain"),
+            stepsEn = "With both enchantments on the battlefield, have an opponent lose life or gain life to start an infinite drain loop.",
         ),
         OfflineComboTemplate(
             id = "offline-exquisite-vito",
@@ -485,6 +560,8 @@ object CommanderBracketKnowledge {
             earlyGame = false,
             results = listOf("Perdita di vita infinita agli avversari", "Guadagno di vita infinito"),
             steps = "Con Exquisite Blood e Vito in gioco, qualsiasi guadagno di vita o perdita di vita avversaria innesca un loop letale.",
+            resultsEn = listOf("Infinite lifeloss for opponents", "Infinite lifegain"),
+            stepsEn = "With Exquisite Blood and Vito on the battlefield, any lifegain or opponent lifeloss triggers a lethal loop.",
         ),
         OfflineComboTemplate(
             id = "offline-exquisite-bloodthirsty",
@@ -494,6 +571,8 @@ object CommanderBracketKnowledge {
             earlyGame = false,
             results = listOf("Perdita di vita infinita agli avversari", "Guadagno di vita infinito"),
             steps = "Qualsiasi perdita di vita di un avversario o guadagno di vita attiva un loop infinito di vita e danni.",
+            resultsEn = listOf("Infinite lifeloss for opponents", "Infinite lifegain"),
+            stepsEn = "Any opponent lifeloss or lifegain triggers an infinite life and damage loop.",
         ),
         OfflineComboTemplate(
             id = "offline-bloodthirsty-sanguine",
@@ -503,6 +582,8 @@ object CommanderBracketKnowledge {
             earlyGame = false,
             results = listOf("Perdita di vita infinita agli avversari", "Guadagno di vita infinito"),
             steps = "Guadagna vita o infliggi danni a un avversario per innescare il loop infinito tra Bloodthirsty Conqueror e Sanguine Bond.",
+            resultsEn = listOf("Infinite lifeloss for opponents", "Infinite lifegain"),
+            stepsEn = "Gain life or deal damage to an opponent to start the infinite loop between Bloodthirsty Conqueror and Sanguine Bond.",
         ),
         OfflineComboTemplate(
             id = "offline-bloodthirsty-vito",
@@ -512,6 +593,8 @@ object CommanderBracketKnowledge {
             earlyGame = false,
             results = listOf("Perdita di vita infinita agli avversari", "Guadagno di vita infinito"),
             steps = "Guadagna vita o fai perdere vita a un avversario per chiudere il tavolo in loop infinito.",
+            resultsEn = listOf("Infinite lifeloss for opponents", "Infinite lifegain"),
+            stepsEn = "Gain life or cause an opponent to lose life to drain the table in an infinite loop.",
         ),
         OfflineComboTemplate(
             id = "offline-heliod-ballista",
@@ -521,6 +604,8 @@ object CommanderBracketKnowledge {
             earlyGame = true,
             results = listOf("Danno infinito", "Guadagno di vita infinito"),
             steps = "Dai Legame Vitale a Walking Ballista (con almeno 2 segnalini +1/+1) tramite Heliod, poi rimuovi un segnalino per infliggere 1 danno, guadagnare 1 vita e rimettere un segnalino +1/+1 in loop.",
+            resultsEn = listOf("Infinite damage", "Infinite lifegain"),
+            stepsEn = "Give Walking Ballista (with at least 2 +1/+1 counters) lifelink via Heliod, then remove a counter to deal 1 damage, gain 1 life, and put a +1/+1 counter back in a loop.",
         ),
         OfflineComboTemplate(
             id = "offline-dramatic-scepter",
@@ -530,6 +615,8 @@ object CommanderBracketKnowledge {
             earlyGame = true,
             results = listOf("Mana infinito", "STAP infinito dei permanenti non-terra", "Storm infinito"),
             steps = "Imprimi Dramatic Reversal su Isochron Scepter con artefatti/creature da mana che generano almeno 3 mana; attiva lo Scettro per stappare tutto e generare mana infinito.",
+            resultsEn = listOf("Infinite mana", "Infinite untap of nonland permanents", "Infinite storm count"),
+            stepsEn = "Imprint Dramatic Reversal onto Isochron Scepter with nonland mana sources producing at least 3 mana; activate Scepter to untap everything and net infinite mana.",
         ),
         OfflineComboTemplate(
             id = "offline-kiki-conscripts",
@@ -539,6 +626,8 @@ object CommanderBracketKnowledge {
             earlyGame = false,
             results = listOf("Pedine creatura con rapidità infinite"),
             steps = "Attiva Kiki-Jiki copiando Zealous Conscripts; la copia entra e stappa Kiki-Jiki. Ripeti per pedine infinite con rapidità.",
+            resultsEn = listOf("Infinite creature tokens with haste"),
+            stepsEn = "Activate Kiki-Jiki copying Zealous Conscripts; the token enters and untaps Kiki-Jiki. Repeat for infinite hasty tokens.",
         ),
         OfflineComboTemplate(
             id = "offline-kiki-felidar",
@@ -548,6 +637,8 @@ object CommanderBracketKnowledge {
             earlyGame = false,
             results = listOf("Pedine creatura con rapidità infinite"),
             steps = "Copia Felidar Guardian con Kiki-Jiki; la copia esilia e rimette in campo Kiki-Jiki stappato. Ripeti per attaccanti infiniti.",
+            resultsEn = listOf("Infinite creature tokens with haste"),
+            stepsEn = "Copy Felidar Guardian with Kiki-Jiki; the token blinks Kiki-Jiki untapped. Repeat for infinite attackers.",
         ),
         OfflineComboTemplate(
             id = "offline-kiki-restoration",
@@ -557,6 +648,8 @@ object CommanderBracketKnowledge {
             earlyGame = false,
             results = listOf("Pedine creatura con rapidità e volare infinite"),
             steps = "Copia Restoration Angel con Kiki-Jiki; la copia blinka Kiki-Jiki stappato per pedine infinite con volare e rapidità.",
+            resultsEn = listOf("Infinite creature tokens with flying and haste"),
+            stepsEn = "Copy Restoration Angel with Kiki-Jiki; the token blinks Kiki-Jiki untapped for infinite flying hasty tokens.",
         ),
         OfflineComboTemplate(
             id = "offline-niv-curiosity",
@@ -566,6 +659,8 @@ object CommanderBracketKnowledge {
             earlyGame = false,
             results = listOf("Pesca quasi infinita", "Danni pari alle carte nel grimorio"),
             steps = "Incanta Niv-Mizzet, Parun con Curiosity; pescare 1 carta infligge 1 danno e fa pescare un'altra carta in loop.",
+            resultsEn = listOf("Near-infinite card draw", "Damage equal to cards in library"),
+            stepsEn = "Enchant Niv-Mizzet, Parun with Curiosity; drawing a card deals 1 damage and triggers another draw in a loop.",
         ),
         OfflineComboTemplate(
             id = "offline-niv-ophidian",
@@ -575,6 +670,8 @@ object CommanderBracketKnowledge {
             earlyGame = false,
             results = listOf("Pesca quasi infinita", "Danni pari alle carte nel grimorio"),
             steps = "Incanta Niv-Mizzet, Parun con Ophidian Eye per innescare il loop danno-pesca.",
+            resultsEn = listOf("Near-infinite card draw", "Damage equal to cards in library"),
+            stepsEn = "Enchant Niv-Mizzet, Parun with Ophidian Eye to start the damage-draw loop.",
         ),
         OfflineComboTemplate(
             id = "offline-basalt-rings",
@@ -584,6 +681,8 @@ object CommanderBracketKnowledge {
             earlyGame = true,
             results = listOf("Mana incolore infinito"),
             steps = "Tappa Basalt Monolith per {C}{C}{C}, paga {3} per stapparlo e copia l'abilità con {2} tramite Rings of Brighthearth per ottenere +1 mana netto a ciclo.",
+            resultsEn = listOf("Infinite colorless mana"),
+            stepsEn = "Tap Basalt Monolith for {C}{C}{C}, pay {3} to untap it, and copy the untap ability with {2} via Rings of Brighthearth for +1 net mana per cycle.",
         ),
         OfflineComboTemplate(
             id = "offline-basalt-kinnan",
@@ -593,6 +692,8 @@ object CommanderBracketKnowledge {
             earlyGame = true,
             results = listOf("Mana incolore infinito"),
             steps = "Con Kinnan in campo, Basalt Monolith genera 4 mana incolori e costa 3 per stapparsi: mana incolore infinito.",
+            resultsEn = listOf("Infinite colorless mana"),
+            stepsEn = "With Kinnan on the battlefield, Basalt Monolith taps for 4 colorless mana and untaps for 3: infinite colorless mana.",
         ),
         OfflineComboTemplate(
             id = "offline-basalt-forsaken",
@@ -602,6 +703,8 @@ object CommanderBracketKnowledge {
             earlyGame = false,
             results = listOf("Mana incolore infinito"),
             steps = "Forsaken Monument fa produrre 4 mana incolori a Basalt Monolith, permettendo di stapparlo a 3 in loop.",
+            resultsEn = listOf("Infinite colorless mana"),
+            stepsEn = "Forsaken Monument makes Basalt Monolith tap for 4 colorless mana while costing 3 to untap in a loop.",
         ),
         OfflineComboTemplate(
             id = "offline-mikaeus-triskelion",
@@ -611,6 +714,8 @@ object CommanderBracketKnowledge {
             earlyGame = false,
             results = listOf("Danno infinito"),
             steps = "Rimuovi 1 segnalino da Triskelion per infliggere 1 danno a un avversario e 2 segnalini su se stesso; rientra con Immortale grazie a Mikaeus con 4 segnalini e ripete all'infinito.",
+            resultsEn = listOf("Infinite damage"),
+            stepsEn = "Remove 1 counter from Triskelion to deal 1 damage to an opponent and 2 counters to itself; it returns via Undying from Mikaeus with 4 counters and loops.",
         ),
         OfflineComboTemplate(
             id = "offline-godo-helm",
@@ -620,6 +725,8 @@ object CommanderBracketKnowledge {
             earlyGame = true,
             results = listOf("Fasi di combattimento infinite"),
             steps = "Godo cerca Helm of the Host; equipaggiandolo, all'inizio del combattimento crea una copia non leggendaria di Godo che genera una nuova fase di combattimento in loop.",
+            resultsEn = listOf("Infinite combat phases"),
+            stepsEn = "Godo tutors Helm of the Host; equipped at combat, it creates a nonlegendary copy of Godo generating another combat phase infinitely.",
         ),
         OfflineComboTemplate(
             id = "offline-rosie-scurry-oak",
@@ -629,6 +736,8 @@ object CommanderBracketKnowledge {
             earlyGame = false,
             results = listOf("Pedine Scoiattolo 1/1 infinite", "Segnalini +1/+1 infiniti su Scurry Oak"),
             steps = "Quando entra una pedina (es. Cibo di Rosie), Rosie mette un segnalino +1/+1 su Scurry Oak, che crea uno Scoiattolo e riattiva Rosie all'infinito.",
+            resultsEn = listOf("Infinite 1/1 Squirrel tokens", "Infinite +1/+1 counters on Scurry Oak"),
+            stepsEn = "When a token enters, Rosie puts a +1/+1 counter on Scurry Oak, creating a Squirrel token that re-triggers Rosie infinitely.",
         ),
         OfflineComboTemplate(
             id = "offline-rosie-herd-baloth",
@@ -638,6 +747,8 @@ object CommanderBracketKnowledge {
             earlyGame = false,
             results = listOf("Pedine Bestia 4/4 infinite", "Segnalini +1/+1 infiniti su Herd Baloth"),
             steps = "Creando una pedina, Rosie mette un +1/+1 su Herd Baloth che genera una Bestia 4/4 riattivando Rosie all'infinito.",
+            resultsEn = listOf("Infinite 4/4 Beast tokens", "Infinite +1/+1 counters on Herd Baloth"),
+            stepsEn = "When a token enters, Rosie puts a +1/+1 counter on Herd Baloth, creating a 4/4 Beast token that loops endlessly.",
         ),
         OfflineComboTemplate(
             id = "offline-painter-grindstone",
@@ -647,6 +758,8 @@ object CommanderBracketKnowledge {
             earlyGame = true,
             results = listOf("Macina l'intero grimorio di un avversario"),
             steps = "Painter's Servant rende tutte le carte dello stesso colore; attivare Grindstone macina l'intero mazzo dell'avversario.",
+            resultsEn = listOf("Mill an opponent's entire library"),
+            stepsEn = "Painter's Servant makes every card share the chosen color; activating Grindstone mills the target opponent's whole library.",
         ),
         OfflineComboTemplate(
             id = "offline-bruvac-maddening",
@@ -656,6 +769,8 @@ object CommanderBracketKnowledge {
             earlyGame = false,
             results = listOf("Macina l'intero grimorio di tutti gli avversari"),
             steps = "Con Bruvac in campo, lancia Maddening Cacophony potenziato (kicked): metà grimorio raddoppiato macina il 100% del mazzo avversario.",
+            resultsEn = listOf("Mill every opponent's entire library"),
+            stepsEn = "With Bruvac on the battlefield, cast a kicked Maddening Cacophony: doubled half-library mills 100% of every opponent's deck.",
         ),
         OfflineComboTemplate(
             id = "offline-worldgorger-animate",
@@ -665,6 +780,8 @@ object CommanderBracketKnowledge {
             earlyGame = true,
             results = listOf("Mana infinito", "ETB infiniti dei permanenti"),
             steps = "Rianima Worldgorger Dragon dal cimitero con Animate Dead; esilia i tuoi permanenti incluso Animate Dead, che sacrifica il drago e rimette tutto in campo stappato in loop.",
+            resultsEn = listOf("Infinite mana", "Infinite ETB triggers"),
+            stepsEn = "Reanimate Worldgorger Dragon with Animate Dead; it exiles your permanents including Animate Dead, sacrificing the Dragon and returning everything untapped in a loop.",
         ),
     )
 
@@ -731,6 +848,7 @@ object OfflineCommanderBracketEstimator {
         cards: List<DeckCardView>,
         analyzedAtMillis: Long = 0L,
         onlineError: String? = null,
+        lang: ResolvedAppLanguage = AppLocalization.current,
     ): CommanderDeckAnalysis {
         val playableCards = cards.filter { it.entry.board.countsTowardLegality }
         val distinctByNorm = linkedMapOf<String, DeckCardView>()
@@ -787,8 +905,8 @@ object OfflineCommanderBracketEstimator {
                     cardImageUrls = matchedCards.associate { it.cardName to (it.imageUriSmall ?: it.imageUriNormal) },
                     manaNeeded = template.manaNeeded,
                     manaValueNeeded = template.manaValueNeeded,
-                    steps = template.steps,
-                    results = template.results,
+                    steps = if (lang == ResolvedAppLanguage.EN) template.stepsEn else template.steps,
+                    results = if (lang == ResolvedAppLanguage.EN) template.resultsEn else template.results,
                     bracketTag = if (template.earlyGame) "R" else "S",
                     isTwoCard = true,
                     speed = if (template.earlyGame) 4 else 7,
@@ -801,8 +919,8 @@ object OfflineCommanderBracketEstimator {
                     cardImageUrls = matchedCards.associate { it.cardName to (it.imageUriSmall ?: it.imageUriNormal) },
                     manaNeeded = template.manaNeeded,
                     manaValueNeeded = template.manaValueNeeded,
-                    steps = template.steps,
-                    results = template.results,
+                    steps = if (lang == ResolvedAppLanguage.EN) template.stepsEn else template.steps,
+                    results = if (lang == ResolvedAppLanguage.EN) template.resultsEn else template.results,
                     bracketTag = if (template.earlyGame) "R" else "S",
                     isTwoCard = true,
                     speed = if (template.earlyGame) 4 else 7,
@@ -823,7 +941,7 @@ object OfflineCommanderBracketEstimator {
             spellbookBracketTag = null,
         )
 
-        val reasons = buildReasonsIt(
+        val reasons = buildReasons(
             bracket = bracket,
             gameChangers = gameChangers,
             permanentFastMana = permanentFastMana,
@@ -832,6 +950,7 @@ object OfflineCommanderBracketEstimator {
             twoCardCombos = twoCardCombos,
             nonlandTutors = nonlandTutors,
             bannedCards = bannedCards,
+            lang = lang,
         )
 
         return CommanderDeckAnalysis(
@@ -905,40 +1024,140 @@ object OfflineCommanderBracketEstimator {
         twoCardCombos: List<DeckComboModel>,
         nonlandTutors: List<String>,
         bannedCards: List<String>,
+    ): List<String> = buildReasons(
+        bracket = bracket,
+        gameChangers = gameChangers,
+        permanentFastMana = permanentFastMana,
+        massLandDenial = massLandDenial,
+        extraTurns = extraTurns,
+        twoCardCombos = twoCardCombos,
+        nonlandTutors = nonlandTutors,
+        bannedCards = bannedCards,
+        lang = ResolvedAppLanguage.IT,
+    )
+
+    fun buildReasons(
+        bracket: CommanderBracket,
+        gameChangers: List<String>,
+        permanentFastMana: List<String>,
+        massLandDenial: List<String>,
+        extraTurns: List<String>,
+        twoCardCombos: List<DeckComboModel>,
+        nonlandTutors: List<String>,
+        bannedCards: List<String>,
+        lang: ResolvedAppLanguage = AppLocalization.current,
     ): List<String> = buildList {
         if (bannedCards.isNotEmpty()) {
-            add("Contiene ${bannedCards.size} carta/e bandita/e in Commander.")
+            add(
+                tr(
+                    "Contiene ${bannedCards.size} carta/e bandita/e in Commander.",
+                    "Contains ${bannedCards.size} banned Commander card(s).",
+                    lang,
+                ),
+            )
         }
         if (massLandDenial.isNotEmpty()) {
-            add("${massLandDenial.size} effetto/i di Mass Land Denial: vietati in B1–B4, collocano il mazzo in Bracket 5 · Unlimited.")
+            add(
+                tr(
+                    "${massLandDenial.size} effetto/i di Mass Land Denial: vietati in B1–B4, collocano il mazzo in Bracket 5 · Unlimited.",
+                    "${massLandDenial.size} Mass Land Denial effect(s): prohibited in B1–B4, placing the deck in Bracket 5 · Unlimited.",
+                    lang,
+                ),
+            )
         }
         when {
-            gameChangers.size > 6 -> add("${gameChangers.size} Game Changers (limite B4 High-Power: max 6) → Bracket 5 · Unlimited.")
-            gameChangers.size >= 4 -> add("${gameChangers.size} Game Changers (4–6 consentiti in B4 High-Power, limite B3: max 3).")
-            gameChangers.isNotEmpty() -> add("${gameChangers.size} Game Changer${if (gameChangers.size == 1) "" else "s"} (1–3 consentiti in Bracket 3 · Clash).")
+            gameChangers.size > 6 -> add(
+                tr(
+                    "${gameChangers.size} Game Changers (limite B4 High-Power: max 6) → Bracket 5 · Unlimited.",
+                    "${gameChangers.size} Game Changers (B4 High-Power cap: max 6) → Bracket 5 · Unlimited.",
+                    lang,
+                ),
+            )
+            gameChangers.size >= 4 -> add(
+                tr(
+                    "${gameChangers.size} Game Changers (4–6 consentiti in B4 High-Power, limite B3: max 3).",
+                    "${gameChangers.size} Game Changers (4–6 allowed in B4 High-Power, B3 cap: max 3).",
+                    lang,
+                ),
+            )
+            gameChangers.isNotEmpty() -> add(
+                tr(
+                    "${gameChangers.size} Game Changer${if (gameChangers.size == 1) "" else "s"} (1–3 consentiti in Bracket 3 · Clash).",
+                    "${gameChangers.size} Game Changer${if (gameChangers.size == 1) "" else "s"} (1–3 allowed in Bracket 3 · Clash).",
+                    lang,
+                ),
+            )
         }
         when {
-            permanentFastMana.size > 3 -> add("${permanentFastMana.size} carte Permanent Fast Mana (limite B4: max 3) → Bracket 5 · Unlimited.")
-            permanentFastMana.isNotEmpty() -> add("${permanentFastMana.size} carta/e Permanent Fast Mana: vietate in B3 Clash, collocano il mazzo almeno in Bracket 4 · High-Power.")
+            permanentFastMana.size > 3 -> add(
+                tr(
+                    "${permanentFastMana.size} carte Permanent Fast Mana (limite B4: max 3) → Bracket 5 · Unlimited.",
+                    "${permanentFastMana.size} Permanent Fast Mana cards (B4 cap: max 3) → Bracket 5 · Unlimited.",
+                    lang,
+                ),
+            )
+            permanentFastMana.isNotEmpty() -> add(
+                tr(
+                    "${permanentFastMana.size} carta/e Permanent Fast Mana: vietate in B3 Clash, collocano il mazzo almeno in Bracket 4 · High-Power.",
+                    "${permanentFastMana.size} Permanent Fast Mana card(s): banned in B3 Clash, placing the deck at least in Bracket 4 · High-Power.",
+                    lang,
+                ),
+            )
         }
         if (twoCardCombos.isNotEmpty()) {
-            add("${twoCardCombos.size} combo da 2 carte rilevata: vietate in B1–B3 Clash (regole 14 Dic 2026), collocano il mazzo almeno in Bracket 4 · High-Power.")
+            add(
+                tr(
+                    "${twoCardCombos.size} combo da 2 carte rilevata: vietate in B1–B3 Clash (regole 14 Dic 2026), collocano il mazzo almeno in Bracket 4 · High-Power.",
+                    "${twoCardCombos.size} 2-card combo(s) detected: prohibited in B1–B3 Clash (Dec 14, 2026 rules), placing the deck at least in Bracket 4 · High-Power.",
+                    lang,
+                ),
+            )
         }
         if (extraTurns.size >= 2) {
-            add("${extraTurns.size} carte per Turni Extra (turni extra a catena ammessi da Bracket 4 · High-Power).")
+            add(
+                tr(
+                    "${extraTurns.size} carte per Turni Extra (turni extra a catena ammessi da Bracket 4 · High-Power).",
+                    "${extraTurns.size} Extra Turn cards (chained extra turns allowed from Bracket 4 · High-Power).",
+                    lang,
+                ),
+            )
         } else if (extraTurns.size == 1) {
             val n = CommanderBracketKnowledge.normalizeCardName(extraTurns.first())
             if (n == "time sieve" || n == "nexus of fate" || n == "sage of hours" || n == "magistrate's scepter") {
-                add("Motore di turni extra ripetibili (${extraTurns.first()}) → almeno Bracket 4 · High-Power.")
+                add(
+                    tr(
+                        "Motore di turni extra ripetibili (${extraTurns.first()}) → almeno Bracket 4 · High-Power.",
+                        "Repeatable extra-turn engine (${extraTurns.first()}) → at least Bracket 4 · High-Power.",
+                        lang,
+                    ),
+                )
             } else {
-                add("1 carta per Turno Extra (${extraTurns.first()}, consentita fino a B3 se non concatenabile).")
+                add(
+                    tr(
+                        "1 carta per Turno Extra (${extraTurns.first()}, consentita fino a B3 se non concatenabile).",
+                        "1 Extra Turn card (${extraTurns.first()}, allowed up to B3 if non-chained).",
+                        lang,
+                    ),
+                )
             }
         }
         if (nonlandTutors.isNotEmpty()) {
-            add("${nonlandTutors.size} tutore/i non-terra rilevati (da segnalare nel confronto pre-partita).")
+            add(
+                tr(
+                    "${nonlandTutors.size} tutore/i non-terra rilevati (da segnalare nel confronto pre-partita).",
+                    "${nonlandTutors.size} nonland tutor(s) detected (worth mentioning in pre-game Rule 0).",
+                    lang,
+                ),
+            )
         }
         if (isEmpty()) {
-            add("Nessun Game Changer, nessuna Permanent Fast Mana, nessuna MLD e nessuna combo da 2 carte (${bracket.labelIt}).")
+            add(
+                tr(
+                    "Nessun Game Changer, nessuna Permanent Fast Mana, nessuna MLD e nessuna combo da 2 carte (${bracket.localizedLabel(lang)}).",
+                    "No Game Changers, Permanent Fast Mana, MLD, or 2-card combos (${bracket.localizedLabel(lang)}).",
+                    lang,
+                ),
+            )
         }
     }
 }

@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.LegalityStatus
 import com.mtgmanager.core.model.MoneyFormatter
+import com.mtgmanager.core.ui.i18n.currentAppLanguage
+import com.mtgmanager.core.ui.i18n.t
 import com.mtgmanager.core.ui.theme.MtgTheme
 
 enum class CardGridSize(val label: String, val minCellWidth: Dp) {
@@ -168,7 +170,7 @@ fun CardVisualGridTile(
                                 color = ext.bannedBg.copy(alpha = 0.92f),
                             ) {
                                 Text(
-                                    text = legalityWarning.labelIt,
+                                    text = legalityWarning.localizedLabel(currentAppLanguage()),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = ext.bannedFg,
                                     fontWeight = FontWeight.Bold,
@@ -208,7 +210,7 @@ fun CardVisualGridTile(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.ContentCopy,
-                            contentDescription = "Copia nome carta",
+                            contentDescription = t("Copia nome carta", "Copy card name"),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(13.dp),
                         )
@@ -252,7 +254,7 @@ fun CardVisualGridTile(
                                     .background(MaterialTheme.colorScheme.surfaceVariant)
                                     .clickable(onClick = onDecrement),
                             ) {
-                                Icon(Icons.Outlined.Remove, contentDescription = "Diminuisci", modifier = Modifier.size(14.dp))
+                                Icon(Icons.Outlined.Remove, contentDescription = t("Diminuisci", "Decrease"), modifier = Modifier.size(14.dp))
                             }
                             Box(
                                 contentAlignment = Alignment.Center,
@@ -262,7 +264,7 @@ fun CardVisualGridTile(
                                     .background(MaterialTheme.colorScheme.surfaceVariant)
                                     .clickable(onClick = onIncrement),
                             ) {
-                                Icon(Icons.Outlined.Add, contentDescription = "Aumenta", modifier = Modifier.size(14.dp))
+                                Icon(Icons.Outlined.Add, contentDescription = t("Aumenta", "Increase"), modifier = Modifier.size(14.dp))
                             }
                         }
                     }
@@ -286,7 +288,11 @@ fun CommanderCrownButton(
     val activeBorder = Color(0xFFF59E0B)
     val inactiveBg = Color.Black.copy(alpha = 0.72f)
     val inactiveStroke = Color.White.copy(alpha = 0.85f)
-    val desc = if (isCommander) "Rimuovi come Comandante" else "Imposta come Comandante"
+    val desc = if (isCommander) {
+        t("Rimuovi come Comandante", "Remove as Commander")
+    } else {
+        t("Imposta come Comandante", "Set as Commander")
+    }
 
     Surface(
         shape = CircleShape,

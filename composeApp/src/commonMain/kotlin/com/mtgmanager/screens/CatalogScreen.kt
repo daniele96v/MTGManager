@@ -63,6 +63,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import com.mtgmanager.core.ui.i18n.currentAppLanguage
+import com.mtgmanager.core.ui.i18n.t
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -179,11 +181,11 @@ fun CatalogScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Catalogo Carte",
+                                text = t("Catalogo Carte", "Card Catalog"),
                                 style = MaterialTheme.typography.headlineMedium,
                             )
                             Text(
-                                text = "${dbCards.size} risultati · ${catalogStats.cardCount} carte offline · ${activeStore.displayName} (${displayCurrency.code})",
+                                text = t("${dbCards.size} risultati · ${catalogStats.cardCount} carte offline · ${activeStore.displayName} (${displayCurrency.code})", "${dbCards.size} results · ${catalogStats.cardCount} offline cards · ${activeStore.displayName} (${displayCurrency.code})"),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -196,9 +198,9 @@ fun CatalogScreen(
                                     onClick = onOpenScanner,
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 ) {
-                                    Icon(Icons.Outlined.CameraAlt, contentDescription = "Scansiona carta", modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Outlined.CameraAlt, contentDescription = t("Scansiona carta", "Scan card"), modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Scansiona")
+                                    Text(t("Scansiona", "Scan"))
                                 }
                             }
                             if (isVisualGrid) {
@@ -212,7 +214,7 @@ fun CatalogScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.GridView,
-                                    contentDescription = "Griglia immagini",
+                                    contentDescription = t("Griglia immagini", "Image grid"),
                                     tint = if (isVisualGrid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -225,7 +227,7 @@ fun CatalogScreen(
                                 ) {
                                     Icon(
                                         imageVector = if (isDesktopTableView) Icons.Outlined.ViewAgenda else Icons.Outlined.TableRows,
-                                        contentDescription = if (isDesktopTableView) "Vista schede" else "Vista tabellare",
+                                        contentDescription = if (isDesktopTableView) t("Vista schede", "Card view") else t("Vista tabellare", "Table view"),
                                         tint = if (isDesktopTableView && !isVisualGrid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
@@ -238,12 +240,12 @@ fun CatalogScreen(
                     OutlinedTextField(
                         value = filter.query,
                         onValueChange = onSearchQueryChange,
-                        placeholder = { Text("Cerca nome, testo Oracle, tipo o set (FTS5 offline)…") },
+                        placeholder = { Text(t("Cerca nome, testo Oracle, tipo o set (FTS5 offline)…", "Search name, Oracle text, type or set (offline FTS5)…")) },
                         leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                         trailingIcon = {
                             if (filter.query.isNotEmpty()) {
                                 IconButton(onClick = { onSearchQueryChange("") }) {
-                                    Icon(Icons.Outlined.Close, contentDescription = "Pulisci")
+                                    Icon(Icons.Outlined.Close, contentDescription = t("Pulisci", "Clear"))
                                 }
                             }
                         },
@@ -293,7 +295,7 @@ fun CatalogScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(
-                                    text = "Nessuna carta corrisponde ai filtri selezionati.",
+                                    text = t("Nessuna carta corrisponde ai filtri selezionati.", "No cards match the selected filters."),
                                     style = MaterialTheme.typography.titleSmall,
                                 )
                                 if (filter.activeFilterCount > 0 || filter.query.isNotBlank()) {
@@ -303,7 +305,7 @@ fun CatalogScreen(
                                             onResetFilters()
                                         },
                                     ) {
-                                        Text("Azzera ricerca e filtri")
+                                        Text(t("Azzera ricerca e filtri", "Clear search & filters"))
                                     }
                                 }
                             }
@@ -391,7 +393,7 @@ fun CatalogScreen(
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         Text(
-                            text = "Seleziona una carta per visualizzare immagine HD, ristampe, legalità e listini.",
+                            text = t("Seleziona una carta per visualizzare immagine HD, ristampe, legalità e listini.", "Select a card to view HD artwork, printings, legalities, and prices."),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -479,14 +481,15 @@ private fun QuickFilterBar(
                     Icon(Icons.Outlined.FilterList, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
             },
-            label = { Text("Filtri") },
+            label = { Text(t("Filtri", "Filters")) },
         )
 
         Box {
+            val lang = currentAppLanguage()
             FilterChip(
                 selected = filter.sortBy != CatalogSortOption.RELEVANCE,
                 onClick = { sortMenuExpanded = true },
-                label = { Text("Ordina: ${filter.sortBy.labelIt}") },
+                label = { Text(t("Ordina: ${filter.sortBy.localizedLabel(lang)}", "Sort: ${filter.sortBy.localizedLabel(lang)}")) },
             )
             DropdownMenu(
                 expanded = sortMenuExpanded,
@@ -494,7 +497,7 @@ private fun QuickFilterBar(
             ) {
                 CatalogSortOption.entries.forEach { option ->
                     DropdownMenuItem(
-                        text = { Text(option.labelIt) },
+                        text = { Text(option.localizedLabel(lang)) },
                         onClick = {
                             sortMenuExpanded = false
                             onSortSelected(option)
@@ -510,7 +513,7 @@ private fun QuickFilterBar(
                 selected = true,
                 onClick = onClearSetFilter,
                 label = { Text("Set: ${activeSetCode.uppercase()}") },
-                trailingIcon = { Icon(Icons.Outlined.Close, contentDescription = "Rimuovi filtro set", modifier = Modifier.size(14.dp)) },
+                trailingIcon = { Icon(Icons.Outlined.Close, contentDescription = t("Rimuovi filtro set", "Remove set filter"), modifier = Modifier.size(14.dp)) },
             )
         }
 
@@ -519,8 +522,8 @@ private fun QuickFilterBar(
             FilterChip(
                 selected = true,
                 onClick = onClearArtistFilter,
-                label = { Text("Artista: $activeArtist") },
-                trailingIcon = { Icon(Icons.Outlined.Close, contentDescription = "Rimuovi filtro artista", modifier = Modifier.size(14.dp)) },
+                label = { Text(t("Artista: $activeArtist", "Artist: $activeArtist")) },
+                trailingIcon = { Icon(Icons.Outlined.Close, contentDescription = t("Rimuovi filtro artista", "Remove artist filter"), modifier = Modifier.size(14.dp)) },
             )
         }
 
@@ -542,12 +545,12 @@ private fun DesktopCardTableHeader() {
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
         Spacer(modifier = Modifier.width(34.dp))
-        Text("Carta", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(0.36f))
-        Text("Tipo", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(0.28f))
+        Text(t("Carta", "Card"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(0.36f))
+        Text(t("Tipo", "Type"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(0.28f))
         Text("Set", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(64.dp))
         Text("Mana", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(72.dp))
         Text(
-            text = "Prezzo",
+            text = t("Prezzo", "Price"),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.End,
@@ -680,7 +683,7 @@ private fun RealCatalogCardRow(
                     IconButton(onClick = onCopyName, modifier = Modifier.size(22.dp)) {
                         Icon(
                             imageVector = Icons.Outlined.ContentCopy,
-                            contentDescription = "Copia nome carta",
+                            contentDescription = t("Copia nome carta", "Copy card name"),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(13.dp),
                         )
@@ -688,7 +691,7 @@ private fun RealCatalogCardRow(
                     if (card.layout.hasMultipleFaces) {
                         Icon(
                             imageVector = Icons.Outlined.Flip,
-                            contentDescription = "Carta bifronte",
+                            contentDescription = t("Carta bifronte", "Double-faced card"),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(14.dp),
                         )
@@ -707,7 +710,7 @@ private fun RealCatalogCardRow(
                 ) {
                     ColorIdentityRow(colorIdentityMask = card.colorIdentityMask, pipSize = 15.dp)
                     Text(
-                        text = "${card.setCode} #${card.collectorNumber} · ${card.rarity.labelIt}",
+                        text = "${card.setCode} #${card.collectorNumber} · ${card.rarity.localizedLabel(currentAppLanguage())}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -782,9 +785,9 @@ private fun RealCatalogCardDetailPane(
         if (showBackButton) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Indietro")
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = t("Indietro", "Back"))
                 }
-                Text("Scheda Carta", style = MaterialTheme.typography.titleMedium)
+                Text(t("Scheda Carta", "Card Details"), style = MaterialTheme.typography.titleMedium)
             }
         }
 
@@ -812,9 +815,9 @@ private fun RealCatalogCardDetailPane(
                     Spacer(modifier = Modifier.size(6.dp))
                     Text(
                         if (hasDistinctBackImage) {
-                            if (faceIndex == 0) "Gira carta (${backFace?.name ?: "Retro"})" else "Torna al fronte (${frontFace?.name ?: "Fronte"})"
+                            if (faceIndex == 0) t("Gira carta (${backFace?.name ?: "Retro"})", "Flip card (${backFace?.name ?: "Back"})") else t("Torna al fronte (${frontFace?.name ?: "Fronte"})", "Show front (${frontFace?.name ?: "Front"})")
                         } else {
-                            "Faccia ${faceIndex + 1}/${card.faces.size}: ${card.faces[(faceIndex + 1) % card.faces.size].name}"
+                            t("Faccia ${faceIndex + 1}/${card.faces.size}: ${card.faces[(faceIndex + 1) % card.faces.size].name}", "Face ${faceIndex + 1}/${card.faces.size}: ${card.faces[(faceIndex + 1) % card.faces.size].name}")
                         },
                     )
                 }
@@ -828,10 +831,10 @@ private fun RealCatalogCardDetailPane(
                 Button(onClick = { showAddToCollection = true }) {
                     Icon(Icons.Outlined.Style, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.size(6.dp))
-                    Text(if (ownedCount > 0) "Collezione ($ownedCount)" else "+ Collezione")
+                    Text(if (ownedCount > 0) t("Collezione ($ownedCount)", "Collection ($ownedCount)") else t("+ Collezione", "+ Collection"))
                 }
                 FilledTonalButton(onClick = { showAddToDeck = true }) {
-                    Text("+ Aggiungi a Mazzo")
+                    Text(t("+ Aggiungi a Mazzo", "+ Add to Deck"))
                 }
             }
         }
@@ -869,7 +872,7 @@ private fun RealCatalogCardDetailPane(
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.ContentCopy,
-                                    contentDescription = "Copia nome carta",
+                                    contentDescription = t("Copia nome carta", "Copy card name"),
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -887,7 +890,7 @@ private fun RealCatalogCardDetailPane(
                                 modifier = Modifier.clickable { onBrowseSet(card.setCode) },
                             )
                             Text(
-                                text = "· #${card.collectorNumber} · ${card.rarity.labelIt}",
+                                text = "· #${card.collectorNumber} · ${card.rarity.localizedLabel(currentAppLanguage())}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -907,10 +910,10 @@ private fun RealCatalogCardDetailPane(
                         AssistChip(onClick = {}, label = { Text("$displayedPower / $displayedToughness") })
                     }
                     if (!displayedLoyalty.isNullOrBlank()) {
-                        AssistChip(onClick = {}, label = { Text("Fedeltà: $displayedLoyalty") })
+                        AssistChip(onClick = {}, label = { Text(t("Fedeltà: $displayedLoyalty", "Loyalty: $displayedLoyalty")) })
                     }
                     if (!displayedDefense.isNullOrBlank()) {
-                        AssistChip(onClick = {}, label = { Text("Difesa: $displayedDefense") })
+                        AssistChip(onClick = {}, label = { Text(t("Difesa: $displayedDefense", "Defense: $displayedDefense")) })
                     }
                     CardFinish.entries.filter { (card.finishesMask and it.bit) != 0 }.forEach { finish ->
                         AssistChip(onClick = {}, label = { Text(finish.label) })
@@ -941,7 +944,7 @@ private fun RealCatalogCardDetailPane(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = "Illustrazione:",
+                            text = t("Illustrazione:", "Illustrated by:"),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -954,7 +957,7 @@ private fun RealCatalogCardDetailPane(
                         )
                         card.releasedAt?.let { rel ->
                             Text(
-                                text = "· Uscita: $rel",
+                                text = t("· Uscita: $rel", "· Released: $rel"),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -966,7 +969,7 @@ private fun RealCatalogCardDetailPane(
 
         // Multi-Store Price Comparison
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(text = "Listini Multi-Negozio", style = MaterialTheme.typography.titleMedium)
+            Text(text = t("Listini Multi-Negozio", "Multi-Store Prices"), style = MaterialTheme.typography.titleMedium)
             PriceStore.entries.forEach { store ->
                 val isSelectedStore = store == activeStore
                 val normalRec = card.prices.firstOrNull { it.provider == store && it.finish == CardFinish.NONFOIL }
@@ -1001,7 +1004,7 @@ private fun RealCatalogCardDetailPane(
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(text = store.displayName, style = MaterialTheme.typography.titleSmall)
                                 if (isSelectedStore) {
-                                    Text("Predefinito", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    Text(t("Predefinito", "Default"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                 }
                             }
                             val extras = buildList {
@@ -1030,7 +1033,7 @@ private fun RealCatalogCardDetailPane(
         // Legalities
         if (card.legalities.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(text = "Legalità Formati", style = MaterialTheme.typography.titleMedium)
+                Text(text = t("Legalità Formati", "Format Legalities"), style = MaterialTheme.typography.titleMedium)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1049,7 +1052,7 @@ private fun RealCatalogCardDetailPane(
         // Related Parts (Tokens & Meld)
         if (card.parts.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(text = "Carte Correlate (Token / Meld)", style = MaterialTheme.typography.titleMedium)
+                Text(text = t("Carte Correlate (Token / Meld)", "Related Cards (Token / Meld)"), style = MaterialTheme.typography.titleMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     card.parts.forEach { part ->
                         AssistChip(
@@ -1067,7 +1070,7 @@ private fun RealCatalogCardDetailPane(
             val displayedReprints = if (showAllReprints) card.reprints else card.reprints.take(25)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Tutte le Ristampe (${card.reprints.size})",
+                    text = t("Tutte le Ristampe (${card.reprints.size})", "All Printings (${card.reprints.size})"),
                     style = MaterialTheme.typography.titleMedium,
                 )
                 displayedReprints.forEach { printing ->
@@ -1110,7 +1113,7 @@ private fun RealCatalogCardDetailPane(
                                     modifier = Modifier.clickable { onBrowseSet(printing.setCode) },
                                 )
                                 Text(
-                                    text = "#${printing.collectorNumber} · ${printing.releasedAt ?: "—"} · ${printing.rarity.labelIt}",
+                                    text = "#${printing.collectorNumber} · ${printing.releasedAt ?: "—"} · ${printing.rarity.localizedLabel(currentAppLanguage())}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -1130,9 +1133,9 @@ private fun RealCatalogCardDetailPane(
                     ) {
                         Text(
                             if (showAllReprints) {
-                                "Mostra meno ristampe"
+                                t("Mostra meno ristampe", "Show fewer printings")
                             } else {
-                                "Mostra tutte le ${card.reprints.size} versioni"
+                                t("Mostra tutte le ${card.reprints.size} versioni", "Show all ${card.reprints.size} printings")
                             },
                         )
                     }
@@ -1213,7 +1216,7 @@ private fun PreviewCatalogFallback(
                     .fillMaxSize()
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
-                Text(text = "Catalogo Carte", style = MaterialTheme.typography.headlineMedium)
+                Text(text = t("Catalogo Carte", "Card Catalog"), style = MaterialTheme.typography.headlineMedium)
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Surface(
@@ -1227,11 +1230,11 @@ private fun PreviewCatalogFallback(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            text = "Catalogo offline non ancora scaricato",
+                            text = t("Catalogo offline non ancora scaricato", "Offline catalog not downloaded yet"),
                             style = MaterialTheme.typography.titleSmall,
                         )
                         Text(
-                            text = "Scarica Scryfall Bulk + listini multi-negozio MTGJSON per abilitare ricerca FTS5 e filtri su oltre 100.000 carte offline.",
+                            text = t("Scarica Scryfall Bulk + listini multi-negozio MTGJSON per abilitare ricerca FTS5 e filtri su oltre 100.000 carte offline.", "Download Scryfall Bulk + MTGJSON multi-store prices to enable FTS5 search and filters across 100,000+ offline cards."),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1251,7 +1254,7 @@ private fun PreviewCatalogFallback(
                             Button(onClick = onDownloadCatalogClick) {
                                 Icon(Icons.Outlined.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.size(6.dp))
-                                Text("Scarica Catalogo + Prezzi ora")
+                                Text(t("Scarica Catalogo + Prezzi ora", "Download Catalog + Prices Now"))
                             }
                         }
                     }
@@ -1262,12 +1265,12 @@ private fun PreviewCatalogFallback(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = onSearchQueryChange,
-                    placeholder = { Text("Cerca nelle carte di anteprima…") },
+                    placeholder = { Text(t("Cerca nelle carte di anteprima…", "Search preview cards…")) },
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
                             IconButton(onClick = { onSearchQueryChange("") }) {
-                                Icon(Icons.Outlined.Close, contentDescription = "Pulisci")
+                                Icon(Icons.Outlined.Close, contentDescription = t("Pulisci", "Clear"))
                             }
                         }
                     },
@@ -1393,9 +1396,9 @@ private fun PreviewCardDetailPane(
         if (showBackButton) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Indietro")
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = t("Indietro", "Back"))
                 }
-                Text("Scheda Carta", style = MaterialTheme.typography.titleMedium)
+                Text(t("Scheda Carta", "Card Details"), style = MaterialTheme.typography.titleMedium)
             }
         }
         Column(
@@ -1415,7 +1418,7 @@ private fun PreviewCardDetailPane(
                 FilledTonalButton(onClick = { showBackFace = !showBackFace }) {
                     Icon(Icons.Outlined.Flip, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.size(6.dp))
-                    Text(if (showBackFace) "Mostra fronte" else "Gira carta (DFC)")
+                    Text(if (showBackFace) t("Mostra fronte", "Show front") else t("Gira carta (DFC)", "Flip card (DFC)"))
                 }
             }
         }
@@ -1428,7 +1431,7 @@ private fun PreviewCardDetailPane(
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(displayedName, style = MaterialTheme.typography.titleLarge)
                 Text(
-                    text = "${card.setName} (${card.setCode}) · #${card.collectorNumber} · ${card.rarity.labelIt}",
+                    text = "${card.setName} (${card.setCode}) · #${card.collectorNumber} · ${card.rarity.localizedLabel(currentAppLanguage())}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1445,7 +1448,7 @@ private fun PreviewCardDetailPane(
         Button(onClick = {}, enabled = false) {
             Icon(Icons.Outlined.Style, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.size(6.dp))
-            Text("Aggiungi a Collezione (Fase 4)")
+            Text(t("Aggiungi a Collezione", "Add to Collection"))
         }
     }
 

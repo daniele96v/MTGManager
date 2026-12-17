@@ -1,5 +1,8 @@
 package com.mtgmanager.screens
 
+import com.mtgmanager.core.ui.i18n.currentAppLanguage
+import com.mtgmanager.core.ui.i18n.t
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -80,7 +83,7 @@ fun AddToCollectionDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Aggiungi a Collezione") },
+        title = { Text(t("Aggiungi a Collezione", "Add to Collection")) },
         text = {
             Column(
                 modifier = Modifier
@@ -95,7 +98,7 @@ fun AddToCollectionDialog(
                     color = MaterialTheme.colorScheme.primary,
                 )
 
-                Text("Raccoglitore (Binder)", style = MaterialTheme.typography.labelLarge)
+                Text(t("Raccoglitore (Binder)", "Binder"), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     selectableBinders.forEach { summary ->
                         FilterChip(
@@ -111,10 +114,10 @@ fun AddToCollectionDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Quantità", style = MaterialTheme.typography.labelLarge)
+                    Text(t("Quantità", "Quantity"), style = MaterialTheme.typography.labelLarge)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { if (quantity > 1) quantity-- }) {
-                            Icon(Icons.Outlined.Remove, contentDescription = "Diminuisci")
+                            Icon(Icons.Outlined.Remove, contentDescription = t("Diminuisci", "Decrease"))
                         }
                         Text(
                             text = quantity.toString(),
@@ -122,14 +125,14 @@ fun AddToCollectionDialog(
                             fontWeight = FontWeight.Bold,
                         )
                         IconButton(onClick = { quantity++ }) {
-                            Icon(Icons.Outlined.Add, contentDescription = "Aumenta")
+                            Icon(Icons.Outlined.Add, contentDescription = t("Aumenta", "Increase"))
                         }
                     }
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                Text("Finitura", style = MaterialTheme.typography.labelLarge)
+                Text(t("Finitura", "Finish"), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     availableFinishes.forEach { f ->
                         FilterChip(
@@ -140,7 +143,7 @@ fun AddToCollectionDialog(
                     }
                 }
 
-                Text("Condizione (Cardmarket)", style = MaterialTheme.typography.labelLarge)
+                Text(t("Condizione (Cardmarket)", "Condition (Cardmarket)"), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     CardCondition.entries.forEach { cond ->
                         FilterChip(
@@ -151,7 +154,7 @@ fun AddToCollectionDialog(
                     }
                 }
 
-                Text("Lingua", style = MaterialTheme.typography.labelLarge)
+                Text(t("Lingua", "Language"), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     CommonLanguages.forEach { (code, label) ->
                         FilterChip(
@@ -163,16 +166,16 @@ fun AddToCollectionDialog(
                 }
 
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = isProxy, onClick = { isProxy = !isProxy }, label = { Text("Proxy (valore 0)") })
-                    FilterChip(selected = isSigned, onClick = { isSigned = !isSigned }, label = { Text("Firmata") })
-                    FilterChip(selected = isAltered, onClick = { isAltered = !isAltered }, label = { Text("Alterata") })
+                    FilterChip(selected = isProxy, onClick = { isProxy = !isProxy }, label = { Text(t("Proxy (valore 0)", "Proxy (0 value)")) })
+                    FilterChip(selected = isSigned, onClick = { isSigned = !isSigned }, label = { Text(t("Firmata", "Signed")) })
+                    FilterChip(selected = isAltered, onClick = { isAltered = !isAltered }, label = { Text(t("Alterata", "Altered")) })
                     FilterChip(selected = isMisprint, onClick = { isMisprint = !isMisprint }, label = { Text("Misprint") })
                 }
 
                 OutlinedTextField(
                     value = purchasePriceText,
                     onValueChange = { purchasePriceText = it },
-                    label = { Text("Prezzo d'acquisto opzionale (${displayCurrency.symbol})") },
+                    label = { Text(t("Prezzo d'acquisto opzionale (${displayCurrency.symbol})", "Optional purchase price (${displayCurrency.symbol})")) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth(),
@@ -181,7 +184,7 @@ fun AddToCollectionDialog(
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("Note opzionali") },
+                    label = { Text(t("Note opzionali", "Optional notes")) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth(),
@@ -189,7 +192,7 @@ fun AddToCollectionDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Annulla") }
+            TextButton(onClick = onDismiss) { Text(t("Annulla", "Cancel")) }
         },
         confirmButton = {
             Button(
@@ -217,7 +220,7 @@ fun AddToCollectionDialog(
                     onDismiss()
                 },
             ) {
-                Text("Salva")
+                Text(t("Salva", "Save"))
             }
         },
     )
@@ -238,7 +241,7 @@ fun AddToDeckDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Aggiungi a Mazzo") },
+        title = { Text(t("Aggiungi a Mazzo", "Add to Deck")) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -252,12 +255,12 @@ fun AddToDeckDialog(
 
                 if (decks.isEmpty()) {
                     Text(
-                        text = "Non hai ancora creato nessun mazzo. Vai nella sezione Mazzi per crearne uno!",
+                        text = t("Non hai ancora creato nessun mazzo. Vai nella sezione Mazzi per crearne uno!", "You haven't created any decks yet. Go to the Decks tab to create one!"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    Text("Seleziona Mazzo", style = MaterialTheme.typography.labelLarge)
+                    Text(t("Seleziona Mazzo", "Select Deck"), style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         decks.forEach { summary ->
                             FilterChip(
@@ -268,13 +271,13 @@ fun AddToDeckDialog(
                         }
                     }
 
-                    Text("Sezione (Board)", style = MaterialTheme.typography.labelLarge)
+                    Text(t("Sezione (Board)", "Board"), style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         DeckBoard.entries.forEach { b ->
                             FilterChip(
                                 selected = board == b,
                                 onClick = { board = b },
-                                label = { Text(b.labelIt) },
+                                label = { Text(b.localizedLabel(currentAppLanguage())) },
                             )
                         }
                     }
@@ -284,14 +287,14 @@ fun AddToDeckDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Copie", style = MaterialTheme.typography.labelLarge)
+                        Text(t("Copie", "Copies"), style = MaterialTheme.typography.labelLarge)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { if (quantity > 1) quantity-- }) {
-                                Icon(Icons.Outlined.Remove, contentDescription = "Diminuisci")
+                                Icon(Icons.Outlined.Remove, contentDescription = t("Diminuisci", "Decrease"))
                             }
                             Text(quantity.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             IconButton(onClick = { quantity++ }) {
-                                Icon(Icons.Outlined.Add, contentDescription = "Aumenta")
+                                Icon(Icons.Outlined.Add, contentDescription = t("Aumenta", "Increase"))
                             }
                         }
                     }
@@ -299,7 +302,7 @@ fun AddToDeckDialog(
                     OutlinedTextField(
                         value = categoryTag,
                         onValueChange = { categoryTag = it },
-                        label = { Text("Tag ruolo opzionale (es. Ramp, Removal, Draw)") },
+                        label = { Text(t("Tag ruolo opzionale (es. Ramp, Removal, Draw)", "Optional role tag (e.g. Ramp, Removal, Draw)")) },
                         singleLine = true,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth(),
@@ -308,7 +311,7 @@ fun AddToDeckDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Chiudi") }
+            TextButton(onClick = onDismiss) { Text(t("Chiudi", "Close")) }
         },
         confirmButton = {
             if (decks.isNotEmpty()) {
@@ -319,7 +322,7 @@ fun AddToDeckDialog(
                         onDismiss()
                     },
                 ) {
-                    Text("Aggiungi")
+                    Text(t("Aggiungi", "Add"))
                 }
             }
         },

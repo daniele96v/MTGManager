@@ -44,6 +44,8 @@ import com.mtgmanager.core.model.ManaColor
 import com.mtgmanager.core.model.MoneyFormatter
 import com.mtgmanager.core.model.PriceStore
 import com.mtgmanager.core.model.SyncConnectionState
+import com.mtgmanager.core.ui.i18n.currentAppLanguage
+import com.mtgmanager.core.ui.i18n.t
 import com.mtgmanager.core.ui.resources.Res
 import com.mtgmanager.core.ui.resources.mana_b
 import com.mtgmanager.core.ui.resources.mana_c
@@ -64,7 +66,11 @@ private fun manaDrawableFor(color: ManaColor?): DrawableResource = when (color) 
     null -> Res.drawable.mana_c
 }
 
-private fun manaLabelFor(color: ManaColor?): String = color?.labelIt ?: "Incolore"
+@Composable
+private fun manaLabelFor(color: ManaColor?): String {
+    val lang = currentAppLanguage()
+    return color?.localizedLabel(lang) ?: t("Incolore", "Colorless")
+}
 
 /**
  * Renders the authentic vector MTG mana symbol (Sun, Drop, Skull, Flame, Tree, or Colorless Diamond)
@@ -76,6 +82,7 @@ fun ManaPip(
     size: Dp = 20.dp,
     modifier: Modifier = Modifier,
 ) {
+    val lang = currentAppLanguage()
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -90,6 +97,8 @@ fun ManaPip(
             modifier = Modifier.fillMaxSize(),
         )
     }
+    @Suppress("UNUSED_VARIABLE")
+    val _lang = lang
 }
 
 /**
@@ -104,13 +113,14 @@ fun ManaSymbolToggle(
     size: Dp = 32.dp,
     modifier: Modifier = Modifier,
 ) {
+    val label = manaLabelFor(color)
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(size)
             .clip(CircleShape)
             .semantics {
-                contentDescription = manaLabelFor(color)
+                contentDescription = label
                 this.selected = selected
             }
             .clickable(role = Role.Checkbox, onClick = onClick)
@@ -249,7 +259,7 @@ fun LegalityBadge(
         LegalityStatus.BANNED -> ext.bannedBg to ext.bannedFg
         LegalityStatus.NOT_LEGAL -> ext.notLegalBg to ext.notLegalFg
     }
-    val statusText = statusLabelOverride ?: status.labelIt
+    val statusText = statusLabelOverride ?: status.localizedLabel(currentAppLanguage())
     val text = if (formatLabel != null) "$formatLabel: $statusText" else statusText
 
     Surface(
@@ -313,6 +323,7 @@ fun SyncStatusChip(
         SyncConnectionState.ERROR -> Icons.Outlined.ErrorOutline to MaterialTheme.colorScheme.error
     }
 
+    val label = state.localizedLabel(currentAppLanguage())
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -325,12 +336,12 @@ fun SyncStatusChip(
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = state.labelIt,
+                contentDescription = label,
                 tint = tint,
                 modifier = Modifier.size(16.dp),
             )
             Text(
-                text = state.labelIt,
+                text = label,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -372,7 +383,7 @@ fun CollectionDeckStatusBadge(
         modifier = modifier,
     ) {
         Text(
-            text = if (isSynced) "In Collezione" else "Disallineato ($mismatchCount)",
+            text = if (isSynced) t("In Collezione", "In Collection") else "${t("Disallineato", "Mismatch")} ($mismatchCount)",
             style = MaterialTheme.typography.labelSmall,
             color = if (isSynced) ext.legalFg else ext.restrictedFg,
             fontWeight = FontWeight.SemiBold,

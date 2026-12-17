@@ -282,7 +282,10 @@ class CollectionRepository(
         val existing = queries.selectBinderById(binderId).executeAsOneOrNull()?.toModel() ?: return@withContext
         if (existing.type == BinderType.DECK_BINDER && existing.deletedAt == null) {
             throw DeckInCollectionGuardException(
-                "Questo è un Mazzo in Collezione collegato a una decklist. Usa \"Smonta mazzo\" per decidere dove riporre le carte.",
+                com.mtgmanager.core.model.tr(
+                    "Questo è un Mazzo in Collezione collegato a una decklist. Usa \"Smonta mazzo\" per decidere dove riporre le carte.",
+                    "This is a Collection Deck linked to a decklist. Use \"Disassemble deck\" to choose where to move the cards.",
+                ),
             )
         }
         val deleted = existing.copy(updatedAt = now, deletedAt = now, updatedByDevice = deviceId)
@@ -440,10 +443,10 @@ class CollectionRepository(
     ): BinderRecord = withContext(ioDispatcher) {
         val now = clockMillis()
         val deck = queries.selectDeckById(deckId).executeAsOneOrNull()
-            ?: throw IllegalArgumentException("Mazzo non trovato: $deckId")
+            ?: throw IllegalArgumentException(com.mtgmanager.core.model.tr("Mazzo non trovato: $deckId", "Deck not found: $deckId"))
 
         val plan = planBuildCollectionDeck(deckId)
-            ?: throw IllegalArgumentException("Impossibile calcolare il piano per il mazzo: $deckId")
+            ?: throw IllegalArgumentException(com.mtgmanager.core.model.tr("Impossibile calcolare il piano per il mazzo: $deckId", "Unable to build plan for deck: $deckId"))
 
         var resultBinder: BinderRecord? = null
 
@@ -458,7 +461,10 @@ class CollectionRepository(
                 id = generateUuidV7(),
                 name = deck.name,
                 type = BinderType.DECK_BINDER,
-                description = "Mazzo montato in collezione (${deck.name})",
+                description = com.mtgmanager.core.model.tr(
+                    "Mazzo montato in collezione (${deck.name})",
+                    "Physical deck built in collection (${deck.name})",
+                ),
                 colorHex = "#5B8DEF",
                 iconName = "style",
                 sortOrder = queries.countAllBinders().executeAsOne().toInt(),
@@ -647,7 +653,12 @@ class CollectionRepository(
 
                     DisassembleDeckMode.MOVE_ALL_TO_BINDER -> {
                         val destId = fallbackTargetId
-                            ?: throw IllegalStateException("Nessun raccoglitore di destinazione disponibile.")
+                            ?: throw IllegalStateException(
+                                com.mtgmanager.core.model.tr(
+                                    "Nessun raccoglitore di destinazione disponibile.",
+                                    "No target binder available.",
+                                ),
+                            )
                         moveEntryInTx(
                             source = entry,
                             targetBinderId = destId,

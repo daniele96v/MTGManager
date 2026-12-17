@@ -10,7 +10,15 @@ data class DeckRadarAxis(
     val labelIt: String,
     val shortLabelIt: String,
     val score: Int,
-)
+    val labelEn: String = labelIt,
+    val shortLabelEn: String = shortLabelIt,
+) {
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
+
+    fun localizedShortLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) shortLabelEn else shortLabelIt
+}
 
 /**
  * Unified Commander Salt-style diagnostic report combining:
@@ -41,6 +49,7 @@ object DeckPowerProfileAnalyzer {
         roleAnalysis: DeckRoleAnalysis,
         bracketAnalysis: CommanderDeckAnalysis?,
         edhrecProfile: EdhrecCommanderProfile? = null,
+        lang: ResolvedAppLanguage = AppLocalization.current,
     ): DeckPowerProfile {
         val manabase = ManabaseAnalyzer.analyze(
             cards = cards,
@@ -50,6 +59,7 @@ object DeckPowerProfileAnalyzer {
             cards = cards,
             bracketAnalysis = bracketAnalysis,
             edhrecCommanderSalt = edhrecProfile?.salt,
+            lang = lang,
         )
 
         val effectiveBracket = bracketAnalysis ?: OfflineCommanderBracketEstimator.estimate(cards)
@@ -144,12 +154,12 @@ object DeckPowerProfileAnalyzer {
             .coerceIn(0, 100)
 
         val radarAxes = listOf(
-            DeckRadarAxis("manabase", "Manabase & Fixing", "Manabase", manabaseAxis),
-            DeckRadarAxis("speed", "Velocità & Ramp", "Velocità", speedAxis),
-            DeckRadarAxis("consistency", "Consistenza", "Consistenza", consistencyAxis),
-            DeckRadarAxis("interaction", "Interazione", "Interazione", interactionAxis),
-            DeckRadarAxis("synergy", "Sinergia", "Sinergia", synergyAxis),
-            DeckRadarAxis("closing", "Chiusura & Wincon", "Chiusura", closingAxis),
+            DeckRadarAxis("manabase", "Manabase & Fixing", "Manabase", manabaseAxis, "Manabase & Fixing", "Manabase"),
+            DeckRadarAxis("speed", "Velocità & Ramp", "Velocità", speedAxis, "Speed & Ramp", "Speed"),
+            DeckRadarAxis("consistency", "Consistenza", "Consistenza", consistencyAxis, "Consistency", "Consistency"),
+            DeckRadarAxis("interaction", "Interazione", "Interazione", interactionAxis, "Interaction", "Interaction"),
+            DeckRadarAxis("synergy", "Sinergia", "Sinergia", synergyAxis, "Synergy", "Synergy"),
+            DeckRadarAxis("closing", "Chiusura & Wincon", "Chiusura", closingAxis, "Closing & Wincon", "Closing"),
         )
 
         // Composite Power Level (1.0 .. 10.0) harmonizing the 6 axes with the WotC Bracket floor/ceiling
@@ -180,11 +190,11 @@ object DeckPowerProfileAnalyzer {
         val powerLevel = (rawPower * 10.0).roundToInt() / 10.0
 
         val estimatedThreatTurn = when {
-            powerLevel >= 9.0 -> "Turni 2–4 (cEDH)"
-            powerLevel >= 7.8 -> "Turni 4–6"
-            powerLevel >= 6.4 -> "Turni 6–8"
-            powerLevel >= 4.8 -> "Turni 8–10"
-            else -> "Turni 10+"
+            powerLevel >= 9.0 -> tr("Turni 2–4 (cEDH)", "Turns 2–4 (cEDH)", lang)
+            powerLevel >= 7.8 -> tr("Turni 4–6", "Turns 4–6", lang)
+            powerLevel >= 6.4 -> tr("Turni 6–8", "Turns 6–8", lang)
+            powerLevel >= 4.8 -> tr("Turni 8–10", "Turns 8–10", lang)
+            else -> tr("Turni 10+", "Turns 10+", lang)
         }
 
         val strengths = buildStrengths(
@@ -194,6 +204,7 @@ object DeckPowerProfileAnalyzer {
             rampCount = rampCount,
             drawCount = drawCount,
             interactionCount = removalCount + wipeCount + protectionCount,
+            lang = lang,
         )
         val improvements = buildImprovements(
             manabase = manabase,
@@ -202,6 +213,7 @@ object DeckPowerProfileAnalyzer {
             drawCount = drawCount,
             removalCount = removalCount,
             wipeCount = wipeCount,
+            lang = lang,
         )
 
         val commanderNames = cards
@@ -209,7 +221,7 @@ object DeckPowerProfileAnalyzer {
             .map { it.cardName }
             .distinct()
             .joinToString(" & ")
-            .ifBlank { "Nessun Comandante" }
+            .ifBlank { tr("Nessun Comandante", "No Commander", lang) }
 
         val rule0Text = buildRule0SummaryText(
             deckName = deckName,
@@ -220,6 +232,7 @@ object DeckPowerProfileAnalyzer {
             estimatedThreatTurn = estimatedThreatTurn,
             manabase = manabase,
             salt = salt,
+            lang = lang,
         )
 
         return DeckPowerProfile(
@@ -241,32 +254,57 @@ object DeckPowerProfileAnalyzer {
         rampCount: Int,
         drawCount: Int,
         interactionCount: Int,
+        lang: ResolvedAppLanguage,
     ): List<String> {
         val list = mutableListOf<String>()
         if (manabase.overallManabaseScore >= 78) {
-            list += "Manabase solida (${manabase.overallManabaseScore}/100) con ${manabase.onTimeCastPercent.roundToInt()}% di magie lanciabili in curva."
+            list += tr(
+                "Manabase solida (${manabase.overallManabaseScore}/100) con ${manabase.onTimeCastPercent.roundToInt()}% di magie lanciabili in curva.",
+                "Solid manabase (${manabase.overallManabaseScore}/100) with ${manabase.onTimeCastPercent.roundToInt()}% of spells castable on curve.",
+                lang,
+            )
         }
         if (bracket.includedCombos.isNotEmpty()) {
             val label = if (bracket.twoCardCombos.isNotEmpty()) {
-                "${bracket.twoCardCombos.size} combo da 2 carte"
+                tr("${bracket.twoCardCombos.size} combo da 2 carte", "${bracket.twoCardCombos.size} 2-card combo(s)", lang)
             } else {
-                "${bracket.includedCombos.size} combo sinergiche"
+                tr("${bracket.includedCombos.size} combo sinergiche", "${bracket.includedCombos.size} synergistic combo(s)", lang)
             }
-            list += "Chiusure ben definite: rilevata presenza di $label."
+            list += tr(
+                "Chiusure ben definite: rilevata presenza di $label.",
+                "Clear win conditions: detected $label.",
+                lang,
+            )
         }
         if (rampCount >= 10) {
-            list += "Ottima accelerazione iniziale ($rampCount carte di ramp/mana)."
+            list += tr(
+                "Ottima accelerazione iniziale ($rampCount carte di ramp/mana).",
+                "Strong early acceleration ($rampCount ramp/mana sources).",
+                lang,
+            )
         }
         if (drawCount >= 10) {
-            list += "Motore di pescaggio affidabile ($drawCount fonti di vantaggio carte)."
+            list += tr(
+                "Motore di pescaggio affidabile ($drawCount fonti di vantaggio carte).",
+                "Reliable card draw engine ($drawCount card-advantage sources).",
+                lang,
+            )
         }
         if (interactionCount >= 14) {
-            list += "Buon pacchetto interazione ($interactionCount risposte tra removal, wipe e protezioni)."
+            list += tr(
+                "Buon pacchetto interazione ($interactionCount risposte tra removal, wipe e protezioni).",
+                "Healthy interaction suite ($interactionCount answers across removal, wipes, and protection).",
+                lang,
+            )
         }
         if (list.isEmpty()) {
             val bestAxis = radarAxes.maxByOrNull { it.score }
             if (bestAxis != null && bestAxis.score >= 50) {
-                list += "Punto di forza principale: ${bestAxis.labelIt} (${bestAxis.score}/100)."
+                list += tr(
+                    "Punto di forza principale: ${bestAxis.localizedLabel(lang)} (${bestAxis.score}/100).",
+                    "Main strength: ${bestAxis.localizedLabel(lang)} (${bestAxis.score}/100).",
+                    lang,
+                )
             }
         }
         return list.take(3)
@@ -279,32 +317,65 @@ object DeckPowerProfileAnalyzer {
         drawCount: Int,
         removalCount: Int,
         wipeCount: Int,
+        lang: ResolvedAppLanguage,
     ): List<String> {
         val list = mutableListOf<String>()
         val topRisk = manabase.colorScrewRisks.firstOrNull()
         if (topRisk != null) {
             val colHint = topRisk.bottleneckColor?.let {
-                "aggiungi +${topRisk.additionalSourcesNeeded.coerceAtLeast(1)} fonti ${it.labelIt}"
-            } ?: "aumenta il numero di terre o ramp precoce"
-            list += "Rischio Color Screw su ${topRisk.card.cardName} (${(topRisk.combinedOnTimeProbability * 100).roundToInt()}% al T${topRisk.targetTurn}): $colHint."
+                tr(
+                    "aggiungi +${topRisk.additionalSourcesNeeded.coerceAtLeast(1)} fonti ${it.localizedLabel(lang)}",
+                    "add +${topRisk.additionalSourcesNeeded.coerceAtLeast(1)} ${it.localizedLabel(lang)} sources",
+                    lang,
+                )
+            } ?: tr("aumenta il numero di terre o ramp precoce", "increase land count or early fixing/ramp", lang)
+            list += tr(
+                "Rischio Color Screw su ${topRisk.card.cardName} (${(topRisk.combinedOnTimeProbability * 100).roundToInt()}% al T${topRisk.targetTurn}): $colHint.",
+                "Color screw risk on ${topRisk.card.cardName} (${(topRisk.combinedOnTimeProbability * 100).roundToInt()}% on T${topRisk.targetTurn}): $colHint.",
+                lang,
+            )
         }
         if (manabase.totalLands > 0 && manabase.alwaysTappedLands.toDouble() / manabase.totalLands >= 0.30) {
-            list += "Troppe terre sempre tappate (${manabase.alwaysTappedLands}/${manabase.totalLands}): sostituiscile con terre stappate o check/bond lands."
+            list += tr(
+                "Troppe terre sempre tappate (${manabase.alwaysTappedLands}/${manabase.totalLands}): sostituiscile con terre stappate o check/bond lands.",
+                "Too many always-tapped lands (${manabase.alwaysTappedLands}/${manabase.totalLands}): swap in untapped, check, or bond lands.",
+                lang,
+            )
         }
         if (manabase.totalLands in 1..33 && stats.mainCount >= 80) {
-            list += "Conteggio terre basso (${manabase.totalLands}): considera di salire a 35–37 terre per land drop regolari."
+            list += tr(
+                "Conteggio terre basso (${manabase.totalLands}): considera di salire a 35–37 terre per land drop regolari.",
+                "Low land count (${manabase.totalLands}): consider going up to 35–37 lands for consistent land drops.",
+                lang,
+            )
         }
         if (rampCount < 8 && stats.mainCount >= 60) {
-            list += "Ramp sotto soglia ($rampCount carte): punta a 10–12 fonti di accelerazione (es. Signet, Talisman, Rampant Growth)."
+            list += tr(
+                "Ramp sotto soglia ($rampCount carte): punta a 10–12 fonti di accelerazione (es. Signet, Talisman, Rampant Growth).",
+                "Low ramp count ($rampCount cards): aim for 10–12 acceleration sources (e.g., Signet, Talisman, Rampant Growth).",
+                lang,
+            )
         }
         if (drawCount < 8 && stats.mainCount >= 60) {
-            list += "Vantaggio carte scarso ($drawCount motori di pesca): aggiungi 2–4 peschini continui per non finire al topdeck."
+            list += tr(
+                "Vantaggio carte scarso ($drawCount motori di pesca): aggiungi 2–4 peschini continui per non finire al topdeck.",
+                "Low card advantage ($drawCount draw sources): add 2–4 repeatable draw engines to avoid running out of gas.",
+                lang,
+            )
         }
         if (removalCount < 6 && stats.mainCount >= 60) {
-            list += "Poche rimozioni mirate ($removalCount): aggiungi risposte istantanee versatili (target 8–12)."
+            list += tr(
+                "Poche rimozioni mirate ($removalCount): aggiungi risposte istantanee versatili (target 8–12).",
+                "Light on spot removal ($removalCount): add versatile instant-speed answers (target 8–12).",
+                lang,
+            )
         }
         if (wipeCount < 2 && stats.mainCount >= 60) {
-            list += "Quasi nessun Board Wipe ($wipeCount): 3–4 reset aiutano a rientrare contro board esplosivi."
+            list += tr(
+                "Quasi nessun Board Wipe ($wipeCount): 3–4 reset aiutano a rientrare contro board esplosivi.",
+                "Almost no board wipes ($wipeCount): 3–4 sweepers help stabilize against explosive boards.",
+                lang,
+            )
         }
         return list.take(3)
     }
@@ -318,35 +389,42 @@ object DeckPowerProfileAnalyzer {
         estimatedThreatTurn: String,
         manabase: ManabaseAnalysisReport,
         salt: DeckSaltReport,
+        lang: ResolvedAppLanguage,
     ): String = buildString {
-        appendLine("📋 Scheda Rule 0 — $deckName")
+        appendLine(tr("📋 Scheda Rule 0 — $deckName", "📋 Rule 0 Card — $deckName", lang))
         if (format.usesCommanderBrackets) {
-            appendLine("👑 Comandante: $commanderNames")
-            appendLine("🏆 Bracket WotC: ${bracket.calculatedBracket.labelIt} · Power Level: $powerLevel / 10")
+            appendLine(tr("👑 Comandante: $commanderNames", "👑 Commander: $commanderNames", lang))
+            appendLine("🏆 ${tr("Bracket WotC", "WotC Bracket", lang)}: ${bracket.calculatedBracket.localizedLabel(lang)} · Power Level: $powerLevel / 10")
         } else if (format == MtgFormat.DUEL_COMMANDER) {
-            appendLine("👑 Comandante: $commanderNames")
-            appendLine("🏆 Formato: Duel Commander (1v1 · 20 PV) · Power Level: $powerLevel / 10")
+            appendLine(tr("👑 Comandante: $commanderNames", "👑 Commander: $commanderNames", lang))
+            appendLine(
+                tr(
+                    "🏆 Formato: Duel Commander (1v1 · 20 PV) · Power Level: $powerLevel / 10",
+                    "🏆 Format: Duel Commander (1v1 · 20 Life) · Power Level: $powerLevel / 10",
+                    lang,
+                ),
+            )
         } else {
-            appendLine("🏆 Formato: ${format.displayName} · Power Level: $powerLevel / 10")
+            appendLine("🏆 ${tr("Formato", "Format", lang)}: ${format.displayName} · Power Level: $powerLevel / 10")
         }
-        appendLine("⏱️ Velocità stimata: $estimatedThreatTurn")
-        appendLine("🧂 Salt Score: ${salt.totalSaltScore} (${salt.tier.labelIt}) — \"${salt.personality.titleIt}\"")
+        appendLine("⏱️ ${tr("Velocità stimata", "Estimated speed", lang)}: $estimatedThreatTurn")
+        appendLine("🧂 Salt Score: ${salt.totalSaltScore} (${salt.tier.localizedLabel(lang)}) — \"${salt.personality.localizedTitle(lang)}\"")
         appendLine(
             "🌍 Manabase: ${manabase.overallManabaseScore}/100 " +
-                "(Colori ${manabase.colorSupportScore} · Terre ${manabase.landQualityScore} · On-Time ${manabase.onTimeCastScore})",
+                "(${tr("Colori", "Colors", lang)} ${manabase.colorSupportScore} · ${tr("Terre", "Lands", lang)} ${manabase.landQualityScore} · On-Time ${manabase.onTimeCastScore})",
         )
         if (format.usesCommanderBrackets) {
             appendLine(
                 "⚡ Game Changers: ${bracket.gameChangers.size} · Fast Mana: ${bracket.permanentFastMana.size} · " +
-                    "Combo: ${bracket.includedCombos.size} (${bracket.twoCardCombos.size} da 2 carte) · MLD: ${bracket.massLandDenial.size}",
+                    "Combo: ${bracket.includedCombos.size} (${bracket.twoCardCombos.size} ${tr("da 2 carte", "2-card", lang)}) · MLD: ${bracket.massLandDenial.size}",
             )
         } else if (format == MtgFormat.DUEL_COMMANDER && bracket.includedCombos.isNotEmpty()) {
             appendLine(
-                "⚡ Combo rilevate: ${bracket.includedCombos.size} (${bracket.twoCardCombos.size} da 2 carte)",
+                "⚡ ${tr("Combo rilevate", "Combos detected", lang)}: ${bracket.includedCombos.size} (${bracket.twoCardCombos.size} ${tr("da 2 carte", "2-card", lang)})",
             )
         }
         salt.loudestCard?.let { loudest ->
-            append("🔥 Carta più salty: ${loudest.cardName} (${loudest.saltScore})")
+            append("🔥 ${tr("Carta più salty", "Loudest card", lang)}: ${loudest.cardName} (${loudest.saltScore})")
         }
     }.trim()
 }

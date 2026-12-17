@@ -55,6 +55,8 @@ import com.mtgmanager.core.model.EdhrecCommanderProfile
 import com.mtgmanager.core.model.MoneyFormatter
 import com.mtgmanager.core.model.ResolvedEdhrecRecommendation
 import com.mtgmanager.core.ui.components.CardThumbnail
+import com.mtgmanager.core.ui.i18n.currentAppLanguage
+import com.mtgmanager.core.ui.i18n.t
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -129,19 +131,19 @@ fun EdhrecSuggestionsTab(
                         modifier = Modifier.size(34.dp),
                     )
                     Text(
-                        text = "Scegli prima un Comandante",
+                        text = t("Scegli prima un Comandante", "Choose a Commander first"),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Imposta una creatura leggendaria come Comandante per vedere subito le Top Cards, le carte ad Alta Sinergia e i consigli EDHREC pronti da aggiungere con un tocco.",
+                        text = t("Imposta una creatura leggendaria come Comandante per vedere subito le Top Cards, le carte ad Alta Sinergia e i consigli EDHREC pronti da aggiungere con un tocco.", "Set a legendary creature as Commander to immediately view Top Cards, High Synergy cards, and EDHREC recommendations ready to add in one tap."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     FilledTonalButton(onClick = onOpenPickCommander) {
                         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.size(6.dp))
-                        Text("Scegli Comandante")
+                        Text(t("Scegli Comandante", "Pick Commander"))
                     }
                 }
             }
@@ -183,7 +185,7 @@ fun EdhrecSuggestionsTab(
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Text(
-                                    text = "Suggerimenti EDHREC",
+                                    text = t("Suggerimenti EDHREC", "EDHREC Suggestions"),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                 )
@@ -191,13 +193,13 @@ fun EdhrecSuggestionsTab(
                             val subtitle = if (edhrecProfile != null) {
                                 val decksFormatted = if (edhrecProfile.numDecks >= 1000) {
                                     val k = ((edhrecProfile.numDecks / 100.0).roundToInt()) / 10.0
-                                    "${k}k mazzi"
+                                    t("${k}k mazzi", "${k}k decks")
                                 } else {
-                                    "${edhrecProfile.numDecks} mazzi"
+                                    t("${edhrecProfile.numDecks} mazzi", "${edhrecProfile.numDecks} decks")
                                 }
-                                "${edhrecProfile.commanderName} · $decksFormatted su EDHREC"
+                                t("${edhrecProfile.commanderName} · $decksFormatted su EDHREC", "${edhrecProfile.commanderName} · $decksFormatted on EDHREC")
                             } else {
-                                commanderName ?: "Comandante"
+                                commanderName ?: t("Comandante", "Commander")
                             }
                             Text(
                                 text = subtitle,
@@ -218,7 +220,7 @@ fun EdhrecSuggestionsTab(
                                 Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
                             }
                             Spacer(modifier = Modifier.size(5.dp))
-                            Text("Aggiorna")
+                            Text(t("Aggiorna", "Refresh"))
                         }
                     }
 
@@ -234,7 +236,7 @@ fun EdhrecSuggestionsTab(
                                 FilterChip(
                                     selected = effectiveSectionKey == sec.key,
                                     onClick = { selectedSectionKey = sec.key },
-                                    label = { Text("${sec.labelIt} (${sec.cards.size})") },
+                                    label = { Text("${sec.localizedLabel(currentAppLanguage())} (${sec.cards.size})") },
                                 )
                             }
                         }
@@ -248,12 +250,12 @@ fun EdhrecSuggestionsTab(
                         FilterChip(
                             selected = onlyOwned,
                             onClick = { onlyOwned = !onlyOwned },
-                            label = { Text("Solo carte possedute") },
+                            label = { Text(t("Solo carte possedute", "Owned cards only")) },
                         )
                         FilterChip(
                             selected = hideAlreadyInDeck,
                             onClick = { hideAlreadyInDeck = !hideAlreadyInDeck },
-                            label = { Text("Nascondi già nel mazzo") },
+                            label = { Text(t("Nascondi già nel mazzo", "Hide cards already in deck")) },
                         )
                     }
                 }
@@ -269,7 +271,7 @@ fun EdhrecSuggestionsTab(
                 ) {
                     CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
                     Text(
-                        text = "Caricamento Top Cards da EDHREC…",
+                        text = t("Caricamento Top Cards da EDHREC…", "Loading Top Cards from EDHREC…"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -285,9 +287,9 @@ fun EdhrecSuggestionsTab(
                 ) {
                     Text(
                         text = if (recommendations.isEmpty()) {
-                            "Nessun suggerimento EDHREC disponibile offline o per questo comandante. Premi \"Aggiorna\" con connessione internet."
+                            t("Nessun suggerimento EDHREC disponibile offline o per questo comandante. Premi \"Aggiorna\" con connessione internet.", "No EDHREC suggestions available offline or for this commander. Tap \"Refresh\" with an internet connection.")
                         } else {
-                            "Nessuna carta corrisponde ai filtri attivi in questa categoria."
+                            t("Nessuna carta corrisponde ai filtri attivi in questa categoria.", "No cards match the active filters in this category.")
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -364,7 +366,7 @@ private fun EdhrecRecommendationRow(
                     IconButton(onClick = onCopyName, modifier = Modifier.size(22.dp)) {
                         Icon(
                             imageVector = Icons.Outlined.ContentCopy,
-                            contentDescription = "Copia nome",
+                            contentDescription = t("Copia nome", "Copy name"),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(13.dp),
                         )
@@ -391,7 +393,7 @@ private fun EdhrecRecommendationRow(
                         contentColor = Color(0xFF93C5FD),
                     ) {
                         Text(
-                            text = "${rec.inclusionPercent}% mazzi",
+                            text = t("${rec.inclusionPercent}% mazzi", "${rec.inclusionPercent}% decks"),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
@@ -405,7 +407,7 @@ private fun EdhrecRecommendationRow(
                             contentColor = if (rec.synergyPercent > 0) Color(0xFF6EE7B7) else MaterialTheme.colorScheme.onSurfaceVariant,
                         ) {
                             Text(
-                                text = "$synSign${rec.synergyPercent}% sin.",
+                                text = t("$synSign${rec.synergyPercent}% sin.", "$synSign${rec.synergyPercent}% syn."),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
@@ -419,7 +421,7 @@ private fun EdhrecRecommendationRow(
                             contentColor = Color(0xFFFCD34D),
                         ) {
                             Text(
-                                text = "Posseduta (${item.ownedQuantity}x)",
+                                text = t("Posseduta (${item.ownedQuantity}x)", "Owned (${item.ownedQuantity}x)"),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
@@ -456,7 +458,7 @@ private fun EdhrecRecommendationRow(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         ) {
                             Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(13.dp))
-                            Text("Nel mazzo", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                            Text(t("Nel mazzo", "In deck"), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 } else {
@@ -467,7 +469,7 @@ private fun EdhrecRecommendationRow(
                     ) {
                         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.size(3.dp))
-                        Text(if (canAdd) "Aggiungi" else "Offline", style = MaterialTheme.typography.labelMedium)
+                        Text(if (canAdd) t("Aggiungi", "Add") else "Offline", style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }

@@ -34,13 +34,16 @@ enum class CardCondition(val code: String, val label: String) {
 }
 
 @Serializable
-enum class CardRarity(val dbKey: String, val labelIt: String) {
-    COMMON("common", "Comune"),
-    UNCOMMON("uncommon", "Non Comune"),
-    RARE("rare", "Rara"),
-    MYTHIC("mythic", "Mitica"),
-    SPECIAL("special", "Speciale"),
-    BONUS("bonus", "Bonus");
+enum class CardRarity(val dbKey: String, val labelIt: String, val labelEn: String) {
+    COMMON("common", "Comune", "Common"),
+    UNCOMMON("uncommon", "Non Comune", "Uncommon"),
+    RARE("rare", "Rara", "Rare"),
+    MYTHIC("mythic", "Mitica", "Mythic"),
+    SPECIAL("special", "Speciale", "Special"),
+    BONUS("bonus", "Bonus", "Bonus");
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
 
     companion object {
         fun fromDbKey(key: String): CardRarity =

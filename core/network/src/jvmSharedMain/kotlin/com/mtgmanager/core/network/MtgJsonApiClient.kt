@@ -7,6 +7,7 @@ import com.mtgmanager.core.model.CardFinish
 import com.mtgmanager.core.model.CardPriceRecord
 import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.PriceStore
+import com.mtgmanager.core.model.tr
 import com.mtgmanager.core.network.dto.MtgJsonMetaDataDto
 import com.mtgmanager.core.network.dto.MtgJsonMetaEnvelopeDto
 import io.ktor.client.HttpClient
@@ -39,7 +40,7 @@ object MtgJsonStreamParser {
         val uuidIdx = headers.indexOf("uuid")
         val scryfallIdx = headers.indexOf("scryfallId")
         if (uuidIdx < 0 || scryfallIdx < 0) {
-            error("Colonne uuid/scryfallId mancanti in cardIdentifiers.csv")
+            error(tr("Colonne uuid/scryfallId mancanti in cardIdentifiers.csv", "Missing uuid/scryfallId columns in cardIdentifiers.csv"))
         }
 
         val batch = ArrayList<Pair<String, String>>(batchSize)

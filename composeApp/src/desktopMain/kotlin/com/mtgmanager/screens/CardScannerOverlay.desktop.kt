@@ -13,6 +13,7 @@ import com.mtgmanager.core.model.DeckSummary
 import com.mtgmanager.core.model.PriceMetric
 import com.mtgmanager.core.model.PriceStore
 import com.mtgmanager.core.model.SetRecord
+import com.mtgmanager.core.ui.i18n.t
 import com.mtgmanager.state.CardScannerState
 import com.mtgmanager.state.ScannerTargetMode
 
@@ -60,15 +61,18 @@ actual fun CardScannerOverlay(
 ) {
     AlertDialog(
         onDismissRequest = onKeepInMemoryAndClose,
-        title = { Text("Scanner Fotocamera") },
+        title = { Text(t("Scanner Fotocamera", "Camera Scanner")) },
         text = {
             Text(
-                "Lo scanner fotocamera è disponibile su Android. Da PC puoi importare rapidamente carte trascinando file .txt o .csv direttamente nella finestra.",
+                t(
+                    "Lo scanner fotocamera è disponibile su Android. Da PC puoi importare rapidamente carte trascinando file .txt o .csv direttamente nella finestra.",
+                    "Camera scanner is available on Android. On Desktop you can quickly import cards by dragging and dropping .txt or .csv files directly into the window.",
+                ),
             )
         },
         confirmButton = {
             TextButton(onClick = onKeepInMemoryAndClose) {
-                Text("Chiudi")
+                Text(t("Chiudi", "Close"))
             }
         },
     )

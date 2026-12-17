@@ -6,12 +6,15 @@ import kotlinx.serialization.Serializable
  * Magic: The Gathering WUBRG mana colors encoded as bitmask flags for O(1) SQLite & domain filtering.
  */
 @Serializable
-enum class ManaColor(val code: String, val bit: Int, val labelIt: String) {
-    WHITE("W", 1 shl 0, "Bianco"),
-    BLUE("U", 1 shl 1, "Blu"),
-    BLACK("B", 1 shl 2, "Nero"),
-    RED("R", 1 shl 3, "Rosso"),
-    GREEN("G", 1 shl 4, "Verde");
+enum class ManaColor(val code: String, val bit: Int, val labelIt: String, val labelEn: String) {
+    WHITE("W", 1 shl 0, "Bianco", "White"),
+    BLUE("U", 1 shl 1, "Blu", "Blue"),
+    BLACK("B", 1 shl 2, "Nero", "Black"),
+    RED("R", 1 shl 3, "Rosso", "Red"),
+    GREEN("G", 1 shl 4, "Verde", "Green");
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
 
     companion object {
         const val COLORLESS_MASK: Int = 0

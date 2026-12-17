@@ -2,6 +2,7 @@ package com.mtgmanager.core.network
 
 import com.mtgmanager.core.model.CatalogCardImportItem
 import com.mtgmanager.core.model.SetRecord
+import com.mtgmanager.core.model.tr
 import com.mtgmanager.core.network.dto.ScryfallBulkDataItemDto
 import com.mtgmanager.core.network.dto.ScryfallBulkDataListDto
 import com.mtgmanager.core.network.dto.ScryfallCardDto
@@ -86,7 +87,7 @@ class ScryfallApiClient(
             }.body()
         }
         return list.data.firstOrNull { it.type == type }
-            ?: error("Bulk data '$type' non trovato su Scryfall")
+            ?: error(tr("Bulk data '$type' non trovato su Scryfall", "Bulk data '$type' not found on Scryfall"))
     }
 
     suspend fun fetchAllSets(): List<SetRecord> {

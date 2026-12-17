@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mtgmanager.core.ui.i18n.t
 
 /**
  * A single jump target for [SectionJumpRail].
@@ -104,12 +105,13 @@ fun SectionJumpRail(
                     }
                 }
             }
+            val backToTopLabel = t("Torna su", "Back to top")
             RailButton(
-                tooltip = "Torna su",
+                tooltip = backToTopLabel,
                 selected = false,
                 onClick = onScrollToTop,
             ) {
-                Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = "Torna su", modifier = Modifier.size(20.dp))
+                Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = backToTopLabel, modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -150,16 +152,16 @@ private fun RailButton(
 
 /** Icon for well-known section titles produced by `CardSortAndGroupEngine`. */
 private fun sectionIconFor(title: String): ImageVector? = when (title) {
-    "Comandante" -> Icons.Outlined.WorkspacePremium
-    "Creature" -> Icons.Outlined.Pets
-    "Planeswalker" -> Icons.Outlined.Person
-    "Istantanei" -> Icons.Outlined.Bolt
-    "Stregonerie" -> Icons.Outlined.LocalFireDepartment
-    "Artefatti" -> Icons.Outlined.Build
-    "Incantesimi" -> Icons.Outlined.AutoAwesome
-    "Battaglie" -> Icons.Outlined.Shield
-    "Terre" -> Icons.Outlined.Landscape
-    "Altro" -> Icons.Outlined.Category
+    "Comandante", "Commander" -> Icons.Outlined.WorkspacePremium
+    "Creature", "Creatures" -> Icons.Outlined.Pets
+    "Planeswalker", "Planeswalkers" -> Icons.Outlined.Person
+    "Istantanei", "Instants" -> Icons.Outlined.Bolt
+    "Stregonerie", "Sorceries" -> Icons.Outlined.LocalFireDepartment
+    "Artefatti", "Artifacts" -> Icons.Outlined.Build
+    "Incantesimi", "Enchantments" -> Icons.Outlined.AutoAwesome
+    "Battaglie", "Battles" -> Icons.Outlined.Shield
+    "Terre", "Lands" -> Icons.Outlined.Landscape
+    "Altro", "Other" -> Icons.Outlined.Category
     "Sideboard" -> Icons.Outlined.Inventory2
     "Maybeboard" -> Icons.Outlined.Star
     else -> null
@@ -168,17 +170,18 @@ private fun sectionIconFor(title: String): ImageVector? = when (title) {
 /** Compact text fallback for sections without a dedicated icon (mana value, colour, rarity…). */
 private fun sectionShortLabel(title: String): String = when {
     title.startsWith("Costo ") -> title.removePrefix("Costo ")
-    title == "Bianco" -> "W"
-    title == "Blu" -> "U"
-    title == "Nero" -> "B"
-    title == "Rosso" -> "R"
-    title == "Verde" -> "G"
-    title == "Multicolore" -> "M"
-    title == "Incolore" -> "C"
-    title == "Mitica" -> "M"
-    title == "Rara" -> "R"
-    title == "Non Comune" -> "U"
-    title == "Comune" -> "C"
-    title.startsWith("Speciale") -> "S"
+    title.startsWith("Cost ") -> title.removePrefix("Cost ")
+    title == "Bianco" || title == "White" -> "W"
+    title == "Blu" || title == "Blue" -> "U"
+    title == "Nero" || title == "Black" -> "B"
+    title == "Rosso" || title == "Red" -> "R"
+    title == "Verde" || title == "Green" -> "G"
+    title == "Multicolore" || title == "Multicolor" -> "M"
+    title == "Incolore" || title == "Colorless" -> "C"
+    title == "Mitica" || title == "Mythic" -> "M"
+    title == "Rara" || title == "Rare" -> "R"
+    title == "Non Comune" || title == "Uncommon" -> "U"
+    title == "Comune" || title == "Common" -> "C"
+    title.startsWith("Speciale") || title.startsWith("Special") -> "S"
     else -> title.take(2)
 }

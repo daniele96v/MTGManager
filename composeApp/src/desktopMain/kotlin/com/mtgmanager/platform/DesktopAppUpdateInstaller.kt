@@ -1,5 +1,6 @@
 package com.mtgmanager.platform
 
+import com.mtgmanager.core.model.tr
 import java.awt.Desktop
 import java.net.URI
 
@@ -15,7 +16,12 @@ class DesktopAppUpdateInstaller(
         expectedVersionCode: Int,
         onProgress: (Float?) -> Unit,
     ): Result<AppInstallLaunchResult> = Result.failure(
-        UnsupportedOperationException("Usa il browser per scaricare l'installer Windows (.msi)."),
+        UnsupportedOperationException(
+            tr(
+                "Usa il browser per scaricare l'installer Windows (.msi).",
+                "Use your browser to download the Windows installer (.msi).",
+            ),
+        ),
     )
 
     override fun openDownloadUrl(url: String): Boolean = runCatching {

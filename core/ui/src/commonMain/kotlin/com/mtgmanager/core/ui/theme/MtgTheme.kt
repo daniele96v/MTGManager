@@ -7,7 +7,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.mtgmanager.core.model.AppAccentColor
+import com.mtgmanager.core.model.AppLocalization
 import com.mtgmanager.core.model.AppThemeMode
+import com.mtgmanager.core.model.ResolvedAppLanguage
+import com.mtgmanager.core.ui.i18n.LocalAppLanguage
 
 val LocalMtgExtendedColors = staticCompositionLocalOf { MtgDarkExtendedColors }
 
@@ -26,8 +29,10 @@ object MtgTheme {
 fun MtgManagerTheme(
     themeMode: AppThemeMode = AppThemeMode.DARK,
     accentColor: AppAccentColor = AppAccentColor.COBALT,
+    language: ResolvedAppLanguage = AppLocalization.current,
     content: @Composable () -> Unit,
 ) {
+    AppLocalization.setResolved(language)
     val systemDark = isSystemInDarkTheme()
     val useDark = when (themeMode) {
         AppThemeMode.DARK, AppThemeMode.OLED -> true
@@ -43,7 +48,10 @@ fun MtgManagerTheme(
     val colorScheme = baseColorScheme.withAccent(accentColor, isDark = useDark)
     val extendedColors = if (useDark) MtgDarkExtendedColors else MtgLightExtendedColors
 
-    CompositionLocalProvider(LocalMtgExtendedColors provides extendedColors) {
+    CompositionLocalProvider(
+        LocalMtgExtendedColors provides extendedColors,
+        LocalAppLanguage provides language,
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = MtgTypography,

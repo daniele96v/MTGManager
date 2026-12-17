@@ -46,6 +46,8 @@ import com.mtgmanager.core.model.AppDestination
 import com.mtgmanager.core.model.LocalMigrationChoice
 import com.mtgmanager.core.ui.adaptive.AdaptiveAppScaffold
 import com.mtgmanager.core.ui.components.ColorIdentityRow
+import com.mtgmanager.core.ui.i18n.currentAppLanguage
+import com.mtgmanager.core.ui.i18n.t
 import com.mtgmanager.core.ui.theme.MtgManagerTheme
 import com.mtgmanager.images.buildMtgImageLoader
 import com.mtgmanager.platform.getPlatformInfo
@@ -84,12 +86,18 @@ fun MtgManagerApp(
     val requestNotificationsThenRun = rememberNotificationPermissionRequester()
     val copyCardName: (String) -> Unit = { name ->
         copyToClipboard(name)
-        stateHolder.showBannerMessage("Copiato: $name")
+        val copiedPrefix = if (uiState.appLanguage.resolve() == com.mtgmanager.core.model.ResolvedAppLanguage.EN) {
+            "Copied"
+        } else {
+            "Copiato"
+        }
+        stateHolder.showBannerMessage("$copiedPrefix: $name")
     }
 
     MtgManagerTheme(
         themeMode = uiState.themeMode,
         accentColor = uiState.accentColor,
+        language = uiState.appLanguage.resolve(),
     ) {
         // Root Android Back fallback: when on a secondary tab with no inner detail open, return to Catalogo before exiting.
         PlatformBackHandler(enabled = uiState.currentDestination != AppDestination.CATALOG) {
@@ -177,7 +185,12 @@ fun MtgManagerApp(
                                 uiScope.launch {
                                     val savedPath = saveExportTextFile(export.first, export.second)
                                     if (savedPath != null) {
-                                        stateHolder.showBannerMessage("Esportato CSV: $savedPath")
+                                        val prefix = if (uiState.appLanguage.resolve() == com.mtgmanager.core.model.ResolvedAppLanguage.EN) {
+                                            "Exported CSV"
+                                        } else {
+                                            "Esportato CSV"
+                                        }
+                                        stateHolder.showBannerMessage("$prefix: $savedPath")
                                     }
                                 }
                             }
@@ -215,9 +228,19 @@ fun MtgManagerApp(
                                 val exported = stateHolder.buildDeckTxtForClipboard(deckId)
                                 if (exported != null) {
                                     copyToClipboard(exported.second)
-                                    stateHolder.showBannerMessage("Lista copiata negli appunti: ${exported.first}")
+                                    val msg = if (uiState.appLanguage.resolve() == com.mtgmanager.core.model.ResolvedAppLanguage.EN) {
+                                        "Decklist copied to clipboard: ${exported.first}"
+                                    } else {
+                                        "Lista copiata negli appunti: ${exported.first}"
+                                    }
+                                    stateHolder.showBannerMessage(msg)
                                 } else {
-                                    stateHolder.showBannerMessage("Questo mazzo è vuoto: nessuna carta da copiare.")
+                                    val msg = if (uiState.appLanguage.resolve() == com.mtgmanager.core.model.ResolvedAppLanguage.EN) {
+                                        "This deck is empty: nothing to copy."
+                                    } else {
+                                        "Questo mazzo è vuoto: nessuna carta da copiare."
+                                    }
+                                    stateHolder.showBannerMessage(msg)
                                 }
                             }
                         },
@@ -238,7 +261,12 @@ fun MtgManagerApp(
                                 uiScope.launch {
                                     val savedPath = saveExportTextFile(export.first, export.second)
                                     if (savedPath != null) {
-                                        stateHolder.showBannerMessage("Mazzo esportato: $savedPath")
+                                        val prefix = if (uiState.appLanguage.resolve() == com.mtgmanager.core.model.ResolvedAppLanguage.EN) {
+                                            "Deck exported"
+                                        } else {
+                                            "Mazzo esportato"
+                                        }
+                                        stateHolder.showBannerMessage("$prefix: $savedPath")
                                     }
                                 }
                             }
@@ -247,7 +275,12 @@ fun MtgManagerApp(
                         onCopyCardName = copyCardName,
                         onCopyRule0Summary = { summary ->
                             copyToClipboard(summary)
-                            stateHolder.showBannerMessage("Scheda Rule 0 copiata negli appunti!")
+                            val msg = if (uiState.appLanguage.resolve() == com.mtgmanager.core.model.ResolvedAppLanguage.EN) {
+                                "Rule 0 card copied to clipboard!"
+                            } else {
+                                "Scheda Rule 0 copiata negli appunti!"
+                            }
+                            stateHolder.showBannerMessage(msg)
                         },
                         onOpenBuildCollectionDeck = stateHolder::openBuildCollectionDeckPlan,
                         onOpenReconcileCollectionDeck = stateHolder::openCollectionDeckDiff,
@@ -262,6 +295,7 @@ fun MtgManagerApp(
                         platformInfo = platformInfo,
                         onThemeModeSelected = stateHolder::updateThemeMode,
                         onAccentColorSelected = stateHolder::updateAccentColor,
+                        onLanguageSelected = stateHolder::updateAppLanguage,
                         onPriceStoreSelected = stateHolder::updatePriceStore,
                         onCurrencySelected = stateHolder::updateDisplayCurrency,
                         onPriceMetricSelected = stateHolder::updatePriceMetric,
@@ -289,7 +323,12 @@ fun MtgManagerApp(
                                 if (export != null) {
                                     val saved = saveExportTextFile(export.first, export.second)
                                     if (saved != null) {
-                                        stateHolder.showBannerMessage("Backup salvato: $saved")
+                                        val prefix = if (uiState.appLanguage.resolve() == com.mtgmanager.core.model.ResolvedAppLanguage.EN) {
+                                            "Backup saved"
+                                        } else {
+                                            "Backup salvato"
+                                        }
+                                        stateHolder.showBannerMessage("$prefix: $saved")
                                     }
                                 }
                             }
@@ -333,11 +372,14 @@ fun MtgManagerApp(
                                 modifier = Modifier.size(48.dp),
                             )
                             Text(
-                                text = "Rilascia qui il file .txt o .csv",
+                                text = t("Rilascia qui il file .txt o .csv", "Drop .txt or .csv file here"),
                                 style = MaterialTheme.typography.titleLarge,
                             )
                             Text(
-                                text = "Riconoscimento automatico di mazzi (Arena/Moxfield/Archidekt) e raccoglitori (ManaBox CSV).",
+                                text = t(
+                                    "Riconoscimento automatico di mazzi (Arena/Moxfield/Archidekt) e raccoglitori (CSV).",
+                                    "Automatic detection of decklists (Arena/Moxfield/Archidekt) and binders (Collection CSV).",
+                                ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -361,7 +403,12 @@ fun MtgManagerApp(
                             modifier = Modifier.padding(20.dp),
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
-                            Text("Analisi e corrispondenza carte nel catalogo offline…")
+                            Text(
+                                t(
+                                    "Analisi e corrispondenza carte nel catalogo offline…",
+                                    "Parsing and matching cards against the offline catalog…",
+                                ),
+                            )
                         }
                     }
                 }
@@ -370,7 +417,10 @@ fun MtgManagerApp(
             // Status toast banner (auto-dismisses after a few seconds; X still closes immediately)
             LaunchedEffect(uiState.importStatusBanner) {
                 val msg = uiState.importStatusBanner ?: return@LaunchedEffect
-                val durationMs = if (msg.startsWith("Errore", ignoreCase = true)) 5500L else 3200L
+                val durationMs = if (
+                    msg.startsWith("Errore", ignoreCase = true) ||
+                    msg.startsWith("Error", ignoreCase = true)
+                ) 5500L else 3200L
                 delay(durationMs)
                 if (uiState.importStatusBanner == msg) {
                     stateHolder.clearImportStatusBanner()
@@ -394,7 +444,7 @@ fun MtgManagerApp(
                     ) {
                         Text(text = banner, style = MaterialTheme.typography.labelLarge)
                         IconButton(onClick = stateHolder::clearImportStatusBanner, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Outlined.Close, contentDescription = "Chiudi", modifier = Modifier.size(16.dp))
+                            Icon(Icons.Outlined.Close, contentDescription = t("Chiudi", "Close"), modifier = Modifier.size(16.dp))
                         }
                     }
                 }
@@ -546,7 +596,7 @@ fun MtgManagerApp(
         uiState.pendingDisassembleDeckId?.let { deckId ->
             val deckName = uiState.deckSummaries.firstOrNull { it.deck.id == deckId }?.deck?.name
                 ?: uiState.collectionOverview.binders.firstOrNull { it.binder.linkedDeckId == deckId }?.binder?.name
-                ?: "Mazzo"
+                ?: t("Mazzo", "Deck")
             DisassembleCollectionDeckDialog(
                 deckName = deckName,
                 regularBinders = uiState.collectionOverview.binders.filter { it.binder.isRegularBinder },
@@ -566,7 +616,7 @@ fun MtgManagerApp(
                 onDismissRequest = {
                     stateHolder.completeCloudMigration(LocalMigrationChoice.MERGE_LOCAL_AND_CLOUD)
                 },
-                title = { Text("Allineamento dati dispositivo ↔ Cloud") },
+                title = { Text(t("Allineamento dati dispositivo ↔ Cloud", "Device ↔ Cloud Data Sync")) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Surface(
@@ -579,12 +629,12 @@ fun MtgManagerApp(
                                 modifier = Modifier.padding(12.dp),
                             ) {
                                 Text(
-                                    text = "Su questo dispositivo: ${uiState.cloudSyncStatus.localDataSummary ?: "dati locali"}",
+                                    text = "${t("Su questo dispositivo", "On this device")}: ${uiState.cloudSyncStatus.localDataSummary ?: t("dati locali", "local data")}",
                                     style = MaterialTheme.typography.labelLarge,
                                 )
                                 uiState.cloudSyncStatus.cloudDataSummary?.let { cloudInfo ->
                                     Text(
-                                        text = "Sul Cloud: $cloudInfo",
+                                        text = "${t("Sul Cloud", "In the Cloud")}: $cloudInfo",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.primary,
                                     )
@@ -592,11 +642,17 @@ fun MtgManagerApp(
                             }
                         }
                         Text(
-                            text = "Vuoi fondere (unire) i dati di questo dispositivo con quelli del Cloud, così da mantenere sia le carte dei raccoglitori che tutti i mazzi su entrambi?",
+                            text = t(
+                                "Vuoi fondere (unire) i dati di questo dispositivo con quelli del Cloud, così da mantenere sia le carte dei raccoglitori che tutti i mazzi su entrambi?",
+                                "Do you want to merge this device's data with the Cloud so both your binders and decks stay on all devices?",
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         Text(
-                            text = "In alternativa puoi scartare i dati locali e scaricare solo quelli del Cloud.",
+                            text = t(
+                                "In alternativa puoi scartare i dati locali e scaricare solo quelli del Cloud.",
+                                "Alternatively, you can discard local data and download only Cloud data.",
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -608,7 +664,7 @@ fun MtgManagerApp(
                             stateHolder.completeCloudMigration(LocalMigrationChoice.MERGE_LOCAL_AND_CLOUD)
                         },
                     ) {
-                        Text("Unisci entrambi (Consigliato)")
+                        Text(t("Unisci entrambi (Consigliato)", "Merge both (Recommended)"))
                     }
                 },
                 dismissButton = {
@@ -617,7 +673,7 @@ fun MtgManagerApp(
                             stateHolder.completeCloudMigration(LocalMigrationChoice.KEEP_CLOUD_ONLY)
                         },
                     ) {
-                        Text("Usa solo Cloud")
+                        Text(t("Usa solo Cloud", "Use Cloud only"))
                     }
                 },
             )
@@ -632,15 +688,20 @@ fun MtgManagerApp(
                     if (!updateState.isDownloading) stateHolder.dismissAppUpdateDialog()
                 },
                 title = {
-                    Text("Aggiornamento disponibile (v${availableUpdate.versionName})")
+                    Text(t("Aggiornamento disponibile (v${availableUpdate.versionName})", "Update available (v${availableUpdate.versionName})"))
                 },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
                             text = buildString {
-                                append("È disponibile una nuova versione di MTGManager")
+                                append(t("È disponibile una nuova versione di MTGManager", "A new version of MTGManager is available"))
                                 if (updateState.currentVersionName.isNotBlank()) {
-                                    append(" (installata: v${updateState.currentVersionName} → nuova: v${availableUpdate.versionName}).")
+                                    append(
+                                        t(
+                                            " (installata: v${updateState.currentVersionName} → nuova: v${availableUpdate.versionName}).",
+                                            " (installed: v${updateState.currentVersionName} → new: v${availableUpdate.versionName}).",
+                                        ),
+                                    )
                                 } else {
                                     append(".")
                                 }
@@ -669,14 +730,14 @@ fun MtgManagerApp(
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 Text(
-                                    text = "Download APK in corso… $pct%",
+                                    text = "${t("Download APK in corso…", "Downloading APK…")} $pct%",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                             } else {
                                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                                 Text(
-                                    text = "Download APK in corso…",
+                                    text = t("Download APK in corso…", "Downloading APK…"),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
@@ -704,7 +765,7 @@ fun MtgManagerApp(
                         enabled = !updateState.isDownloading,
                         onClick = stateHolder::startAppUpdateInstall,
                     ) {
-                        Text(if (platformInfo.isDesktop) "Scarica aggiornamento" else "Aggiorna ora")
+                        Text(if (platformInfo.isDesktop) t("Scarica aggiornamento", "Download update") else t("Aggiorna ora", "Update now"))
                     }
                 },
                 dismissButton = {
@@ -721,7 +782,7 @@ fun MtgManagerApp(
                             enabled = !updateState.isDownloading,
                             onClick = stateHolder::dismissAppUpdateDialog,
                         ) {
-                            Text("Più tardi")
+                            Text(t("Più tardi", "Later"))
                         }
                     }
                 },
@@ -729,19 +790,23 @@ fun MtgManagerApp(
         }
 
         uiState.pendingLocalBackupRestore?.let { (fileName, archive) ->
+            val lang = currentAppLanguage()
             AlertDialog(
                 onDismissRequest = stateHolder::dismissPendingLocalBackupRestore,
-                title = { Text("Ripristina Backup Locale") },
+                title = { Text(t("Ripristina Backup Locale", "Restore Local Backup")) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("File: $fileName", style = MaterialTheme.typography.titleSmall)
                         Text(
-                            text = "Contenuto: ${archive.summaryIt()}",
+                            text = "${t("Contenuto", "Contents")}: ${archive.localizedSummary(lang)}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )
                         Text(
-                            text = "Scegli se unire i dati del backup con quelli attuali (consigliato) oppure sostituire completamente i dati locali.",
+                            text = t(
+                                "Scegli se unire i dati del backup con quelli attuali (consigliato) oppure sostituire completamente i dati locali.",
+                                "Choose whether to merge backup data with existing local data (recommended) or replace all local data.",
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -749,16 +814,16 @@ fun MtgManagerApp(
                 },
                 confirmButton = {
                     TextButton(onClick = { stateHolder.confirmLocalBackupRestore(mergeWithExisting = true) }) {
-                        Text("Unisci")
+                        Text(t("Unisci", "Merge"))
                     }
                 },
                 dismissButton = {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         TextButton(onClick = stateHolder::dismissPendingLocalBackupRestore) {
-                            Text("Annulla")
+                            Text(t("Annulla", "Cancel"))
                         }
                         TextButton(onClick = { stateHolder.confirmLocalBackupRestore(mergeWithExisting = false) }) {
-                            Text("Sostituisci tutto", color = MaterialTheme.colorScheme.error)
+                            Text(t("Sostituisci tutto", "Replace all"), color = MaterialTheme.colorScheme.error)
                         }
                     }
                 },
@@ -806,13 +871,13 @@ private fun QuickSearchDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Ricerca Rapida") },
+        title = { Text(t("Ricerca Rapida", "Quick Search")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = localQuery,
                     onValueChange = { localQuery = it },
-                    placeholder = { Text("Digita nome carta, testo Oracle o set…") },
+                    placeholder = { Text(t("Digita nome carta, testo Oracle o set…", "Type card name, Oracle text, or set…")) },
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
@@ -842,12 +907,12 @@ private fun QuickSearchDialog(
         },
         confirmButton = {
             TextButton(onClick = { onSubmitSearch(localQuery) }) {
-                Text("Cerca nel catalogo")
+                Text(t("Cerca nel catalogo", "Search catalog"))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Chiudi")
+                Text(t("Chiudi", "Close"))
             }
         },
     )

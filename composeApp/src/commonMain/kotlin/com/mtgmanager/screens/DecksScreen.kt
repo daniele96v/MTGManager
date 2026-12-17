@@ -151,17 +151,23 @@ import com.mtgmanager.core.ui.components.GridSizeSelector
 import com.mtgmanager.core.ui.components.LegalityBadge
 import com.mtgmanager.core.ui.components.ManaCurveChart
 import com.mtgmanager.core.ui.components.ProxyBadge
+import com.mtgmanager.core.ui.i18n.currentAppLanguage
+import com.mtgmanager.core.ui.i18n.t
 import com.mtgmanager.core.ui.theme.MtgTheme
 import com.mtgmanager.platform.PlatformBackHandler
 import kotlin.math.roundToInt
 
-private enum class DeckDetailTab(val labelIt: String) {
-    LIST("Carte"),
-    REPORT("Report"),
-    EDHREC("EDHREC"),
-    COMBOS("Combo"),
-    STATS("Statistiche"),
-    HAND("Mano"),
+private enum class DeckDetailTab(val labelIt: String, val labelEn: String) {
+    LIST("Carte", "Cards"),
+    REPORT("Report", "Report"),
+    EDHREC("EDHREC", "EDHREC"),
+    COMBOS("Combo", "Combos"),
+    STATS("Statistiche", "Stats"),
+    HAND("Mano", "Hand"),
+    ;
+
+    fun localizedLabel(lang: com.mtgmanager.core.model.ResolvedAppLanguage): String =
+        if (lang == com.mtgmanager.core.model.ResolvedAppLanguage.EN) labelEn else labelIt
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -278,7 +284,7 @@ fun DecksScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Mazzi",
+                            text = t("Mazzi", "Decks"),
                             style = if (widthClass.supportsMasterDetail) {
                                 MaterialTheme.typography.headlineMedium
                             } else {
@@ -287,7 +293,7 @@ fun DecksScreen(
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = "${deckSummaries.size} mazzi",
+                            text = t("${deckSummaries.size} mazzi", "${deckSummaries.size} decks"),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -303,7 +309,7 @@ fun DecksScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.CameraAlt,
-                                    contentDescription = "Scansiona carta nel mazzo",
+                                    contentDescription = t("Scansiona carta nel mazzo", "Scan card into deck"),
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(20.dp),
                                 )
@@ -315,7 +321,7 @@ fun DecksScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.UploadFile,
-                                contentDescription = "Importa mazzo TXT/CSV",
+                                contentDescription = t("Importa mazzo TXT/CSV", "Import deck TXT/CSV"),
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -330,7 +336,7 @@ fun DecksScreen(
                                     } else {
                                         Icons.Outlined.GridView
                                     },
-                                    contentDescription = if (isDeckArtGrid) "Vista lista" else "Vista griglia",
+                                    contentDescription = if (isDeckArtGrid) t("Vista lista", "List view") else t("Vista griglia", "Grid view"),
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
@@ -343,7 +349,7 @@ fun DecksScreen(
                         ) {
                             Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Nuovo", style = MaterialTheme.typography.labelLarge)
+                            Text(t("Nuovo", "New"), style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -355,7 +361,7 @@ fun DecksScreen(
                     onValueChange = { deckListSearch = it },
                     placeholder = {
                         Text(
-                            text = "Cerca mazziâ€¦",
+                            text = t("Cerca mazzi…", "Search decks…"),
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                         )
@@ -375,7 +381,7 @@ fun DecksScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Close,
-                                    contentDescription = "Pulisci ricerca",
+                                    contentDescription = t("Pulisci ricerca", "Clear search"),
                                     modifier = Modifier.size(16.dp),
                                 )
                             }
@@ -407,24 +413,24 @@ fun DecksScreen(
                             modifier = Modifier.size(34.dp),
                         )
                         if (deckSummaries.isEmpty()) {
-                            Text("Nessun mazzo", style = MaterialTheme.typography.titleMedium)
+                            Text(t("Nessun mazzo", "No decks"), style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = "Crea un mazzo o trascina qui un file .txt/.csv per importarlo automaticamente.",
+                                text = t("Crea un mazzo o trascina qui un file .txt/.csv per importarlo automaticamente.", "Create a deck or drag and drop a .txt/.csv file here to import it automatically."),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Button(onClick = { showDeckEditor = true }) {
-                                Text("Crea mazzo")
+                                Text(t("Crea mazzo", "Create deck"))
                             }
                         } else {
-                            Text("Nessun risultato", style = MaterialTheme.typography.titleMedium)
+                            Text(t("Nessun risultato", "No results"), style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = "Nessun mazzo corrisponde a \"$deckListSearch\".",
+                                text = t("Nessun mazzo corrisponde a \"$deckListSearch\".", "No decks match \"$deckListSearch\"."),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             TextButton(onClick = { deckListSearch = "" }) {
-                                Text("Mostra tutti i mazzi")
+                                Text(t("Mostra tutti i mazzi", "Show all decks"))
                             }
                         }
                     }
@@ -546,13 +552,14 @@ fun DecksScreen(
                 } else {
                     null
                 }
-                val validationIssues = remember(effectiveDeck.deck.format, selectedDeckCards) {
+                val lang = currentAppLanguage()
+                val validationIssues = remember(effectiveDeck.deck.format, selectedDeckCards, lang) {
                     DeckRuleValidator.validate(effectiveDeck.deck.format, selectedDeckCards)
                 }
                 val stats = remember(selectedDeckCards, currency) {
                     DeckStatsCalculator.calculate(selectedDeckCards, currency)
                 }
-                val roleAnalysis = remember(effectiveDeck.deck.format, selectedDeckCards) {
+                val roleAnalysis = remember(effectiveDeck.deck.format, selectedDeckCards, lang) {
                     DeckRoleAnalyzer.analyze(effectiveDeck.deck.format, selectedDeckCards)
                 }
                 val edhrecProfile = edhrecCommanderProfiles[effectiveDeck.deck.id]
@@ -567,6 +574,7 @@ fun DecksScreen(
                     roleAnalysis,
                     deckAnalysis,
                     edhrecProfile,
+                    lang,
                 ) {
                     DeckPowerProfileAnalyzer.analyze(
                         deckName = effectiveDeck.deck.name,
@@ -589,7 +597,7 @@ fun DecksScreen(
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = titleMod) {
                             if (!widthClass.supportsMasterDetail) {
                                 IconButton(onClick = { onSelectDeck(null) }) {
-                                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Indietro")
+                                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = t("Indietro", "Back"))
                                 }
                             }
                             Column(modifier = Modifier.weight(1f)) {
@@ -608,7 +616,7 @@ fun DecksScreen(
                                     ColorIdentityRow(colorIdentityMask = effectiveDeck.deck.colorIdentityMask, pipSize = 16.dp)
                                 }
                                 Text(
-                                    text = "${effectiveDeck.deck.format.displayName} Â· ${stats.mainCount + stats.commanderCount}/${effectiveDeck.deck.format.minDeckSize} carte Â· ${MoneyFormatter.format(stats.estimatedValue, currency)}",
+                                    text = t("${effectiveDeck.deck.format.displayName} · ${stats.mainCount + stats.commanderCount}/${effectiveDeck.deck.format.minDeckSize} carte · ${MoneyFormatter.format(stats.estimatedValue, currency)}", "${effectiveDeck.deck.format.displayName} · ${stats.mainCount + stats.commanderCount}/${effectiveDeck.deck.format.minDeckSize} cards · ${MoneyFormatter.format(stats.estimatedValue, currency)}"),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -629,7 +637,7 @@ fun DecksScreen(
                                 IconButton(onClick = onOpenScanner) {
                                     Icon(
                                         imageVector = Icons.Outlined.CameraAlt,
-                                        contentDescription = "Scansiona carta nel mazzo",
+                                        contentDescription = t("Scansiona carta nel mazzo", "Scan card into deck"),
                                         tint = MaterialTheme.colorScheme.primary,
                                     )
                                 }
@@ -644,18 +652,18 @@ fun DecksScreen(
                             ) {
                                 Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.size(4.dp))
-                                Text("Carta")
+                                Text(t("Carta", "Card"))
                             }
                             Box {
                                 IconButton(onClick = { showOverflowMenu = true }) {
-                                    Icon(Icons.Outlined.MoreVert, contentDescription = "Altre azioni mazzo")
+                                    Icon(Icons.Outlined.MoreVert, contentDescription = t("Altre azioni mazzo", "More deck actions"))
                                 }
                                 DropdownMenu(
                                     expanded = showOverflowMenu,
                                     onDismissRequest = { showOverflowMenu = false },
                                 ) {
                                     DropdownMenuItem(
-                                        text = { Text("Importa TXT/CSV") },
+                                        text = { Text(t("Importa TXT/CSV", "Import TXT/CSV")) },
                                         leadingIcon = { Icon(Icons.Outlined.UploadFile, contentDescription = null) },
                                         onClick = {
                                             showOverflowMenu = false
@@ -664,7 +672,7 @@ fun DecksScreen(
                                     )
                                     if (selectedDeckCards.isNotEmpty()) {
                                         DropdownMenuItem(
-                                            text = { Text("Esporta lista TXT") },
+                                            text = { Text(t("Esporta lista TXT", "Export TXT list")) },
                                             leadingIcon = { Icon(Icons.Outlined.Download, contentDescription = null) },
                                             onClick = {
                                                 showOverflowMenu = false
@@ -673,7 +681,7 @@ fun DecksScreen(
                                         )
                                     }
                                     DropdownMenuItem(
-                                        text = { Text("Controlla legalitÃ ") },
+                                        text = { Text(t("Controlla legalità", "Check legality")) },
                                         leadingIcon = { Icon(Icons.Outlined.Refresh, contentDescription = null) },
                                         onClick = {
                                             showOverflowMenu = false
@@ -681,7 +689,7 @@ fun DecksScreen(
                                         },
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Modifica nome / formato") },
+                                        text = { Text(t("Modifica nome / formato", "Edit name / format")) },
                                         leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
                                         onClick = {
                                             showOverflowMenu = false
@@ -691,7 +699,7 @@ fun DecksScreen(
                                     DropdownMenuItem(
                                         text = {
                                             Text(
-                                                text = if (effectiveDeck.isBuiltInCollection) "Elimina (smonta prima)" else "Elimina mazzo",
+                                                text = if (effectiveDeck.isBuiltInCollection) t("Elimina (smonta prima)", "Delete (disassemble first)") else t("Elimina mazzo", "Delete deck"),
                                                 color = MaterialTheme.colorScheme.error,
                                             )
                                         },
@@ -776,7 +784,7 @@ fun DecksScreen(
                                     modifier = Modifier.clickable { activeTab = DeckDetailTab.COMBOS },
                                 ) {
                                     Text(
-                                        text = "$comboCount Combo",
+                                        text = if (comboCount == 1) "1 Combo" else t("$comboCount Combo", "$comboCount Combos"),
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -791,7 +799,7 @@ fun DecksScreen(
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Text(
-                                    text = "Solo lista digitale",
+                                    text = t("Solo lista digitale", "Digital list only"),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -800,7 +808,7 @@ fun DecksScreen(
                                     enabled = selectedDeckCards.isNotEmpty(),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                 ) {
-                                    Text("Monta in Collezione")
+                                    Text(t("Monta in Collezione", "Build in Collection"))
                                 }
                             } else {
                                 CollectionDeckStatusBadge(mismatchCount = effectiveDeck.collectionMismatchCount)
@@ -814,7 +822,7 @@ fun DecksScreen(
                                     ) {
                                         Icon(Icons.Outlined.Sync, contentDescription = null, modifier = Modifier.size(15.dp))
                                         Spacer(modifier = Modifier.size(4.dp))
-                                        Text("Riconcilia")
+                                        Text(t("Riconcilia", "Reconcile"))
                                     }
                                 }
                                 effectiveDeck.linkedBinderId?.let { binderId ->
@@ -822,14 +830,14 @@ fun DecksScreen(
                                         onClick = { onOpenLinkedDeckBinder(binderId) },
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                     ) {
-                                        Text("Apri in Collezione")
+                                        Text(t("Apri in Collezione", "Open in Collection"))
                                     }
                                 }
                                 TextButton(
                                     onClick = { onOpenDisassembleCollectionDeck(effectiveDeck.deck.id) },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                 ) {
-                                    Text("Smonta")
+                                    Text(t("Smonta", "Disassemble"))
                                 }
                             }
                         }
@@ -848,10 +856,10 @@ fun DecksScreen(
                             val tabLabel = when (tab) {
                                 DeckDetailTab.COMBOS -> {
                                     val count = deckAnalysis?.includedCombos?.size ?: 0
-                                    if (count > 0) "Combo ($count)" else "Combo"
+                                    if (count > 0) "${tab.localizedLabel(lang)} ($count)" else tab.localizedLabel(lang)
                                 }
 
-                                else -> tab.labelIt
+                                else -> tab.localizedLabel(lang)
                             }
                             Tab(
                                 selected = activeTab == tab,
@@ -961,7 +969,7 @@ fun DecksScreen(
             } else {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Text(
-                        text = "Seleziona o crea un mazzo per aprire il Deck Builder.",
+                        text = t("Seleziona o crea un mazzo per aprire il Deck Builder.", "Select or create a deck to open the Deck Builder."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1008,15 +1016,18 @@ fun DecksScreen(
     deckPendingDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { deckPendingDelete = null },
-            title = { Text("Eliminare mazzo?") },
+            title = { Text(t("Eliminare mazzo?", "Delete deck?")) },
             text = {
                 Text(
-                    "Vuoi eliminare definitivamente \"${target.deck.name}\" (${target.mainCardCount + target.commanderCount} carte)? L'operazione non intacca le carte nella tua Collezione.",
+                    t(
+                        "Vuoi eliminare definitivamente \"${target.deck.name}\" (${target.mainCardCount + target.commanderCount} carte)? L'operazione non intacca le carte nella tua Collezione.",
+                        "Permanently delete \"${target.deck.name}\" (${target.mainCardCount + target.commanderCount} cards)? This will not affect the cards in your Collection.",
+                    ),
                 )
             },
             dismissButton = {
                 TextButton(onClick = { deckPendingDelete = null }) {
-                    Text("Annulla")
+                    Text(t("Annulla", "Cancel"))
                 }
             },
             confirmButton = {
@@ -1026,7 +1037,7 @@ fun DecksScreen(
                         deckPendingDelete = null
                     },
                 ) {
-                    Text("Elimina")
+                    Text(t("Elimina", "Delete"))
                 }
             },
         )
@@ -1071,6 +1082,7 @@ private fun DeckCardListTab(
     onCopyRule0Summary: (String) -> Unit = onCopyCardName,
     onOpenAddCard: () -> Unit,
 ) {
+    val lang = currentAppLanguage()
     val ext = MtgTheme.extendedColors
     val filteredCards = remember(cards, inDeckFilter) {
         if (inDeckFilter.isBlank()) {
@@ -1082,7 +1094,7 @@ private fun DeckCardListTab(
             }
         }
     }
-    val sections = remember(filteredCards, groupBy, sortBy, sortAscending) {
+    val sections = remember(filteredCards, groupBy, sortBy, sortAscending, lang) {
         CardSortAndGroupEngine.groupAndSortDeckCards(
             cards = filteredCards,
             groupBy = groupBy,
@@ -1109,13 +1121,13 @@ private fun DeckCardListTab(
                     selected = isGridView,
                     onClick = { onToggleGridView(true) },
                     leadingIcon = { Icon(Icons.Outlined.GridView, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    label = { Text("Griglia") },
+                    label = { Text(t("Griglia", "Grid")) },
                 )
                 FilterChip(
                     selected = !isGridView,
                     onClick = { onToggleGridView(false) },
                     leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ViewList, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    label = { Text("Lista") },
+                    label = { Text(t("Lista", "List")) },
                 )
 
                 if (isGridView) {
@@ -1133,7 +1145,7 @@ private fun DeckCardListTab(
                 CardGroupBySelector(
                     selected = groupBy,
                     options = DeckGroupByOption.entries,
-                    labelFor = { it.labelIt },
+                    labelFor = { it.localizedLabel(lang) },
                     isHighlighted = groupBy != DeckGroupByOption.NONE,
                     onSelect = onGroupByChange,
                 )
@@ -1141,12 +1153,12 @@ private fun DeckCardListTab(
                 OutlinedTextField(
                     value = inDeckFilter,
                     onValueChange = onInDeckFilterChange,
-                    placeholder = { Text("Filtra nel mazzoâ€¦", style = MaterialTheme.typography.bodyMedium) },
+                    placeholder = { Text(t("Filtra nel mazzo…", "Filter in deck…"), style = MaterialTheme.typography.bodyMedium) },
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     trailingIcon = if (inDeckFilter.isNotEmpty()) {
                         {
                             IconButton(onClick = { onInDeckFilterChange("") }, modifier = Modifier.size(20.dp)) {
-                                Icon(Icons.Outlined.Close, contentDescription = "Pulisci", modifier = Modifier.size(14.dp))
+                                Icon(Icons.Outlined.Close, contentDescription = t("Pulisci", "Clear"), modifier = Modifier.size(14.dp))
                             }
                         }
                     } else null,
@@ -1164,11 +1176,11 @@ private fun DeckCardListTab(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text("Nessuna carta nel mazzo.", style = MaterialTheme.typography.titleSmall)
+                    Text(t("Nessuna carta nel mazzo.", "No cards in deck."), style = MaterialTheme.typography.titleSmall)
                     Button(onClick = onOpenAddCard) {
                         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.size(6.dp))
-                        Text("Aggiungi carte dal Catalogo")
+                        Text(t("Aggiungi carte dal Catalogo", "Add cards from Catalog"))
                     }
                 }
             }
@@ -1265,8 +1277,8 @@ private fun DeckCardListTab(
                             imageUrl = item.imageUriNormal ?: item.imageUriSmall,
                             subtitle = listOfNotNull(
                                 item.setCode,
-                                if (item.ownedQuantity > 0) "In coll: ${item.ownedQuantity}x" else null,
-                            ).joinToString(" Â· "),
+                                if (item.ownedQuantity > 0) t("In coll: ${item.ownedQuantity}x", "Owned: ${item.ownedQuantity}x") else null,
+                            ).joinToString(" · "),
                             priceAmount = item.totalPrice,
                             priceCurrency = item.priceCurrency,
                             quantity = item.entry.totalQuantity,
@@ -1357,19 +1369,19 @@ private fun DeckValidationBanner(
         ) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "Controllo Regole ${deck.format.displayName} (${issues.size})",
+                    text = t("Controllo Regole ${deck.format.displayName} (${issues.size})", "${deck.format.displayName} Rules Check (${issues.size})"),
                     style = MaterialTheme.typography.titleSmall,
                     color = if (hasError) ext.bannedFg else ext.restrictedFg,
                 )
                 SelectionContainer {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         issues.take(6).forEach { issue ->
-                            Text("â€¢ ${issue.message}", style = MaterialTheme.typography.bodyMedium)
+                            Text("• ${issue.message}", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
                 if (issues.size > 6) {
-                    Text("â€¦ e altri ${issues.size - 6} avvisi", style = MaterialTheme.typography.labelSmall)
+                    Text(t("… e altri ${issues.size - 6} avvisi", "… and ${issues.size - 6} more warnings"), style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -1386,7 +1398,7 @@ private fun DeckValidationBanner(
             ) {
                 Icon(Icons.Outlined.CheckCircleOutline, contentDescription = null, tint = ext.legalFg, modifier = Modifier.size(18.dp))
                 Text(
-                    text = "Mazzo valido per ${deck.format.displayName}!",
+                    text = t("Mazzo valido per ${deck.format.displayName}!", "Deck legal for ${deck.format.displayName}!"),
                     style = MaterialTheme.typography.titleSmall,
                     color = ext.legalFg,
                 )
@@ -1403,6 +1415,7 @@ private fun LegalityAlertsBox(
     onDismissAllAlerts: () -> Unit,
 ) {
     val ext = MtgTheme.extendedColors
+    val lang = currentAppLanguage()
     var expanded by remember { mutableStateOf(false) }
 
     Surface(
@@ -1429,7 +1442,7 @@ private fun LegalityAlertsBox(
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
-                    text = "Alert LegalitÃ  (${alerts.size})",
+                    text = t("Alert Legalità (${alerts.size})", "Legality Alerts (${alerts.size})"),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = ext.bannedFg,
@@ -1443,14 +1456,14 @@ private fun LegalityAlertsBox(
                     modifier = Modifier.height(28.dp),
                 ) {
                     Text(
-                        text = "Chiudi tutti",
+                        text = t("Chiudi tutti", "Dismiss all"),
                         style = MaterialTheme.typography.labelMedium,
                         color = ext.bannedFg,
                     )
                 }
                 Icon(
                     imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                    contentDescription = if (expanded) "Comprimi alert" else "Espandi alert",
+                    contentDescription = if (expanded) t("Comprimi alert", "Collapse alerts") else t("Espandi alert", "Expand alerts"),
                     tint = ext.bannedFg,
                     modifier = Modifier.size(18.dp),
                 )
@@ -1474,19 +1487,19 @@ private fun LegalityAlertsBox(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "${alert.format.displayName}: ${alert.previousStatus.labelIt} â†’ ${alert.newStatus.labelIt}",
+                                text = "${alert.format.displayName}: ${alert.previousStatus.localizedLabel(lang)} → ${alert.newStatus.localizedLabel(lang)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         IconButton(onClick = { onDismissAlert(alert.id) }, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Outlined.Close, contentDescription = "Chiudi alert", modifier = Modifier.size(16.dp))
+                            Icon(Icons.Outlined.Close, contentDescription = t("Chiudi alert", "Dismiss alert"), modifier = Modifier.size(16.dp))
                         }
                     }
                 }
                 if (alerts.size > 15) {
                     Text(
-                        text = "â€¦ e altri ${alerts.size - 15} alert",
+                        text = t("… e altri ${alerts.size - 15} alert", "… and ${alerts.size - 15} more alerts"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1511,7 +1524,7 @@ private fun DeckQuickActionsMenu(
         onDismissRequest = onDismiss,
     ) {
         DropdownMenuItem(
-            text = { Text("Duplica mazzo") },
+            text = { Text(t("Duplica mazzo", "Duplicate deck")) },
             leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
             onClick = {
                 onDismiss()
@@ -1519,7 +1532,7 @@ private fun DeckQuickActionsMenu(
             },
         )
         DropdownMenuItem(
-            text = { Text("Copia lista (TXT)") },
+            text = { Text(t("Copia lista (TXT)", "Copy list (TXT)")) },
             leadingIcon = { Icon(Icons.Outlined.Description, contentDescription = null) },
             onClick = {
                 onDismiss()
@@ -1527,7 +1540,7 @@ private fun DeckQuickActionsMenu(
             },
         )
         DropdownMenuItem(
-            text = { Text("Rinomina / Formato") },
+            text = { Text(t("Rinomina / Formato", "Rename / Format")) },
             leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
             onClick = {
                 onDismiss()
@@ -1538,7 +1551,7 @@ private fun DeckQuickActionsMenu(
         DropdownMenuItem(
             text = {
                 Text(
-                    text = if (isBuiltInCollection) "Smonta per eliminare" else "Elimina mazzo",
+                    text = if (isBuiltInCollection) t("Smonta per eliminare", "Disassemble to delete") else t("Elimina mazzo", "Delete deck"),
                     color = MaterialTheme.colorScheme.error,
                 )
             },
@@ -1709,7 +1722,7 @@ private fun DeckArtGridCard(
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             Text(
-                                text = "$shortFormat Â· $totalCards",
+                                text = "$shortFormat · $totalCards",
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
                                 color = Color.White.copy(alpha = 0.84f),
                                 maxLines = 1,
@@ -1726,9 +1739,9 @@ private fun DeckArtGridCard(
                             ) {
                                 Text(
                                     text = if (summary.collectionMismatchCount > 0) {
-                                        "In Coll. (${summary.collectionMismatchCount}!)"
+                                        t("In Coll. (${summary.collectionMismatchCount}!)", "In Coll. (${summary.collectionMismatchCount}!)")
                                     } else {
-                                        "In Coll."
+                                        t("In Coll.", "Owned")
                                     },
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
                                     color = ext.legalFg,
@@ -1762,7 +1775,7 @@ private fun DeckArtGridCard(
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.MoreVert,
-                                    contentDescription = "Azioni mazzo",
+                                    contentDescription = t("Azioni mazzo", "Deck actions"),
                                     tint = Color.White.copy(alpha = 0.92f),
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -1798,9 +1811,9 @@ private fun DeckArtGridCard(
                                 Icons.Outlined.ErrorOutline
                             },
                             contentDescription = if (summary.isValid) {
-                                "Mazzo valido"
+                                t("Mazzo valido", "Legal deck")
                             } else {
-                                "${summary.errorCount} problemi"
+                                t("${summary.errorCount} problemi", "${summary.errorCount} issues")
                             },
                             tint = if (summary.isValid) ext.legalFg else ext.bannedFg,
                             modifier = Modifier.size(14.dp),
@@ -1935,7 +1948,7 @@ private fun DeckSummaryCard(
                             CommanderBracketBadge(bracket = bracket, compact = true)
                         }
                         Text(
-                            text = "${summary.mainCardCount + summary.commanderCount} carte",
+                            text = t("${summary.mainCardCount + summary.commanderCount} carte", "${summary.mainCardCount + summary.commanderCount} cards"),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -1945,7 +1958,7 @@ private fun DeckSummaryCard(
                     }
                     Icon(
                         imageVector = if (summary.isValid) Icons.Outlined.CheckCircleOutline else Icons.Outlined.ErrorOutline,
-                        contentDescription = if (summary.isValid) "Mazzo valido" else "${summary.errorCount} problemi",
+                        contentDescription = if (summary.isValid) t("Mazzo valido", "Legal deck") else t("${summary.errorCount} problemi", "${summary.errorCount} issues"),
                         tint = if (summary.isValid) ext.legalFg else ext.bannedFg,
                         modifier = Modifier.size(16.dp),
                     )
@@ -1961,7 +1974,7 @@ private fun DeckSummaryCard(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.MoreVert,
-                        contentDescription = "Azioni mazzo",
+                        contentDescription = t("Azioni mazzo", "Deck actions"),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
@@ -2029,7 +2042,7 @@ private fun DeckCardRow(
                     IconButton(onClick = onCopyCardName, modifier = Modifier.size(22.dp)) {
                         Icon(
                             Icons.Outlined.ContentCopy,
-                            contentDescription = "Copia nome carta",
+                            contentDescription = t("Copia nome carta", "Copy card name"),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(13.dp),
                         )
@@ -2042,7 +2055,7 @@ private fun DeckCardRow(
                     } else if (isBannedAsDuelCmd) {
                         LegalityBadge(
                             status = LegalityStatus.BANNED,
-                            statusLabelOverride = "Bandita come Comandante",
+                            statusLabelOverride = t("Bandita come Comandante", "Banned as Commander"),
                         )
                     }
                 }
@@ -2050,8 +2063,8 @@ private fun DeckCardRow(
                     text = listOfNotNull(
                         item.manaCost?.takeIf { it.isNotBlank() },
                         item.typeLine,
-                        if (item.ownedQuantity > 0) "Possedute: ${item.ownedQuantity}x" else null,
-                    ).joinToString(" Â· "),
+                        if (item.ownedQuantity > 0) t("Possedute: ${item.ownedQuantity}x", "Owned: ${item.ownedQuantity}x") else null,
+                    ).joinToString(" · "),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -2063,7 +2076,7 @@ private fun DeckCardRow(
                 (item.typeLine.contains("Creature", ignoreCase = true) || item.typeLine.contains("Planeswalker", ignoreCase = true))
             ) {
                 TextButton(onClick = onToggleCommander, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                    Text(if (item.entry.board == DeckBoard.COMMANDER) "â†’ Main" else "â˜… Cmd", style = MaterialTheme.typography.labelSmall)
+                    Text(if (item.entry.board == DeckBoard.COMMANDER) t("→ Main", "→ Main") else t("★ Cmd", "★ Cmd"), style = MaterialTheme.typography.labelSmall)
                 }
             }
 
@@ -2075,11 +2088,11 @@ private fun DeckCardRow(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onDecrement, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Outlined.Remove, contentDescription = "Diminuisci", modifier = Modifier.size(16.dp))
+                    Icon(Icons.Outlined.Remove, contentDescription = t("Diminuisci", "Decrease"), modifier = Modifier.size(16.dp))
                 }
                 Text(item.entry.quantity.toString(), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 IconButton(onClick = onIncrement, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Outlined.Add, contentDescription = "Aumenta", modifier = Modifier.size(16.dp))
+                    Icon(Icons.Outlined.Add, contentDescription = t("Aumenta", "Increase"), modifier = Modifier.size(16.dp))
                 }
             }
         }
@@ -2108,9 +2121,9 @@ private fun DeckStatsTab(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatSummaryBox("Costo (${activeStore.shortCode})", MoneyFormatter.format(stats.estimatedValue, stats.currency))
-            StatSummaryBox("CMC Medio", avgCmcFormatted)
-            StatSummaryBox("Terre / Magie", "${stats.landCount} / ${stats.nonLandCount}")
+            StatSummaryBox(t("Costo (${activeStore.shortCode})", "Cost (${activeStore.shortCode})"), MoneyFormatter.format(stats.estimatedValue, stats.currency))
+            StatSummaryBox(t("CMC Medio", "Avg CMC"), avgCmcFormatted)
+            StatSummaryBox(t("Terre / Magie", "Lands / Spells"), "${stats.landCount} / ${stats.nonLandCount}")
             StatSummaryBox("Side / Maybe", "${stats.sideboardCount} / ${stats.maybeboardCount}")
         }
 
@@ -2131,7 +2144,7 @@ private fun DeckStatsTab(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Curva di Mana (escluse terre)", style = MaterialTheme.typography.titleMedium)
+                Text(t("Curva di Mana (escluse terre)", "Mana Curve (excluding lands)"), style = MaterialTheme.typography.titleMedium)
                 ManaCurveChart(manaCurve = stats.manaCurve)
             }
         }
@@ -2143,7 +2156,7 @@ private fun DeckStatsTab(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Simboli Colorati vs Fonti di Mana", style = MaterialTheme.typography.titleMedium)
+                Text(t("Simboli Colorati vs Fonti di Mana", "Colored Pips vs Mana Sources"), style = MaterialTheme.typography.titleMedium)
                 ColorDistributionComparison(
                     pipCounts = stats.colorPipCounts,
                     sourceCounts = stats.manaSourceCounts,
@@ -2199,7 +2212,7 @@ private fun OpeningHandSimulatorTab(
             ) {
                 Icon(Icons.Outlined.Casino, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.size(6.dp))
-                Text("Nuova Mano (7)")
+                Text(t("Nuova Mano (7)", "New Hand (7)"))
             }
             OutlinedButton(
                 enabled = library.isNotEmpty() && mulliganCount < 6,
@@ -2215,20 +2228,23 @@ private fun OpeningHandSimulatorTab(
                 enabled = handSize < library.size,
                 onClick = { handSize++ },
             ) {
-                Text("Pesca +1")
+                Text(t("Pesca +1", "Draw +1"))
             }
         }
 
         if (library.isEmpty()) {
             Text(
-                text = "Aggiungi carte al Mazzo Principale per simulare mani iniziali e mulligan.",
+                text = t("Aggiungi carte al Mazzo Principale per simulare mani iniziali e mulligan.", "Add cards to Mainboard to simulate opening hands and mulligans."),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
             val landsInHand = drawnHand.count { it.isLand }
             Text(
-                text = "Mano attuale: ${drawnHand.size} carte ($landsInHand terre) Â· Mulligan effettuati: $mulliganCount Â· Libreria rimasta: ${(library.size - drawnHand.size).coerceAtLeast(0)}",
+                text = t(
+                    "Mano attuale: ${drawnHand.size} carte ($landsInHand terre) · Mulligan effettuati: $mulliganCount · Libreria rimasta: ${(library.size - drawnHand.size).coerceAtLeast(0)}",
+                    "Current hand: ${drawnHand.size} cards ($landsInHand lands) · Mulligans taken: $mulliganCount · Library left: ${(library.size - drawnHand.size).coerceAtLeast(0)}",
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -2292,7 +2308,7 @@ private fun DeckEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "Nuovo Mazzo" else "Modifica Mazzo") },
+        title = { Text(if (initial == null) t("Nuovo Mazzo", "New Deck") else t("Modifica Mazzo", "Edit Deck")) },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -2304,11 +2320,11 @@ private fun DeckEditorDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Nome del mazzo") },
+                    label = { Text(t("Nome del mazzo", "Deck name")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text("Formato", style = MaterialTheme.typography.labelLarge)
+                Text(t("Formato", "Format"), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     MtgFormat.entries.forEach { f ->
                         FilterChip(
@@ -2323,7 +2339,7 @@ private fun DeckEditorDialog(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Comandante (opzionale â€” apre subito le Top Cards EDHREC)",
+                            text = t("Comandante (opzionale — apre subito le Top Cards EDHREC)", "Commander (optional — opens EDHREC Top Cards right away)"),
                             style = MaterialTheme.typography.labelLarge,
                         )
                         val picked = selectedCommander
@@ -2368,7 +2384,7 @@ private fun DeckEditorDialog(
                                         },
                                         modifier = Modifier.size(28.dp),
                                     ) {
-                                        Icon(Icons.Outlined.Close, contentDescription = "Rimuovi comandante", modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Outlined.Close, contentDescription = t("Rimuovi comandante", "Remove commander"), modifier = Modifier.size(16.dp))
                                     }
                                 }
                             }
@@ -2376,7 +2392,7 @@ private fun DeckEditorDialog(
                             OutlinedTextField(
                                 value = commanderSearchQuery,
                                 onValueChange = onCommanderSearchChange,
-                                placeholder = { Text("Cerca comandante (es. Y'shtola, Atraxaâ€¦)") },
+                                placeholder = { Text(t("Cerca comandante (es. Y'shtola, Atraxa…)", "Search commander (e.g. Y'shtola, Atraxa…)")) },
                                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
@@ -2434,13 +2450,13 @@ private fun DeckEditorDialog(
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("Descrizione / strategia opzionale") },
+                    label = { Text(t("Descrizione / strategia opzionale", "Optional description / strategy")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(t("Annulla", "Cancel")) } },
         confirmButton = {
             Button(
                 enabled = name.trim().isNotEmpty(),
@@ -2453,7 +2469,7 @@ private fun DeckEditorDialog(
                     )
                 },
             ) {
-                Text(if (initial == null && selectedCommander != null) "Crea e vedi Top Cards" else "Salva")
+                Text(if (initial == null && selectedCommander != null) t("Crea e vedi Top Cards", "Create & view Top Cards") else t("Salva", "Save"))
             }
         },
     )
@@ -2475,7 +2491,7 @@ private fun QuickAddDeckCardDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Aggiungi a $deckName") },
+        title = { Text(t("Aggiungi a $deckName", "Add to $deckName")) },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -2484,7 +2500,7 @@ private fun QuickAddDeckCardDialog(
                 OutlinedTextField(
                     value = query,
                     onValueChange = onQueryChange,
-                    placeholder = { Text("Cerca carta nel catalogo offlineâ€¦") },
+                    placeholder = { Text(t("Cerca carta nel catalogo offline…", "Search card in offline catalog…")) },
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
@@ -2496,11 +2512,12 @@ private fun QuickAddDeckCardDialog(
                     } else {
                         listOf(DeckBoard.MAIN, DeckBoard.SIDEBOARD, DeckBoard.MAYBEBOARD)
                     }
+                    val lang = currentAppLanguage()
                     boards.forEach { b ->
                         FilterChip(
                             selected = selectedBoard == b,
                             onClick = { selectedBoard = b },
-                            label = { Text(b.labelIt) },
+                            label = { Text(b.localizedLabel(lang)) },
                         )
                     }
                 }
@@ -2523,7 +2540,7 @@ private fun QuickAddDeckCardDialog(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(card.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    text = "${card.setCode} Â· ${card.typeLine}",
+                                    text = "${card.setCode} · ${card.typeLine}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -2542,7 +2559,7 @@ private fun QuickAddDeckCardDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Fatto") }
+            TextButton(onClick = onDismiss) { Text(t("Fatto", "Done")) }
         },
     )
 }

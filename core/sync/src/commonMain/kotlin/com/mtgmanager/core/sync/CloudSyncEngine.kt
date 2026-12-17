@@ -13,6 +13,7 @@ import com.mtgmanager.core.model.LocalMigrationChoice
 import com.mtgmanager.core.model.SupabaseConfig
 import com.mtgmanager.core.model.SyncConnectionState
 import com.mtgmanager.core.model.currentEpochMillis
+import com.mtgmanager.core.model.tr
 import com.mtgmanager.core.network.supabase.RemoteBinderDto
 import com.mtgmanager.core.network.supabase.RemoteCollectionEntryDto
 import com.mtgmanager.core.network.supabase.RemoteDeckCardDto
@@ -81,7 +82,11 @@ class CloudSyncEngine(
             it.copy(
                 config = cleaned,
                 lastError = null,
-                lastSummary = if (cleaned.isConfigured) "Configurazione Supabase salvata." else null,
+                lastSummary = if (cleaned.isConfigured) {
+                    tr("Configurazione Supabase salvata.", "Supabase configuration saved.")
+                } else {
+                    null
+                },
             )
         }
     }
@@ -93,10 +98,15 @@ class CloudSyncEngine(
     ): Result<String> = withContext(ioDispatcher) {
         val config = _status.value.config
         if (!config.isConfigured) {
-            return@withContext Result.failure(IllegalStateException("Inserisci prima l'URL e la Publishable Key di Supabase."))
+            return@withContext Result.failure(
+                IllegalStateException(tr("Inserisci prima l'URL e la Publishable Key di Supabase.", "Enter Supabase URL and Publishable Key first.")),
+            )
         }
         if (password.length < MIN_PASSWORD_LENGTH) {
-            val msg = "La password deve essere lunga almeno $MIN_PASSWORD_LENGTH caratteri."
+            val msg = tr(
+                "La password deve essere lunga almeno $MIN_PASSWORD_LENGTH caratteri.",
+                "Password must be at least $MIN_PASSWORD_LENGTH characters long.",
+            )
             _status.update { it.copy(lastError = msg) }
             return@withContext Result.failure(IllegalArgumentException(msg))
         }
@@ -104,18 +114,26 @@ class CloudSyncEngine(
         try {
             when (val outcome = supabaseClient.signUp(config, email, password, inviteCode.ifBlank { null })) {
                 is SupabaseSignUpOutcome.ConfirmationEmailRequired -> {
-                    val msg = "Account creato! Conferma l'email inviata a ${outcome.email} e poi accedi."
+                    val msg = tr(
+                        "Account creato! Conferma l'email inviata a ${outcome.email} e poi accedi.",
+                        "Account created! Confirm the email sent to ${outcome.email} and then sign in.",
+                    )
                     _status.update { it.copy(isAuthBusy = false, lastSummary = msg) }
                     Result.success(msg)
                 }
 
                 is SupabaseSignUpOutcome.SignedIn -> {
                     handleAuthenticatedSession(outcome.session)
-                    Result.success("Account creato e connesso come ${outcome.session.email}")
+                    Result.success(
+                        tr(
+                            "Account creato e connesso come ${outcome.session.email}",
+                            "Account created and signed in as ${outcome.session.email}",
+                        ),
+                    )
                 }
             }
         } catch (t: Throwable) {
-            val msg = t.message ?: "Registrazione fallita"
+            val msg = t.message ?: tr("Registrazione fallita", "Sign-up failed")
             _status.update { it.copy(isAuthBusy = false, lastError = msg) }
             Result.failure(t)
         }
@@ -124,22 +142,27 @@ class CloudSyncEngine(
     suspend fun requestPasswordReset(email: String): Result<String> = withContext(ioDispatcher) {
         val config = _status.value.config
         if (!config.isConfigured) {
-            return@withContext Result.failure(IllegalStateException("Configurazione server Supabase assente."))
+            return@withContext Result.failure(
+                IllegalStateException(tr("Configurazione server Supabase assente.", "Supabase server configuration missing.")),
+            )
         }
         val cleanEmail = email.trim()
         if (!cleanEmail.contains("@")) {
-            val msg = "Inserisci prima l'indirizzo email del tuo account."
+            val msg = tr("Inserisci prima l'indirizzo email del tuo account.", "Enter your account email address first.")
             _status.update { it.copy(lastError = msg) }
             return@withContext Result.failure(IllegalArgumentException(msg))
         }
         _status.update { it.copy(isAuthBusy = true, lastError = null, lastSummary = null) }
         try {
             supabaseClient.requestPasswordReset(config, cleanEmail)
-            val msg = "Se l'account esiste, abbiamo inviato un codice di ripristino a $cleanEmail."
+            val msg = tr(
+                "Se l'account esiste, abbiamo inviato un codice di ripristino a $cleanEmail.",
+                "If the account exists, we sent a recovery code to $cleanEmail.",
+            )
             _status.update { it.copy(isAuthBusy = false, lastSummary = msg) }
             Result.success(msg)
         } catch (t: Throwable) {
-            val msg = t.message ?: "Impossibile inviare l'email di ripristino"
+            val msg = t.message ?: tr("Impossibile inviare l'email di ripristino", "Unable to send recovery email")
             _status.update { it.copy(isAuthBusy = false, lastError = msg) }
             Result.failure(t)
         }
@@ -152,17 +175,25 @@ class CloudSyncEngine(
     ): Result<String> = withContext(ioDispatcher) {
         val config = _status.value.config
         if (!config.isConfigured) {
-            return@withContext Result.failure(IllegalStateException("Configurazione server Supabase assente."))
+            return@withContext Result.failure(
+                IllegalStateException(tr("Configurazione server Supabase assente.", "Supabase server configuration missing.")),
+            )
         }
         val cleanEmail = email.trim()
         val cleanCode = otpCode.trim()
         if (!cleanEmail.contains("@") || cleanCode.length < 6) {
-            val msg = "Inserisci email e codice di ripristino ricevuto via email."
+            val msg = tr(
+                "Inserisci email e codice di ripristino ricevuto via email.",
+                "Enter your email and the recovery code received via email.",
+            )
             _status.update { it.copy(lastError = msg) }
             return@withContext Result.failure(IllegalArgumentException(msg))
         }
         if (newPassword.length < MIN_PASSWORD_LENGTH) {
-            val msg = "La nuova password deve essere lunga almeno $MIN_PASSWORD_LENGTH caratteri."
+            val msg = tr(
+                "La nuova password deve essere lunga almeno $MIN_PASSWORD_LENGTH caratteri.",
+                "New password must be at least $MIN_PASSWORD_LENGTH characters long.",
+            )
             _status.update { it.copy(lastError = msg) }
             return@withContext Result.failure(IllegalArgumentException(msg))
         }
@@ -171,11 +202,11 @@ class CloudSyncEngine(
             val session = supabaseClient.verifyRecoveryOtp(config, cleanEmail, cleanCode)
             supabaseClient.updatePassword(config, session.accessToken, newPassword)
             handleAuthenticatedSession(session)
-            val msg = "Password aggiornata! Connesso come ${session.email}"
+            val msg = tr("Password aggiornata! Connesso come ${session.email}", "Password updated! Signed in as ${session.email}")
             _status.update { it.copy(isAuthBusy = false, lastSummary = msg, lastError = null) }
             Result.success(msg)
         } catch (t: Throwable) {
-            val msg = t.message ?: "Codice non valido o scaduto: richiedi un nuovo codice."
+            val msg = t.message ?: tr("Codice non valido o scaduto: richiedi un nuovo codice.", "Invalid or expired code: request a new code.")
             _status.update { it.copy(isAuthBusy = false, lastError = msg) }
             Result.failure(t)
         }
@@ -184,10 +215,13 @@ class CloudSyncEngine(
     suspend fun changePassword(newPassword: String): Result<String> = withContext(ioDispatcher) {
         val config = _status.value.config
         if (!config.isConfigured || currentSession == null) {
-            return@withContext Result.failure(IllegalStateException("Devi prima effettuare l'accesso."))
+            return@withContext Result.failure(IllegalStateException(tr("Devi prima effettuare l'accesso.", "You need to sign in first.")))
         }
         if (newPassword.length < MIN_PASSWORD_LENGTH) {
-            val msg = "La nuova password deve essere lunga almeno $MIN_PASSWORD_LENGTH caratteri."
+            val msg = tr(
+                "La nuova password deve essere lunga almeno $MIN_PASSWORD_LENGTH caratteri.",
+                "New password must be at least $MIN_PASSWORD_LENGTH characters long.",
+            )
             _status.update { it.copy(lastError = msg) }
             return@withContext Result.failure(IllegalArgumentException(msg))
         }
@@ -204,11 +238,11 @@ class CloudSyncEngine(
                     throw e
                 }
             }
-            val msg = "Password aggiornata con successo."
+            val msg = tr("Password aggiornata con successo.", "Password updated successfully.")
             _status.update { it.copy(isAuthBusy = false, lastSummary = msg, lastError = null) }
             Result.success(msg)
         } catch (t: Throwable) {
-            val msg = t.message ?: "Impossibile aggiornare la password"
+            val msg = t.message ?: tr("Impossibile aggiornare la password", "Unable to update password")
             _status.update { it.copy(isAuthBusy = false, lastError = msg) }
             Result.failure(t)
         }
@@ -217,7 +251,7 @@ class CloudSyncEngine(
     suspend fun deleteCloudAccount(): Result<String> = withContext(ioDispatcher) {
         val config = _status.value.config
         if (!config.isConfigured || currentSession == null) {
-            return@withContext Result.failure(IllegalStateException("Devi prima effettuare l'accesso."))
+            return@withContext Result.failure(IllegalStateException(tr("Devi prima effettuare l'accesso.", "You need to sign in first.")))
         }
         syncMutex.withLock {
             _status.update { it.copy(isAuthBusy = true, lastError = null, lastSummary = null) }
@@ -242,7 +276,10 @@ class CloudSyncEngine(
                         lastSyncedAt = null,
                     ),
                 )
-                val msg = "Account cloud eliminato definitivamente. I dati locali rimangono sul dispositivo."
+                val msg = tr(
+                    "Account cloud eliminato definitivamente. I dati locali rimangono sul dispositivo.",
+                    "Cloud account permanently deleted. Local data remains on your device.",
+                )
                 _status.update {
                     it.copy(
                         connectionState = SyncConnectionState.LOCAL_ONLY,
@@ -261,7 +298,7 @@ class CloudSyncEngine(
                 }
                 Result.success(msg)
             } catch (t: Throwable) {
-                val msg = t.message ?: "Impossibile eliminare l'account cloud"
+                val msg = t.message ?: tr("Impossibile eliminare l'account cloud", "Unable to delete cloud account")
                 _status.update { it.copy(isAuthBusy = false, lastError = msg) }
                 Result.failure(t)
             }
@@ -271,15 +308,17 @@ class CloudSyncEngine(
     suspend fun signIn(email: String, password: String): Result<String> = withContext(ioDispatcher) {
         val config = _status.value.config
         if (!config.isConfigured) {
-            return@withContext Result.failure(IllegalStateException("Inserisci prima l'URL e la Publishable Key di Supabase."))
+            return@withContext Result.failure(
+                IllegalStateException(tr("Inserisci prima l'URL e la Publishable Key di Supabase.", "Enter Supabase URL and Publishable Key first.")),
+            )
         }
         _status.update { it.copy(isAuthBusy = true, lastError = null, lastSummary = null) }
         try {
             val session = supabaseClient.signIn(config, email, password)
             handleAuthenticatedSession(session)
-            Result.success("Connesso come ${session.email}")
+            Result.success(tr("Connesso come ${session.email}", "Signed in as ${session.email}"))
         } catch (t: Throwable) {
-            val msg = t.message ?: "Accesso fallito"
+            val msg = t.message ?: tr("Accesso fallito", "Sign in failed")
             _status.update { it.copy(isAuthBusy = false, lastError = msg) }
             Result.failure(t)
         }
@@ -308,7 +347,7 @@ class CloudSyncEngine(
                     userId = session.userId,
                     connectionState = SyncConnectionState.SYNCED,
                     pendingMigrationPrompt = true,
-                    localDataSummary = inspection.summaryIt(),
+                    localDataSummary = inspection.localizedSummary(),
                     cloudDataSummary = cloudSummary,
                     lastError = null,
                 )
@@ -341,10 +380,14 @@ class CloudSyncEngine(
         val activeDecks = supabaseClient.json.decodeFromString<List<RemoteDeckDto>>(decksJson).count { it.deletedAt == null }
         val activeEntries = supabaseClient.json.decodeFromString<List<RemoteCollectionEntryDto>>(entriesJson).count { it.deletedAt == null }
         val parts = buildList {
-            if (activeDecks > 0) add("$activeDecks mazzi")
-            if (activeEntries > 0) add("$activeEntries carte in collezione")
+            if (activeDecks > 0) add("$activeDecks ${tr("mazzi", "decks")}")
+            if (activeEntries > 0) add("$activeEntries ${tr("carte in collezione", "collection cards")}")
         }
-        return if (parts.isEmpty()) "Nessun dato ancora presente sul Cloud (account vuoto)" else parts.joinToString(", ")
+        return if (parts.isEmpty()) {
+            tr("Nessun dato ancora presente sul Cloud (account vuoto)", "No cloud data yet (empty account)")
+        } else {
+            parts.joinToString(", ")
+        }
     }
 
     suspend fun completeMigration(choice: LocalMigrationChoice) = withContext(ioDispatcher) {
@@ -397,7 +440,7 @@ class CloudSyncEngine(
                 pendingMigrationPrompt = false,
                 localDataSummary = null,
                 lastSyncedAt = null,
-                lastSummary = "Disconnesso. I dati locali rimangono salvati sul dispositivo.",
+                lastSummary = tr("Disconnesso. I dati locali rimangono salvati sul dispositivo.", "Signed out. Local data remains saved on this device."),
                 lastError = null,
             )
         }
@@ -409,10 +452,10 @@ class CloudSyncEngine(
     suspend fun syncNow(forceFullUpload: Boolean = false): Result<String> = withContext(ioDispatcher) {
         val config = _status.value.config
         if (!config.isConfigured || currentSession == null) {
-            return@withContext Result.failure(IllegalStateException("Cloud Sync non connesso."))
+            return@withContext Result.failure(IllegalStateException(tr("Cloud Sync non connesso.", "Cloud Sync is not connected.")))
         }
         if (_status.value.pendingMigrationPrompt) {
-            return@withContext Result.success("In attesa di conferma migrazione dati locali.")
+            return@withContext Result.success(tr("In attesa di conferma migrazione dati locali.", "Waiting for local data migration confirmation."))
         }
 
         syncMutex.withLock {
@@ -455,7 +498,10 @@ class CloudSyncEngine(
                     onRemoteDataApplied?.invoke()
                 }
 
-                val summary = "Sync completato · ↑ $pushedCount inviati · ↓ $pulledCount ricevuti"
+                val summary = tr(
+                    "Sync completato · ↑ $pushedCount inviati · ↓ $pulledCount ricevuti",
+                    "Sync complete · ↑ $pushedCount pushed · ↓ $pulledCount pulled",
+                )
                 _status.update {
                     it.copy(
                         isSyncing = false,
@@ -468,7 +514,7 @@ class CloudSyncEngine(
                 Result.success(summary)
             } catch (t: Throwable) {
                 val isNetwork = t !is SupabaseHttpException
-                val message = t.message ?: "Errore di sincronizzazione"
+                val message = t.message ?: tr("Errore di sincronizzazione", "Sync error")
                 _status.update {
                     it.copy(
                         isSyncing = false,
@@ -482,7 +528,7 @@ class CloudSyncEngine(
     }
 
     private suspend fun ensureFreshSession(config: SupabaseConfig): AuthSession {
-        val session = currentSession ?: throw IllegalStateException("Sessione assente")
+        val session = currentSession ?: throw IllegalStateException(tr("Sessione assente", "No active session"))
         return if (session.isExpiringSoon(currentEpochMillis())) {
             forceRefreshSession(config, session)
         } else {

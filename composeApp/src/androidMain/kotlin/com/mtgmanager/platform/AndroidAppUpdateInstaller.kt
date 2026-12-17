@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import com.mtgmanager.core.model.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -74,9 +75,11 @@ class AndroidAppUpdateInstaller(
 
                 okHttpClient.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) {
-                        error("Errore download APK (HTTP ${response.code})")
+                        error(tr("Errore download APK (HTTP ${response.code})", "APK download error (HTTP ${response.code})"))
                     }
-                    val body = response.body ?: error("Risposta vuota durante il download dell'APK")
+                    val body = response.body ?: error(
+                        tr("Risposta vuota durante il download dell'APK", "Empty response while downloading APK"),
+                    )
                     val totalBytes = body.contentLength()
                     onProgress(if (totalBytes > 0L) 0f else null)
 

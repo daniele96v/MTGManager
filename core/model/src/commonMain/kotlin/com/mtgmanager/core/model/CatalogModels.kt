@@ -10,12 +10,15 @@ data class UserSettingsModel(
     val displayCurrency: Currency = Currency.EUR,
     val themeMode: AppThemeMode = AppThemeMode.DARK,
     val accentColor: AppAccentColor = AppAccentColor.COBALT,
-    val preferredLanguage: String = "en",
+    val preferredLanguage: String = AppLanguage.SYSTEM.dbKey,
     val autoUpdateWifiOnly: Boolean = true,
     val legalityAlertsEnabled: Boolean = true,
     val updatedAt: Long = 0L,
     val updatedByDevice: String = "local",
-)
+) {
+    val appLanguage: AppLanguage
+        get() = AppLanguage.fromDbKey(preferredLanguage)
+}
 
 data class SetRecord(
     val code: String,
@@ -175,20 +178,26 @@ data class CatalogCardDetail(
     val reprints: List<CardPrintingSummary> = emptyList(),
 )
 
-enum class ColorMatchMode(val dbKey: String, val labelIt: String) {
-    ANY("any", "Contiene colori"),
-    EXACT("exact", "Colori esatti"),
-    COMMANDER_IDENTITY("commander", "Identità Commander"),
-    COLORLESS("colorless", "Solo incolore"),
+enum class ColorMatchMode(val dbKey: String, val labelIt: String, val labelEn: String) {
+    ANY("any", "Contiene colori", "Contains colors"),
+    EXACT("exact", "Colori esatti", "Exact colors"),
+    COMMANDER_IDENTITY("commander", "Identità Commander", "Commander identity"),
+    COLORLESS("colorless", "Solo incolore", "Colorless only");
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
 }
 
-enum class CatalogSortOption(val dbKey: String, val labelIt: String) {
-    RELEVANCE("relevance", "Rilevanza / Popolarità"),
-    NAME_ASC("name_asc", "Nome (A–Z)"),
-    PRICE_DESC("price_desc", "Prezzo decrescente"),
-    PRICE_ASC("price_asc", "Prezzo crescente"),
-    RELEASED_DESC("released_desc", "Più recenti"),
-    CMC_ASC("cmc_asc", "Mana Value (CMC)"),
+enum class CatalogSortOption(val dbKey: String, val labelIt: String, val labelEn: String) {
+    RELEVANCE("relevance", "Rilevanza / Popolarità", "Relevance / Popularity"),
+    NAME_ASC("name_asc", "Nome (A–Z)", "Name (A–Z)"),
+    PRICE_DESC("price_desc", "Prezzo decrescente", "Price: High to Low"),
+    PRICE_ASC("price_asc", "Prezzo crescente", "Price: Low to High"),
+    RELEASED_DESC("released_desc", "Più recenti", "Newest first"),
+    CMC_ASC("cmc_asc", "Mana Value (CMC)", "Mana Value (CMC)");
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
 }
 
 data class CatalogSearchFilter(
@@ -236,16 +245,19 @@ data class CatalogStats(
     val eurToUsdRate: Double = 1.08,
 )
 
-enum class CatalogSyncStage(val labelIt: String) {
-    IDLE("Pronto"),
-    CHECKING("Controllo aggiornamenti…"),
-    SYNCING_SETS("Aggiornamento espansioni Scryfall…"),
-    SYNCING_CATALOG("Importazione catalogo Scryfall in streaming…"),
-    SYNCING_FX("Aggiornamento tassi di cambio EUR/USD…"),
-    SYNCING_IDENTIFIERS("Mappatura identificatori MTGJSON…"),
-    SYNCING_PRICES("Aggiornamento listini multi-negozio (MTGJSON)…"),
-    COMPLETED("Aggiornamento completato"),
-    ERROR("Errore durante l'aggiornamento"),
+enum class CatalogSyncStage(val labelIt: String, val labelEn: String) {
+    IDLE("Pronto", "Ready"),
+    CHECKING("Controllo aggiornamenti…", "Checking for updates…"),
+    SYNCING_SETS("Aggiornamento espansioni Scryfall…", "Updating Scryfall sets…"),
+    SYNCING_CATALOG("Importazione catalogo Scryfall in streaming…", "Streaming Scryfall catalog import…"),
+    SYNCING_FX("Aggiornamento tassi di cambio EUR/USD…", "Updating EUR/USD exchange rates…"),
+    SYNCING_IDENTIFIERS("Mappatura identificatori MTGJSON…", "Mapping MTGJSON identifiers…"),
+    SYNCING_PRICES("Aggiornamento listini multi-negozio (MTGJSON)…", "Updating multi-store price lists (MTGJSON)…"),
+    COMPLETED("Aggiornamento completato", "Update complete"),
+    ERROR("Errore durante l'aggiornamento", "Update failed");
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
 }
 
 data class CatalogSyncProgress(

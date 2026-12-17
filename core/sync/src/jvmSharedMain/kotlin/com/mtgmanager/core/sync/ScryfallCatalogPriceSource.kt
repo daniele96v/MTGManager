@@ -4,6 +4,7 @@ import com.mtgmanager.core.database.repository.CatalogRepository
 import com.mtgmanager.core.database.repository.CatalogSyncMetaRecord
 import com.mtgmanager.core.model.CatalogSyncProgress
 import com.mtgmanager.core.model.CatalogSyncStage
+import com.mtgmanager.core.model.tr
 import com.mtgmanager.core.network.ScryfallApiClient
 
 class ScryfallCatalogPriceSource(
@@ -24,7 +25,7 @@ class ScryfallCatalogPriceSource(
             CatalogSyncProgress(
                 stage = CatalogSyncStage.CHECKING,
                 isRunning = true,
-                message = "Verifica disponibilità bulk Scryfall…",
+                message = tr("Verifica disponibilità bulk Scryfall…", "Checking Scryfall bulk data…"),
             ),
         )
 
@@ -36,7 +37,7 @@ class ScryfallCatalogPriceSource(
                 sourceId = id,
                 updated = false,
                 recordCount = existingMeta.recordCount,
-                summary = "Catalogo Scryfall già aggiornato (${descriptor.updatedAt})",
+                summary = tr("Catalogo Scryfall già aggiornato (${descriptor.updatedAt})", "Scryfall catalog already up to date (${descriptor.updatedAt})"),
             )
         }
 
@@ -47,7 +48,7 @@ class ScryfallCatalogPriceSource(
             CatalogSyncProgress(
                 stage = CatalogSyncStage.SYNCING_SETS,
                 isRunning = true,
-                message = "Download lista espansioni MTG da Scryfall…",
+                message = tr("Download lista espansioni MTG da Scryfall…", "Downloading MTG sets list from Scryfall…"),
             ),
         )
         val sets = scryfallApiClient.fetchAllSets()
@@ -67,14 +68,14 @@ class ScryfallCatalogPriceSource(
         // 2. Stream default_cards JSONL.gz with O(1) RAM overhead
         val downloadUri = descriptor.preferredDownloadUri
         if (downloadUri.isBlank()) {
-            error("URL di download bulk Scryfall mancante")
+            error(tr("URL di download bulk Scryfall mancante", "Missing Scryfall bulk download URL"))
         }
 
         onProgress(
             CatalogSyncProgress(
                 stage = CatalogSyncStage.SYNCING_CATALOG,
                 isRunning = true,
-                message = "Download pacchetto Scryfall (~80 MB)…",
+                message = tr("Download pacchetto Scryfall (~80 MB)…", "Downloading Scryfall bundle (~80 MB)…"),
                 processedItems = 0L,
             ),
         )
@@ -93,7 +94,7 @@ class ScryfallCatalogPriceSource(
                     CatalogSyncProgress(
                         stage = CatalogSyncStage.SYNCING_CATALOG,
                         isRunning = true,
-                        message = "Download Scryfall: $mbRead / $mbTotal MB…",
+                        message = tr("Download Scryfall: $mbRead / $mbTotal MB…", "Downloading Scryfall: $mbRead / $mbTotal MB…"),
                         progressFraction = dlFraction,
                     ),
                 )
@@ -111,7 +112,7 @@ class ScryfallCatalogPriceSource(
                 CatalogSyncProgress(
                     stage = CatalogSyncStage.SYNCING_CATALOG,
                     isRunning = true,
-                    message = "Importazione Scryfall: $totalParsed carte salvate…",
+                    message = tr("Importazione Scryfall: $totalParsed carte salvate…", "Importing Scryfall: $totalParsed cards saved…"),
                     processedItems = totalParsed,
                     progressFraction = importFraction,
                 ),
@@ -123,7 +124,7 @@ class ScryfallCatalogPriceSource(
                 sourceId = id,
                 updated = false,
                 recordCount = existingMeta?.recordCount ?: 0L,
-                summary = "Catalogo Scryfall invariato (HTTP 304)",
+                summary = tr("Catalogo Scryfall invariato (HTTP 304)", "Scryfall catalog unchanged (HTTP 304)"),
             )
         }
 
@@ -131,7 +132,7 @@ class ScryfallCatalogPriceSource(
             CatalogSyncProgress(
                 stage = CatalogSyncStage.SYNCING_CATALOG,
                 isRunning = true,
-                message = "Costruzione indice ricerca veloce FTS5…",
+                message = tr("Costruzione indice ricerca veloce FTS5…", "Building fast FTS5 search index…"),
                 processedItems = outcome.recordCount,
                 progressFraction = 0.96f,
             ),
@@ -154,7 +155,7 @@ class ScryfallCatalogPriceSource(
             sourceId = id,
             updated = true,
             recordCount = outcome.recordCount,
-            summary = "Importate ${outcome.recordCount} carte e ${sets.size} espansioni da Scryfall",
+            summary = tr("Importate ${outcome.recordCount} carte e ${sets.size} espansioni da Scryfall", "Imported ${outcome.recordCount} cards and ${sets.size} sets from Scryfall"),
         )
     }
 }
