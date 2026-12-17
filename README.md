@@ -4,6 +4,17 @@ Cross-platform **Android + PC (Windows, macOS, Linux)** app to manage your *Magi
 
 > **Looking for the full feature list and how to use it?** Read the **[MTGManager Complete Guide (GUIDA_MTGMANAGER.md)](GUIDA_MTGMANAGER.md)** (Italian).
 
+## Download
+
+Download the latest signed release directly from the **[Releases (`latest-android`)](https://github.com/daniele96v/MTGManager-releases/releases/tag/latest-android)** page:
+
+| Platform | File | Direct Link |
+| :--- | :--- | :--- |
+| **Android** (Smartphone & Tablet) | `MTGManager-release.apk` | **[Download Android APK](https://github.com/daniele96v/MTGManager-releases/releases/download/latest-android/MTGManager-release.apk)** |
+| **Windows PC** (x64) | `MTGManager-Windows-x64.msi` | **[Download Windows Installer (.msi)](https://github.com/daniele96v/MTGManager-releases/releases/download/latest-android/MTGManager-Windows-x64.msi)** |
+
+*(See the [Releases Repository](https://github.com/daniele96v/MTGManager-releases) for installation steps and optional personal Supabase cloud sync setup.)*
+
 ## Module Structure
 - `:core:model` — Pure domain models, customizable sorting/grouping engine, deck rule validator, Commander Bracket estimator (WotC December 2026), Salt Score / Power Profile & Hypergeometric Manabase analyzers, functional role analyzer, import/export parsers, EN/IT localization.
 - `:core:database` — Local SQLDelight SQLite databases (`catalog.db` + `user_data.db`), offline-first repositories and `sync_outbox`.
