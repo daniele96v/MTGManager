@@ -47,10 +47,8 @@ jobs:
             echo "apk_source=composeApp/build/outputs/apk/release/composeApp-release.apk" >> "$GITHUB_OUTPUT"
             echo "Release signing configured: building signed Release APK (R8 enabled)."
           else
-            echo "::warning::ANDROID_KEYSTORE_* secrets not configured yet. Falling back to debug APK; configure release signing before distributing to your community (see supabase/HARDENING_SETUP.md)."
-            echo "mode=debug" >> "$GITHUB_OUTPUT"
-            echo "apk_filename=MTGManager-debug.apk" >> "$GITHUB_OUTPUT"
-            echo "apk_source=composeApp/build/outputs/apk/debug/composeApp-debug.apk" >> "$GITHUB_OUTPUT"
+            echo "::error::ANDROID_KEYSTORE_* secrets are required to build a signed Release APK. Configure ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD in repository Secrets (see supabase/HARDENING_SETUP.md)."
+            exit 1
           fi
 
       - name: Run shared unit tests & build Android APK
@@ -118,7 +116,7 @@ jobs:
           APK_FILENAME: ${{ steps.signing.outputs.apk_filename }}
         run: |
           COMMIT_SHORT="${GITHUB_SHA::7}"
-          NOTES=$(printf 'Build automatica MTGManager (commit `%s`).\n\n- **Android**: scarica `%s` dal browser del telefono e tocca per installare/aggiornare.\n- **Windows PC**: scarica `MTGManager-Windows-x64.msi` per installare con icona nel Menu Start e sul Desktop.' "$COMMIT_SHORT" "$APK_FILENAME")
+          NOTES=$(printf 'Automated MTGManager build (commit `%s`).\n\n- **Android**: download `%s` from your phone browser and tap to install/update.\n- **Windows PC**: download `MTGManager-Windows-x64.msi` to install with Start Menu and Desktop shortcuts.' "$COMMIT_SHORT" "$APK_FILENAME")
 
           if [ -n "$RELEASES_TOKEN" ]; then
             export GH_TOKEN="$RELEASES_TOKEN"

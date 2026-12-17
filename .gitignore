@@ -21,7 +21,6 @@ Thumbs.db
 # Keystores & secrets
 *.jks
 *.keystore
-!composeApp/debug.keystore
 .env
 .env.*
 

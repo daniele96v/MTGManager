@@ -1,15 +1,15 @@
 # MTGManager (Kotlin Multiplatform + Compose Multiplatform)
 
-Cross-platform **Android + PC (Windows, macOS, Linux)** app to manage your Magic: The Gathering collection, binders, decks, Commander analysis (WotC Brackets, Combos, EDHREC, Functional Roles), multi-store prices (Cardmarket by default) and **Offline-First** cloud sync on **Supabase**.
+Cross-platform **Android + PC (Windows, macOS, Linux)** app to manage your *Magic: The Gathering* collection, binders, decks, Commander analysis (WotC Brackets, Combos, EDHREC, Functional Roles, Salt Score & Hypergeometric Manabase), multi-store prices (Cardmarket by default), **English & Italian UI** (with automatic system locale detection and live language switcher), and **Offline-First** cloud sync on **Supabase**.
 
 > **Looking for the full feature list and how to use it?** Read the **[MTGManager Complete Guide (GUIDA_MTGMANAGER.md)](GUIDA_MTGMANAGER.md)** (Italian).
 
 ## Module Structure
-- `:core:model` — Pure domain models, ManaBox-style sorting/grouping engine, deck rule validator, Commander Bracket estimator (WotC December 2026), functional role analyzer, import/export parsers.
+- `:core:model` — Pure domain models, customizable sorting/grouping engine, deck rule validator, Commander Bracket estimator (WotC December 2026), Salt Score / Power Profile & Hypergeometric Manabase analyzers, functional role analyzer, import/export parsers, EN/IT localization.
 - `:core:database` — Local SQLDelight SQLite databases (`catalog.db` + `user_data.db`), offline-first repositories and `sync_outbox`.
 - `:core:network` — Ktor clients for Scryfall Bulk/API, MTGJSON, Commander Spellbook, EDHREC and update checks.
 - `:core:sync` — Bidirectional cloud sync engine with Supabase (Auth + PostgREST + RLS + smart merge).
-- `:core:ui` — Material 3 design system (dark/light theme), MTG components (`ManaPip`, `LegalityBadge`, `PriceBadge`, `CardVisualGridTile`, `CardSortSelector`, `SectionJumpRail`, `ValueHistoryChart`, `ManaCurveChart`) and adaptive layouts (`AdaptiveAppScaffold`, `MasterDetailLayout`).
+- `:core:ui` — Material 3 design system (dark/OLED/light theme + 11 accent colors), MTG components (`ManaPip`, `LegalityBadge`, `PriceBadge`, `CardVisualGridTile`, `CardSortSelector`, `SectionJumpRail`, `ValueHistoryChart`, `ManaCurveChart`, `DeckRadarChart`, `ManabaseGradesCard`) and adaptive layouts (`AdaptiveAppScaffold`, `MasterDetailLayout`).
 - `:composeApp` — Android app (`MainActivity`, CameraX + ML Kit scanner, APK auto-updater) and JVM Desktop app (`Main.kt` with `Ctrl/Cmd+K` and native Drag & Drop).
 
 ## Main Commands
@@ -32,5 +32,18 @@ Cross-platform **Android + PC (Windows, macOS, Linux)** app to manage your Magic
 ### Tests
 ```bash
 # Run all multiplatform unit tests
-./gradlew :core:model:desktopTest :core:database:desktopTest :composeApp:desktopTest
+./gradlew :core:model:desktopTest :core:database:desktopTest :core:network:desktopTest :core:sync:desktopTest :composeApp:desktopTest
 ```
+
+## License
+
+Licensed under the **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)**.
+
+## Data Sources & Legal Notes
+
+- Card data, legalities, images and symbology: [Scryfall](https://scryfall.com/)
+- Multi-store price lists: [MTGJSON](https://mtgjson.com/) & Scryfall
+- Combo & Bracket analysis: [Commander Spellbook](https://commanderspellbook.com/)
+- Commander recommendations and benchmarks: [EDHREC](https://edhrec.com/)
+
+*MTGManager is unofficial Fan Content permitted under the Wizards of the Coast Fan Content Policy. Magic: The Gathering and its related trademarks, images and symbols are property of Wizards of the Coast LLC.*
