@@ -1,5 +1,13 @@
 package com.mtgmanager.screens
 
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.derivedStateOf
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.fillMaxHeight
+import com.mtgmanager.core.ui.components.SectionJumpRail
+import com.mtgmanager.core.ui.components.SectionJumpTarget
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -347,7 +355,7 @@ fun DecksScreen(
                     onValueChange = { deckListSearch = it },
                     placeholder = {
                         Text(
-                            text = "Cerca mazzi…",
+                            text = "Cerca mazziâ€¦",
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                         )
@@ -600,7 +608,7 @@ fun DecksScreen(
                                     ColorIdentityRow(colorIdentityMask = effectiveDeck.deck.colorIdentityMask, pipSize = 16.dp)
                                 }
                                 Text(
-                                    text = "${effectiveDeck.deck.format.displayName} · ${stats.mainCount + stats.commanderCount}/${effectiveDeck.deck.format.minDeckSize} carte · ${MoneyFormatter.format(stats.estimatedValue, currency)}",
+                                    text = "${effectiveDeck.deck.format.displayName} Â· ${stats.mainCount + stats.commanderCount}/${effectiveDeck.deck.format.minDeckSize} carte Â· ${MoneyFormatter.format(stats.estimatedValue, currency)}",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -665,7 +673,7 @@ fun DecksScreen(
                                         )
                                     }
                                     DropdownMenuItem(
-                                        text = { Text("Controlla legalità") },
+                                        text = { Text("Controlla legalitÃ ") },
                                         leadingIcon = { Icon(Icons.Outlined.Refresh, contentDescription = null) },
                                         onClick = {
                                             showOverflowMenu = false
@@ -1133,7 +1141,7 @@ private fun DeckCardListTab(
                 OutlinedTextField(
                     value = inDeckFilter,
                     onValueChange = onInDeckFilterChange,
-                    placeholder = { Text("Filtra nel mazzo…", style = MaterialTheme.typography.bodyMedium) },
+                    placeholder = { Text("Filtra nel mazzoâ€¦", style = MaterialTheme.typography.bodyMedium) },
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     trailingIcon = if (inDeckFilter.isNotEmpty()) {
                         {
@@ -1167,18 +1175,53 @@ private fun DeckCardListTab(
             return
         }
 
+        // EDHREC-style quick-jump rail: header index = 1 (validation banner) + cumulative section sizes.
+        val gridState = rememberLazyGridState()
+        val listState = rememberLazyListState()
+        val coroutineScope = rememberCoroutineScope()
+        val headerIndices = remember(sections) {
+            var idx = 1
+            sections.map { (_, list) -> idx.also { idx += 1 + list.size } }
+        }
+        val jumpTargets = remember(sections) {
+            sections.map { (title, list) ->
+                SectionJumpTarget(title = title, count = list.sumOf { it.entry.totalQuantity })
+            }
+        }
+        val activeSectionTitle by remember(sections, headerIndices, isGridView) {
+            derivedStateOf {
+                val first = if (isGridView) gridState.firstVisibleItemIndex else listState.firstVisibleItemIndex
+                val pos = headerIndices.indexOfLast { it <= first }
+                if (pos >= 0) sections[pos].first else null
+            }
+        }
+        val scrollToIndex: (Int) -> Unit = { index ->
+            coroutineScope.launch {
+                if (isGridView) gridState.animateScrollToItem(index) else listState.animateScrollToItem(index)
+            }
+        }
+
+        Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+        if (sections.size > 1) {
+            SectionJumpRail(
+                targets = jumpTargets,
+                activeTitle = activeSectionTitle,
+                onJump = { pos -> scrollToIndex(headerIndices[pos]) },
+                onScrollToTop = { scrollToIndex(0) },
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+        }
         if (isGridView) {
             LazyVerticalGrid(
+                state = gridState,
                 columns = GridCells.Adaptive(minSize = gridSize.minCellWidth),
                 contentPadding = PaddingValues(14.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
             ) {
-                if (issues.isNotEmpty() || cards.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        DeckValidationBanner(deck = deck, issues = issues)
-                    }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    DeckValidationBanner(deck = deck, issues = issues)
                 }
 
                 sections.forEach { (sectionTitle, list) ->
@@ -1223,7 +1266,7 @@ private fun DeckCardListTab(
                             subtitle = listOfNotNull(
                                 item.setCode,
                                 if (item.ownedQuantity > 0) "In coll: ${item.ownedQuantity}x" else null,
-                            ).joinToString(" · "),
+                            ).joinToString(" Â· "),
                             priceAmount = item.totalPrice,
                             priceCurrency = item.priceCurrency,
                             quantity = item.entry.totalQuantity,
@@ -1257,9 +1300,10 @@ private fun DeckCardListTab(
             }
         } else {
             LazyColumn(
+                state = listState,
                 contentPadding = PaddingValues(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.weight(1f).fillMaxHeight(),
             ) {
                 item {
                     DeckValidationBanner(deck = deck, issues = issues)
@@ -1293,6 +1337,7 @@ private fun DeckCardListTab(
                 }
             }
         }
+        }
     }
 }
 
@@ -1319,12 +1364,12 @@ private fun DeckValidationBanner(
                 SelectionContainer {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         issues.take(6).forEach { issue ->
-                            Text("• ${issue.message}", style = MaterialTheme.typography.bodyMedium)
+                            Text("â€¢ ${issue.message}", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
                 if (issues.size > 6) {
-                    Text("… e altri ${issues.size - 6} avvisi", style = MaterialTheme.typography.labelSmall)
+                    Text("â€¦ e altri ${issues.size - 6} avvisi", style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -1384,7 +1429,7 @@ private fun LegalityAlertsBox(
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
-                    text = "Alert Legalità (${alerts.size})",
+                    text = "Alert LegalitÃ  (${alerts.size})",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = ext.bannedFg,
@@ -1429,7 +1474,7 @@ private fun LegalityAlertsBox(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "${alert.format.displayName}: ${alert.previousStatus.labelIt} → ${alert.newStatus.labelIt}",
+                                text = "${alert.format.displayName}: ${alert.previousStatus.labelIt} â†’ ${alert.newStatus.labelIt}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -1441,7 +1486,7 @@ private fun LegalityAlertsBox(
                 }
                 if (alerts.size > 15) {
                     Text(
-                        text = "… e altri ${alerts.size - 15} alert",
+                        text = "â€¦ e altri ${alerts.size - 15} alert",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1664,7 +1709,7 @@ private fun DeckArtGridCard(
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             Text(
-                                text = "$shortFormat · $totalCards",
+                                text = "$shortFormat Â· $totalCards",
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
                                 color = Color.White.copy(alpha = 0.84f),
                                 maxLines = 1,
@@ -2006,7 +2051,7 @@ private fun DeckCardRow(
                         item.manaCost?.takeIf { it.isNotBlank() },
                         item.typeLine,
                         if (item.ownedQuantity > 0) "Possedute: ${item.ownedQuantity}x" else null,
-                    ).joinToString(" · "),
+                    ).joinToString(" Â· "),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -2018,7 +2063,7 @@ private fun DeckCardRow(
                 (item.typeLine.contains("Creature", ignoreCase = true) || item.typeLine.contains("Planeswalker", ignoreCase = true))
             ) {
                 TextButton(onClick = onToggleCommander, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                    Text(if (item.entry.board == DeckBoard.COMMANDER) "→ Main" else "★ Cmd", style = MaterialTheme.typography.labelSmall)
+                    Text(if (item.entry.board == DeckBoard.COMMANDER) "â†’ Main" else "â˜… Cmd", style = MaterialTheme.typography.labelSmall)
                 }
             }
 
@@ -2183,7 +2228,7 @@ private fun OpeningHandSimulatorTab(
         } else {
             val landsInHand = drawnHand.count { it.isLand }
             Text(
-                text = "Mano attuale: ${drawnHand.size} carte ($landsInHand terre) · Mulligan effettuati: $mulliganCount · Libreria rimasta: ${(library.size - drawnHand.size).coerceAtLeast(0)}",
+                text = "Mano attuale: ${drawnHand.size} carte ($landsInHand terre) Â· Mulligan effettuati: $mulliganCount Â· Libreria rimasta: ${(library.size - drawnHand.size).coerceAtLeast(0)}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -2278,7 +2323,7 @@ private fun DeckEditorDialog(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Comandante (opzionale — apre subito le Top Cards EDHREC)",
+                            text = "Comandante (opzionale â€” apre subito le Top Cards EDHREC)",
                             style = MaterialTheme.typography.labelLarge,
                         )
                         val picked = selectedCommander
@@ -2331,7 +2376,7 @@ private fun DeckEditorDialog(
                             OutlinedTextField(
                                 value = commanderSearchQuery,
                                 onValueChange = onCommanderSearchChange,
-                                placeholder = { Text("Cerca comandante (es. Y'shtola, Atraxa…)") },
+                                placeholder = { Text("Cerca comandante (es. Y'shtola, Atraxaâ€¦)") },
                                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
@@ -2439,7 +2484,7 @@ private fun QuickAddDeckCardDialog(
                 OutlinedTextField(
                     value = query,
                     onValueChange = onQueryChange,
-                    placeholder = { Text("Cerca carta nel catalogo offline…") },
+                    placeholder = { Text("Cerca carta nel catalogo offlineâ€¦") },
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
@@ -2478,7 +2523,7 @@ private fun QuickAddDeckCardDialog(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(card.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    text = "${card.setCode} · ${card.typeLine}",
+                                    text = "${card.setCode} Â· ${card.typeLine}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
