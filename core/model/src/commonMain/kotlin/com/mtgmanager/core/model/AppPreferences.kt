@@ -65,6 +65,7 @@ enum class AppDestination(
     val labelEn: String,
     val shortLabelEn: String,
 ) {
+    HOME("Home", "Home", "Home", "Home"),
     CATALOG("Catalogo", "Catalogo", "Catalog", "Catalog"),
     COLLECTION("Collezione", "Collezione", "Collection", "Collection"),
     DECKS("Mazzi", "Mazzi", "Decks", "Decks"),

@@ -17,6 +17,7 @@ import com.mtgmanager.core.model.CatalogCardDetail
 import com.mtgmanager.core.model.CatalogCardImportItem
 import com.mtgmanager.core.model.CatalogCardSummary
 import com.mtgmanager.core.model.CatalogSearchFilter
+import com.mtgmanager.core.model.CatalogSearchScope
 import com.mtgmanager.core.model.CatalogStats
 import com.mtgmanager.core.model.ColorMatchMode
 import com.mtgmanager.core.model.Currency
@@ -346,6 +347,58 @@ class CatalogRepository(
         }
     }
 
+    suspend fun getRecentMajorSets(limit: Long = 12L): List<SetRecord> = withContext(ioDispatcher) {
+        queries.selectRecentMajorSets(limit = limit).executeAsList().map { s ->
+            SetRecord(
+                code = s.code,
+                name = s.name,
+                setType = s.set_type,
+                releasedAt = s.released_at,
+                cardCount = s.card_count.toInt(),
+                iconSvgUri = s.icon_svg_uri,
+                parentSetCode = s.parent_set_code,
+                isDigital = s.is_digital != 0L,
+            )
+        }
+    }
+
+    suspend fun getFeaturedCardsForSet(
+        setCode: String,
+        store: PriceStore,
+        metric: PriceMetric,
+        displayCurrency: Currency,
+        limit: Long = 12L,
+    ): List<CatalogCardSummary> = withContext(ioDispatcher) {
+        val fx = getEurToUsdRate()
+        queries.selectLatestFeaturedCardsForSet(
+            provider = store.dbKey,
+            setCode = setCode.trim().lowercase(),
+            limit = limit,
+        ).executeAsList().map { row ->
+            val rawPrice = pickMetric(row.price_primary, row.price_low, row.price_avg, metric)
+            val sourceCurrency = row.price_currency?.let(Currency::fromCode) ?: store.nativeCurrency
+            val converted = PriceConverter.convert(rawPrice, sourceCurrency, displayCurrency, fx)
+            CatalogCardSummary(
+                scryfallId = row.scryfall_id,
+                oracleId = row.oracle_id,
+                name = row.name,
+                setCode = row.set_code.uppercase(),
+                setName = row.set_name,
+                collectorNumber = row.collector_number,
+                manaCost = row.mana_cost,
+                cmc = row.cmc,
+                typeLine = row.type_line,
+                rarity = CardRarity.fromDbKey(row.rarity),
+                layout = CardLayout.fromDbKey(row.layout),
+                colorIdentityMask = row.color_identity_mask.toInt(),
+                imageUriSmall = row.image_uri_small,
+                imageUriNormal = row.image_uri_normal,
+                primaryPrice = converted.amount,
+                priceCurrency = converted.currency,
+            )
+        }
+    }
+
     suspend fun searchCards(
         query: String,
         store: PriceStore,
@@ -368,7 +421,29 @@ class CatalogRepository(
         limit: Long = 150L,
     ): List<CatalogCardSummary> = withContext(ioDispatcher) {
         val fx = getEurToUsdRate()
-        val ftsQuery = buildFtsMatchQuery(filter.query)
+        val effectiveQuery = if (filter.searchScope != CatalogSearchScope.TEXT_KEYWORDS) {
+            normalizeCardNameAlias(filter.query)
+        } else {
+            filter.query
+        }
+        val ftsQuery = buildFtsMatchQuery(effectiveQuery, filter.searchScope)
+        val exactName = if (filter.searchScope != CatalogSearchScope.TEXT_KEYWORDS) {
+            effectiveQuery.trim().lowercase().takeIf { it.isNotEmpty() }
+        } else {
+            null
+        }
+        val prefixName = exactName?.let { "$it%" }
+        val containsName = exactName?.let { "%$it%" }
+        val sqlLimit = if (filter.searchScope == CatalogSearchScope.TEXT_KEYWORDS && ftsQuery != null) {
+            (limit * 4L).coerceAtMost(600L)
+        } else {
+            limit
+        }
+        val requiredTextTokens = if (filter.searchScope == CatalogSearchScope.TEXT_KEYWORDS) {
+            extractFtsTokens(effectiveQuery).map { it.lowercase() }
+        } else {
+            emptyList()
+        }
 
         val effectiveColorMode = when {
             filter.colorMatchMode == ColorMatchMode.COLORLESS -> "colorless"
@@ -429,7 +504,7 @@ class CatalogRepository(
                 )
             }
         } else {
-            queries.searchCardsFilteredFts(
+            val rows = queries.searchCardsFilteredFts(
                 provider = store.dbKey,
                 ftsQuery = ftsQuery,
                 includeTokens = includeTokensFlag,
@@ -445,8 +520,20 @@ class CatalogRepository(
                 minPrice = nativeMinPrice,
                 maxPrice = nativeMaxPrice,
                 sortBy = filter.sortBy.dbKey,
-                limit = limit,
-            ).executeAsList().map { row ->
+                exactName = exactName,
+                prefixName = prefixName.orEmpty(),
+                containsName = containsName.orEmpty(),
+                limit = sqlLimit,
+            ).executeAsList()
+            val filteredRows = if (requiredTextTokens.isNotEmpty()) {
+                rows.filter { row ->
+                    val haystack = "${row.oracle_text.orEmpty()} ${row.type_line} ${row.keywords_csv}".lowercase()
+                    requiredTextTokens.all { token -> haystack.contains(token) }
+                }
+            } else {
+                rows
+            }
+            filteredRows.map { row ->
                 val rawPrice = pickMetric(row.price_primary, row.price_low, row.price_avg, metric)
                 val sourceCurrency = row.price_currency?.let(Currency::fromCode) ?: store.nativeCurrency
                 val converted = PriceConverter.convert(rawPrice, sourceCurrency, displayCurrency, fx)
@@ -468,7 +555,7 @@ class CatalogRepository(
                     primaryPrice = converted.amount,
                     priceCurrency = converted.currency,
                 )
-            }.distinctBy { it.scryfallId }
+            }.distinctBy { it.scryfallId }.take(limit.toInt())
         }
     }
 
@@ -1061,6 +1148,46 @@ class CatalogRepository(
         const val FX_PAIR_USD_EUR = "USD_EUR"
         const val DEFAULT_EUR_TO_USD = 1.08
 
+        private val ITALIAN_BASIC_LAND_ALIASES: Map<String, String> = mapOf(
+            "pianura" to "Plains",
+            "pianura base" to "Plains",
+            "pianure" to "Plains",
+            "basic plains" to "Plains",
+            "isola" to "Island",
+            "isola base" to "Island",
+            "isole" to "Island",
+            "basic island" to "Island",
+            "palude" to "Swamp",
+            "palude base" to "Swamp",
+            "paludi" to "Swamp",
+            "basic swamp" to "Swamp",
+            "montagna" to "Mountain",
+            "montagna base" to "Mountain",
+            "montagne" to "Mountain",
+            "basic mountain" to "Mountain",
+            "foresta" to "Forest",
+            "foresta base" to "Forest",
+            "foreste" to "Forest",
+            "basic forest" to "Forest",
+            "distese" to "Wastes",
+            "distese base" to "Wastes",
+            "basic wastes" to "Wastes",
+            "pianura innevata" to "Snow-Covered Plains",
+            "isola innevata" to "Snow-Covered Island",
+            "palude innevata" to "Snow-Covered Swamp",
+            "montagna innevata" to "Snow-Covered Mountain",
+            "foresta innevata" to "Snow-Covered Forest",
+            "distese innevate" to "Snow-Covered Wastes",
+        )
+
+        /**
+         * Maps common Italian/English basic-land shorthand (e.g. "pianura base") to its canonical English card name.
+         */
+        fun normalizeCardNameAlias(raw: String): String {
+            val normalized = raw.trim().replace(Regex("\\s+"), " ").lowercase()
+            return ITALIAN_BASIC_LAND_ALIASES[normalized] ?: raw
+        }
+
         /**
          * Safely converts free-form user input into an FTS4-compatible prefix MATCH expression.
          * Strips non-alphanumeric punctuation and skips FTS boolean keywords so MATCH never throws.
@@ -1073,10 +1200,15 @@ class CatalogRepository(
                 .filter { it.isNotEmpty() && it.uppercase() !in reserved }
         }
 
-        fun buildFtsMatchQuery(raw: String): String? {
-            val tokens = extractFtsTokens(raw)
+        fun buildFtsMatchQuery(raw: String, scope: CatalogSearchScope = CatalogSearchScope.ALL): String? {
+            val normalized = if (scope == CatalogSearchScope.NAME) normalizeCardNameAlias(raw) else raw
+            val tokens = extractFtsTokens(normalized)
             if (tokens.isEmpty()) return null
-            return tokens.joinToString(" ") { token -> "$token*" }
+            return if (scope == CatalogSearchScope.NAME) {
+                tokens.joinToString(" ") { token -> "name:$token*" }
+            } else {
+                tokens.joinToString(" ") { token -> "$token*" }
+            }
         }
     }
 }

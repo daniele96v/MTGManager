@@ -89,7 +89,12 @@ fun DeckRolesAndEdhrecSection(
                         text = if (roleAnalysis.format.usesCommander) {
                             t("Analisi automatica (Ramp, Pesca, Removal, Wipe, Counter, Tutori, Ricorsione) confrontata con le linee guida Commander (Archidekt / Command Zone). Tocca una riga per vedere le carte.", "Automatic breakdown (Ramp, Draw, Removal, Wipes, Counters, Tutors, Recursion) compared against Commander guidelines (Archidekt / Command Zone). Tap a row to view cards.")
                         } else {
-                            t("Classificazione automatica tramite testo Oracle e categorie funzionali. Tocca una riga per vedere le carte.", "Automatic classification via Oracle text and functional categories. Tap a row to view cards.")
+                            val archetypeName = roleAnalysis.detectedArchetype?.localizedLabel(currentAppLanguage())
+                                ?: t("Costruito", "Constructed")
+                            t(
+                                "Analisi automatica per mazzi ${roleAnalysis.format.displayName} (archetipo rilevato: $archetypeName). I target si adattano allo stile del mazzo. Tocca una riga per vedere le carte.",
+                                "Automatic breakdown for ${roleAnalysis.format.displayName} decks (detected archetype: $archetypeName). Targets adapt to your deck style. Tap a row to view cards.",
+                            )
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Style
@@ -59,6 +60,7 @@ import com.mtgmanager.core.ui.resources.app_logo
 import org.jetbrains.compose.resources.painterResource
 
 private fun AppDestination.icon(): ImageVector = when (this) {
+    AppDestination.HOME -> Icons.Outlined.Home
     AppDestination.CATALOG -> Icons.Outlined.Search
     AppDestination.COLLECTION -> Icons.Outlined.CollectionsBookmark
     AppDestination.DECKS -> Icons.Outlined.Style

@@ -84,6 +84,7 @@ import com.mtgmanager.core.model.CardFinish
 import com.mtgmanager.core.model.CatalogCardDetail
 import com.mtgmanager.core.model.CatalogCardSummary
 import com.mtgmanager.core.model.CatalogSearchFilter
+import com.mtgmanager.core.model.CatalogSearchScope
 import com.mtgmanager.core.model.CatalogSortOption
 import com.mtgmanager.core.model.CatalogStats
 import com.mtgmanager.core.model.CatalogSyncProgress
@@ -237,10 +238,24 @@ fun CatalogScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
+                    val searchPlaceholder = when (filter.searchScope) {
+                        CatalogSearchScope.NAME -> t(
+                            "Cerca per nome carta (es. Plains, Pianura Base, Sol Ring)…",
+                            "Search by card name (e.g. Plains, Sol Ring)…",
+                        )
+                        CatalogSearchScope.TEXT_KEYWORDS -> t(
+                            "Cerca nel testo Oracle, tipo o keyword (es. flying, destroy target)…",
+                            "Search Oracle text, type or keywords (e.g. flying, destroy target)…",
+                        )
+                        CatalogSearchScope.ALL -> t(
+                            "Cerca nome, testo Oracle, tipo o set (FTS4 offline)…",
+                            "Search name, Oracle text, type or set (offline FTS4)…",
+                        )
+                    }
                     OutlinedTextField(
                         value = filter.query,
                         onValueChange = onSearchQueryChange,
-                        placeholder = { Text(t("Cerca nome, testo Oracle, tipo o set (FTS5 offline)…", "Search name, Oracle text, type or set (offline FTS5)…")) },
+                        placeholder = { Text(searchPlaceholder) },
                         leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                         trailingIcon = {
                             if (filter.query.isNotEmpty()) {
@@ -254,7 +269,30 @@ fun CatalogScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    val searchLang = currentAppLanguage()
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                    ) {
+                        CatalogSearchScope.entries.forEach { scope ->
+                            FilterChip(
+                                selected = filter.searchScope == scope,
+                                onClick = {
+                                    if (filter.searchScope != scope) {
+                                        onFilterApply(filter.copy(searchScope = scope))
+                                    }
+                                },
+                                label = { Text(scope.localizedLabel(searchLang), style = MaterialTheme.typography.labelMedium) },
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
 
                     // Quick filter bar (WUBRG + Colorless + Sort + Advanced Filters button)
                     QuickFilterBar(

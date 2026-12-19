@@ -11,6 +11,7 @@ import com.mtgmanager.core.model.CardPriceRecord
 import com.mtgmanager.core.model.CardRarity
 import com.mtgmanager.core.model.CatalogCardImportItem
 import com.mtgmanager.core.model.CatalogSearchFilter
+import com.mtgmanager.core.model.CatalogSearchScope
 import com.mtgmanager.core.model.CatalogSortOption
 import com.mtgmanager.core.model.ColorMatchMode
 import com.mtgmanager.core.model.Currency
@@ -216,6 +217,124 @@ class CatalogAndUserDatabaseTest {
         assertEquals("scry-limdul", byArtist.first().scryfallId)
         assertEquals(1, monoBlueCommander.size)
         assertEquals("scry-delver", monoBlueCommander.first().scryfallId)
+    }
+
+    @Test
+    fun nameAliasAndScopedSearchRankExactPlainsFirstAndSeparateTextMatches() = runTest {
+        assertEquals("Plains", CatalogRepository.normalizeCardNameAlias("Pianura Base"))
+        assertEquals("Forest", CatalogRepository.normalizeCardNameAlias("  foresta  "))
+        assertEquals("Snow-Covered Plains", CatalogRepository.normalizeCardNameAlias("pianura innevata"))
+        assertEquals("name:Plains*", CatalogRepository.buildFtsMatchQuery("Pianura Base", CatalogSearchScope.NAME))
+        assertEquals("flying*", CatalogRepository.buildFtsMatchQuery("flying", CatalogSearchScope.TEXT_KEYWORDS))
+
+        val bundle = DesktopDatabaseDriverFactory.createInMemory()
+        val repo = CatalogRepository(bundle.catalogDatabase)
+        repo.upsertSets(listOf(SetRecord("m21", "Core Set 2021", "core", "2020-07-03", 274, null, null, false)))
+        repo.upsertCardsBatch(
+            cards = listOf(
+                CatalogCardImportItem(
+                    scryfallId = "scry-plains",
+                    oracleId = "ora-plains",
+                    name = "Plains",
+                    printedName = null,
+                    lang = "en",
+                    setCode = "m21",
+                    collectorNumber = "260",
+                    layout = "normal",
+                    manaCost = null,
+                    cmc = 0.0,
+                    typeLine = "Basic Land — Plains",
+                    oracleText = "({T}: Add {W}.)",
+                    colorsMask = 0,
+                    colorIdentityMask = ManaColor.WHITE.bit,
+                    keywordsCsv = "",
+                    rarity = "common",
+                    finishesMask = CardFinish.NONFOIL.bit,
+                    frameEffectsCsv = "",
+                    borderColor = "black",
+                    artist = "Sam Burley",
+                    releasedAt = "2020-07-03",
+                    power = null,
+                    toughness = null,
+                    loyalty = null,
+                    defense = null,
+                    edhrecRank = 10,
+                    isToken = false,
+                    isReserved = false,
+                    isPromo = false,
+                    imageUriSmall = null,
+                    imageUriNormal = "https://example.com/plains.jpg",
+                    imageUriLarge = null,
+                    imageUriArtCrop = null,
+                    cardmarketId = 1L,
+                    tcgplayerId = 1L,
+                    faces = emptyList(),
+                    parts = emptyList(),
+                    legalities = mapOf("pauper" to "legal", "commander" to "legal"),
+                    basePrices = emptyList(),
+                ),
+                CatalogCardImportItem(
+                    scryfallId = "scry-tithe",
+                    oracleId = "ora-tithe",
+                    name = "Tithe",
+                    printedName = null,
+                    lang = "en",
+                    setCode = "m21",
+                    collectorNumber = "1",
+                    layout = "normal",
+                    manaCost = "{W}",
+                    cmc = 1.0,
+                    typeLine = "Instant",
+                    oracleText = "Search your library for a Plains card.",
+                    colorsMask = ManaColor.WHITE.bit,
+                    colorIdentityMask = ManaColor.WHITE.bit,
+                    keywordsCsv = "",
+                    rarity = "rare",
+                    finishesMask = CardFinish.NONFOIL.bit,
+                    frameEffectsCsv = "",
+                    borderColor = "black",
+                    artist = "Jon Avon",
+                    releasedAt = "2020-07-03",
+                    power = null,
+                    toughness = null,
+                    loyalty = null,
+                    defense = null,
+                    edhrecRank = 1,
+                    isToken = false,
+                    isReserved = true,
+                    isPromo = false,
+                    imageUriSmall = null,
+                    imageUriNormal = "https://example.com/tithe.jpg",
+                    imageUriLarge = null,
+                    imageUriArtCrop = null,
+                    cardmarketId = 2L,
+                    tcgplayerId = 2L,
+                    faces = emptyList(),
+                    parts = emptyList(),
+                    legalities = mapOf("commander" to "legal"),
+                    basePrices = emptyList(),
+                ),
+            ),
+            updatedAtMillis = 1000L,
+        )
+
+        val nameResults = repo.searchCards(
+            filter = CatalogSearchFilter(query = "Pianura Base", searchScope = CatalogSearchScope.NAME),
+            store = PriceStore.CARDMARKET,
+            metric = PriceMetric.TREND,
+            displayCurrency = Currency.EUR,
+        )
+        assertEquals(listOf("Plains"), nameResults.map { it.name })
+
+        val textResults = repo.searchCards(
+            filter = CatalogSearchFilter(query = "Plains", searchScope = CatalogSearchScope.TEXT_KEYWORDS),
+            store = PriceStore.CARDMARKET,
+            metric = PriceMetric.TREND,
+            displayCurrency = Currency.EUR,
+        )
+        assertTrue(textResults.any { it.name == "Tithe" })
+        assertTrue(repo.getRecentMajorSets().any { it.code == "m21" })
+        assertTrue(repo.getFeaturedCardsForSet("m21", PriceStore.CARDMARKET, PriceMetric.TREND, Currency.EUR).isNotEmpty())
     }
 
     @Test

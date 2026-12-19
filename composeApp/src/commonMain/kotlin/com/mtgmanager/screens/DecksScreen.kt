@@ -114,11 +114,13 @@ import coil3.compose.SubcomposeAsyncImage
 import com.mtgmanager.core.model.CardSortAndGroupEngine
 import com.mtgmanager.core.model.CardSortOption
 import com.mtgmanager.core.model.CatalogCardSummary
+import com.mtgmanager.core.model.CatalogSearchScope
 import com.mtgmanager.core.model.CommanderBracket
 import com.mtgmanager.core.model.CommanderBracketKnowledge
 import com.mtgmanager.core.model.CommanderDeckAnalysis
 import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.DeckBoard
+import com.mtgmanager.core.model.DeckCardSearchHit
 import com.mtgmanager.core.model.DeckCardView
 import com.mtgmanager.core.model.DeckGroupByOption
 import com.mtgmanager.core.model.DeckLegalityAlertModel
@@ -181,6 +183,14 @@ fun DecksScreen(
     displayCurrency: Currency,
     deckCardSearchQuery: String,
     deckCardSearchResults: List<CatalogCardSummary>,
+    deckCardSearchScope: CatalogSearchScope = CatalogSearchScope.NAME,
+    deckSearchOnlyLegal: Boolean = true,
+    deckSearchMatchColorIdentity: Boolean = true,
+    deckCardSearchHits: List<DeckCardSearchHit> = emptyList(),
+    onDeckCardSearchScopeChange: (CatalogSearchScope) -> Unit = {},
+    onToggleDeckSearchOnlyLegal: () -> Unit = {},
+    onToggleDeckSearchMatchColorIdentity: () -> Unit = {},
+    onCommanderSearchChange: (String) -> Unit = {},
     deckBracketAnalyses: Map<String, CommanderDeckAnalysis> = emptyMap(),
     deckAnalysisLoadingIds: Set<String> = emptySet(),
     onRefreshDeckBracketAndCombos: () -> Unit = {},
@@ -952,6 +962,7 @@ fun DecksScreen(
 
                         DeckDetailTab.STATS -> DeckStatsTab(
                             stats = stats,
+                            cards = selectedDeckCards,
                             roleAnalysis = roleAnalysis,
                             edhrecProfile = edhrecProfile,
                             isEdhrecLoading = isEdhrecLoading,
@@ -983,29 +994,39 @@ fun DecksScreen(
             initial = editingDeck,
             commanderSearchQuery = deckCardSearchQuery,
             commanderSearchResults = deckCardSearchResults,
-            onCommanderSearchChange = onDeckCardSearchChange,
+            onCommanderSearchChange = onCommanderSearchChange,
             onSave = { name, format, desc, initialCommander ->
                 onSaveDeck(editingDeck?.id, name, format, desc, initialCommander)
                 showDeckEditor = false
                 editingDeck = null
-                onDeckCardSearchChange("")
+                onCommanderSearchChange("")
             },
             onDismiss = {
                 showDeckEditor = false
                 editingDeck = null
-                onDeckCardSearchChange("")
+                onCommanderSearchChange("")
             },
         )
     }
 
     if (showAddCardPicker && effectiveDeck != null) {
+        val hasCmdInDeck = selectedDeckCards.any { it.entry.board == DeckBoard.COMMANDER }
         QuickAddDeckCardDialog(
             deckName = effectiveDeck.deck.name,
+            deckFormat = effectiveDeck.deck.format,
+            hasCommander = hasCmdInDeck,
             usesCommander = effectiveDeck.deck.format.usesCommander,
             initialBoard = addCardPickerInitialBoard,
             query = deckCardSearchQuery,
+            searchScope = deckCardSearchScope,
+            onlyLegal = deckSearchOnlyLegal,
+            matchColorIdentity = deckSearchMatchColorIdentity,
             results = deckCardSearchResults,
+            hits = deckCardSearchHits,
             onQueryChange = onDeckCardSearchChange,
+            onSearchScopeChange = onDeckCardSearchScopeChange,
+            onToggleOnlyLegal = onToggleDeckSearchOnlyLegal,
+            onToggleMatchColorIdentity = onToggleDeckSearchMatchColorIdentity,
             onAddCard = { card, board ->
                 onAddCardToDeck(effectiveDeck.deck.id, card.scryfallId, card.oracleId, board)
             },
@@ -1375,7 +1396,16 @@ private fun DeckValidationBanner(
                 )
                 SelectionContainer {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        issues.take(6).forEach { issue ->
+                        val prioritizedIssues = issues.sortedBy { issue ->
+                            when (issue.code) {
+                                "BANNED", "BANNED_AS_COMMANDER" -> 0
+                                "NOT_LEGAL" -> 1
+                                "COLOR_IDENTITY" -> 2
+                                "COPY_LIMIT" -> 3
+                                else -> 4
+                            }
+                        }
+                        prioritizedIssues.take(6).forEach { issue ->
                             Text("• ${issue.message}", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
@@ -2103,6 +2133,7 @@ private fun DeckCardRow(
 @Composable
 private fun DeckStatsTab(
     stats: com.mtgmanager.core.model.DeckStats,
+    cards: List<DeckCardView>,
     roleAnalysis: DeckRoleAnalysis,
     edhrecProfile: EdhrecCommanderProfile?,
     isEdhrecLoading: Boolean,
@@ -2161,6 +2192,74 @@ private fun DeckStatsTab(
                     pipCounts = stats.colorPipCounts,
                     sourceCounts = stats.manaSourceCounts,
                 )
+            }
+        }
+
+        if (!roleAnalysis.format.usesCommander) {
+            val sideboardCards = cards
+                .filter { it.entry.board == DeckBoard.SIDEBOARD && it.entry.totalQuantity > 0 }
+                .sortedBy { it.cardName }
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = t("Riepilogo Sideboard", "Sideboard Summary"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = if (roleAnalysis.format == MtgFormat.CASUAL) {
+                                "${stats.sideboardCount}"
+                            } else {
+                                "${stats.sideboardCount} / 15"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    if (sideboardCards.isEmpty()) {
+                        Text(
+                            text = t(
+                                "Nessuna carta in Sideboard. Aggiungi fino a 15 carte per adattarti ai matchup.",
+                                "No cards in Sideboard. Add up to 15 cards to adapt across matchups.",
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            sideboardCards.forEach { sbCard ->
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier.clickable {
+                                        onInspectDeckCard(sbCard.entry.id, sbCard.entry.scryfallId)
+                                    },
+                                ) {
+                                    Text(
+                                        text = "${sbCard.entry.totalQuantity}x ${sbCard.cardName}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -2479,53 +2578,114 @@ private fun DeckEditorDialog(
 @Composable
 private fun QuickAddDeckCardDialog(
     deckName: String,
+    deckFormat: MtgFormat,
+    hasCommander: Boolean,
     usesCommander: Boolean,
     initialBoard: DeckBoard = DeckBoard.MAIN,
     query: String,
+    searchScope: CatalogSearchScope,
+    onlyLegal: Boolean,
+    matchColorIdentity: Boolean,
     results: List<CatalogCardSummary>,
+    hits: List<DeckCardSearchHit>,
     onQueryChange: (String) -> Unit,
+    onSearchScopeChange: (CatalogSearchScope) -> Unit,
+    onToggleOnlyLegal: () -> Unit,
+    onToggleMatchColorIdentity: () -> Unit,
     onAddCard: (CatalogCardSummary, DeckBoard) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var selectedBoard by remember(initialBoard) { mutableStateOf(initialBoard) }
+    val lang = currentAppLanguage()
+    val ext = MtgTheme.extendedColors
+    val displayHits = if (hits.isNotEmpty() || results.isEmpty()) {
+        hits
+    } else {
+        results.map { DeckCardSearchHit(card = it, formatLegality = LegalityStatus.LEGAL) }
+    }
+    val placeholder = when (searchScope) {
+        CatalogSearchScope.NAME -> t("Cerca per nome (es. Plains, Pianura Base)…", "Search by name (e.g. Plains, Sol Ring)…")
+        CatalogSearchScope.TEXT_KEYWORDS -> t("Cerca nel testo Oracle o keyword…", "Search Oracle text or keywords…")
+        CatalogSearchScope.ALL -> t("Cerca nome, testo, tipo o set…", "Search name, text, type or set…")
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(t("Aggiungi a $deckName", "Add to $deckName")) },
         text = {
             Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp),
             ) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = onQueryChange,
-                    placeholder = { Text(t("Cerca carta nel catalogo offline…", "Search card in offline catalog…")) },
+                    placeholder = { Text(placeholder) },
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                ) {
+                    CatalogSearchScope.entries.forEach { scope ->
+                        FilterChip(
+                            selected = searchScope == scope,
+                            onClick = { onSearchScopeChange(scope) },
+                            label = { Text(scope.localizedLabel(lang), style = MaterialTheme.typography.labelSmall) },
+                        )
+                    }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val boards = if (usesCommander) {
                         listOf(DeckBoard.MAIN, DeckBoard.COMMANDER, DeckBoard.MAYBEBOARD, DeckBoard.SIDEBOARD)
                     } else {
                         listOf(DeckBoard.MAIN, DeckBoard.SIDEBOARD, DeckBoard.MAYBEBOARD)
                     }
-                    val lang = currentAppLanguage()
                     boards.forEach { b ->
                         FilterChip(
                             selected = selectedBoard == b,
                             onClick = { selectedBoard = b },
-                            label = { Text(b.localizedLabel(lang)) },
+                            label = { Text(b.localizedLabel(lang), style = MaterialTheme.typography.labelSmall) },
                         )
+                    }
+                }
+                if (deckFormat != MtgFormat.CASUAL || (deckFormat.usesCommander && hasCommander && selectedBoard != DeckBoard.COMMANDER)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (deckFormat != MtgFormat.CASUAL) {
+                            FilterChip(
+                                selected = onlyLegal,
+                                onClick = onToggleOnlyLegal,
+                                label = {
+                                    Text(
+                                        t("Solo legali (${deckFormat.displayName})", "Legal only (${deckFormat.displayName})"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                },
+                            )
+                        }
+                        if (deckFormat.usesCommander && hasCommander && selectedBoard != DeckBoard.COMMANDER) {
+                            FilterChip(
+                                selected = matchColorIdentity,
+                                onClick = onToggleMatchColorIdentity,
+                                label = {
+                                    Text(
+                                        t("Identità colori", "Color identity"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.weight(1f, fill = false),
                 ) {
-                    items(results, key = { it.scryfallId }) { card ->
+                    items(displayHits, key = { it.card.scryfallId }) { hit ->
+                        val card = hit.card
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2537,7 +2697,7 @@ private fun QuickAddDeckCardDialog(
                                 cornerRadius = 4.dp,
                                 modifier = Modifier.width(30.dp),
                             )
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(card.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
                                     text = "${card.setCode} · ${card.typeLine}",
@@ -2546,6 +2706,52 @@ private fun QuickAddDeckCardDialog(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                if (
+                                    hit.formatLegality == LegalityStatus.BANNED ||
+                                    hit.formatLegality == LegalityStatus.NOT_LEGAL ||
+                                    hit.isBannedAsCommander ||
+                                    hit.isOutsideColorIdentity ||
+                                    hit.isGameChanger
+                                ) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        if (hit.formatLegality == LegalityStatus.BANNED || hit.formatLegality == LegalityStatus.NOT_LEGAL) {
+                                            LegalityBadge(status = hit.formatLegality)
+                                        } else if (hit.isBannedAsCommander) {
+                                            Surface(shape = RoundedCornerShape(6.dp), color = ext.bannedBg) {
+                                                Text(
+                                                    text = t("Bandita Cmd", "Banned Cmd"),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = ext.bannedFg,
+                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                                )
+                                            }
+                                        }
+                                        if (hit.isOutsideColorIdentity) {
+                                            Surface(shape = RoundedCornerShape(6.dp), color = ext.restrictedBg) {
+                                                Text(
+                                                    text = t("Fuori identità", "Off-color"),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = ext.restrictedFg,
+                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                                )
+                                            }
+                                        }
+                                        if (hit.isGameChanger) {
+                                            Surface(shape = RoundedCornerShape(6.dp), color = ext.restrictedBg) {
+                                                Text(
+                                                    text = "GC",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = ext.restrictedFg,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                             FilledTonalButton(
                                 onClick = { onAddCard(card, selectedBoard) },

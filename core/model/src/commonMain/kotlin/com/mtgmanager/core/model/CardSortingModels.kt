@@ -305,34 +305,43 @@ object CardSortAndGroupEngine {
         return preferred.filter { it in keys } + keys.filter { it !in preferred }.sorted()
     }
 
-    private fun isLand(typeLine: String): Boolean =
-        typeLine.contains("Land", ignoreCase = true)
+    private fun frontFaceTypeLine(typeLine: String): String =
+        typeLine.substringBefore(" // ")
 
-    fun primaryTypeRank(typeLine: String): Int = when {
-        typeLine.contains("Creature", ignoreCase = true) -> 0
-        typeLine.contains("Planeswalker", ignoreCase = true) -> 1
-        typeLine.contains("Instant", ignoreCase = true) -> 2
-        typeLine.contains("Sorcery", ignoreCase = true) -> 3
-        typeLine.contains("Artifact", ignoreCase = true) -> 4
-        typeLine.contains("Enchantment", ignoreCase = true) -> 5
-        typeLine.contains("Battle", ignoreCase = true) -> 6
-        typeLine.contains("Land", ignoreCase = true) -> 7
-        else -> 8
+    private fun isLand(typeLine: String): Boolean =
+        frontFaceTypeLine(typeLine).contains("Land", ignoreCase = true)
+
+    fun primaryTypeRank(typeLine: String): Int {
+        val front = frontFaceTypeLine(typeLine)
+        return when {
+            front.contains("Land", ignoreCase = true) -> 7
+            front.contains("Creature", ignoreCase = true) -> 0
+            front.contains("Planeswalker", ignoreCase = true) -> 1
+            front.contains("Instant", ignoreCase = true) -> 2
+            front.contains("Sorcery", ignoreCase = true) -> 3
+            front.contains("Artifact", ignoreCase = true) -> 4
+            front.contains("Enchantment", ignoreCase = true) -> 5
+            front.contains("Battle", ignoreCase = true) -> 6
+            else -> 8
+        }
     }
 
     fun primaryTypeLabelIt(typeLine: String): String =
         primaryTypeLabel(typeLine, ResolvedAppLanguage.IT)
 
-    fun primaryTypeLabel(typeLine: String, lang: ResolvedAppLanguage = AppLocalization.current): String = when {
-        typeLine.contains("Creature", ignoreCase = true) -> tr("Creature", "Creatures", lang)
-        typeLine.contains("Planeswalker", ignoreCase = true) -> tr("Planeswalker", "Planeswalkers", lang)
-        typeLine.contains("Instant", ignoreCase = true) -> tr("Istantanei", "Instants", lang)
-        typeLine.contains("Sorcery", ignoreCase = true) -> tr("Stregonerie", "Sorceries", lang)
-        typeLine.contains("Artifact", ignoreCase = true) -> tr("Artefatti", "Artifacts", lang)
-        typeLine.contains("Enchantment", ignoreCase = true) -> tr("Incantesimi", "Enchantments", lang)
-        typeLine.contains("Battle", ignoreCase = true) -> tr("Battaglie", "Battles", lang)
-        typeLine.contains("Land", ignoreCase = true) -> tr("Terre", "Lands", lang)
-        else -> tr("Altro", "Other", lang)
+    fun primaryTypeLabel(typeLine: String, lang: ResolvedAppLanguage = AppLocalization.current): String {
+        val front = frontFaceTypeLine(typeLine)
+        return when {
+            front.contains("Land", ignoreCase = true) -> tr("Terre", "Lands", lang)
+            front.contains("Creature", ignoreCase = true) -> tr("Creature", "Creatures", lang)
+            front.contains("Planeswalker", ignoreCase = true) -> tr("Planeswalker", "Planeswalkers", lang)
+            front.contains("Instant", ignoreCase = true) -> tr("Istantanei", "Instants", lang)
+            front.contains("Sorcery", ignoreCase = true) -> tr("Stregonerie", "Sorceries", lang)
+            front.contains("Artifact", ignoreCase = true) -> tr("Artefatti", "Artifacts", lang)
+            front.contains("Enchantment", ignoreCase = true) -> tr("Incantesimi", "Enchantments", lang)
+            front.contains("Battle", ignoreCase = true) -> tr("Battaglie", "Battles", lang)
+            else -> tr("Altro", "Other", lang)
+        }
     }
 
     /**

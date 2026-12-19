@@ -104,4 +104,39 @@ class CardSortAndGroupEngineTest {
         assertEquals(listOf("Mitica", "Rara"), grouped.map { it.first })
         assertEquals(listOf("Pricy Rare", "Cheap Rare"), grouped[1].second.map { it.cardName })
     }
+
+    @Test
+    fun `classifies artifact lands and enchantment lands as lands while keeping spell-land MDFCs by front face`() {
+        assertEquals("Terre", CardSortAndGroupEngine.primaryTypeLabel("Artifact Land", ResolvedAppLanguage.IT))
+        assertEquals("Lands", CardSortAndGroupEngine.primaryTypeLabel("Enchantment Land — Urza's Saga", ResolvedAppLanguage.EN))
+        assertEquals(7, CardSortAndGroupEngine.primaryTypeRank("Artifact Land"))
+        assertEquals("Stregonerie", CardSortAndGroupEngine.primaryTypeLabel("Sorcery // Land", ResolvedAppLanguage.IT))
+
+        val artifactLand = DeckCardView(
+            entry = DeckCardRecord(id = "al1", deckId = "d1", scryfallId = "s1", oracleId = "o1", quantity = 4),
+            cardName = "Darksteel Citadel",
+            manaCost = null,
+            cmc = 0.0,
+            typeLine = "Artifact Land",
+            oracleText = "Indestructible. {T}: Add {C}.",
+            colorsMask = 0,
+            colorIdentityMask = 0,
+            setCode = "DST",
+            collectorNumber = "164",
+            imageUriSmall = null,
+            imageUriNormal = null,
+            unitPrice = 1.0,
+            priceCurrency = Currency.EUR,
+            legalityStatus = LegalityStatus.LEGAL,
+            ownedQuantity = 4,
+        )
+        val stats = DeckStatsCalculator.calculate(listOf(artifactLand), Currency.EUR)
+        assertEquals(4, stats.landCount)
+        assertEquals(4, stats.typeBreakdown["Land"])
+        assertEquals(null, stats.typeBreakdown["Artifact"])
+
+        val roles = DeckRoleAnalyzer.analyze(MtgFormat.PAUPER, listOf(artifactLand))
+        assertEquals(4, roles.typeCounts["Land"])
+        assertEquals(0, roles.typeCounts["Artifact"])
+    }
 }

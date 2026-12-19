@@ -310,6 +310,58 @@ SELECT * FROM sets
 WHERE is_digital = 0
 ORDER BY released_at DESC, name ASC;
 
+selectRecentMajorSets:
+SELECT * FROM sets
+WHERE is_digital = 0
+  AND card_count > 0
+  AND set_type IN ('core', 'expansion', 'masters', 'draft_innovation', 'commander')
+ORDER BY released_at DESC, name ASC
+LIMIT :limit;
+
+selectLatestFeaturedCardsForSet:
+SELECT
+    c.scryfall_id,
+    c.oracle_id,
+    c.name,
+    c.set_code,
+    COALESCE(s.name, UPPER(c.set_code)) AS set_name,
+    c.collector_number,
+    c.mana_cost,
+    c.cmc,
+    c.type_line,
+    c.rarity,
+    c.layout,
+    c.color_identity_mask,
+    c.image_uri_small,
+    c.image_uri_normal,
+    p.price_primary,
+    p.price_low,
+    p.price_avg,
+    p.currency AS price_currency
+FROM cards c
+LEFT JOIN sets s ON s.code = c.set_code
+LEFT JOIN card_prices p
+    ON p.scryfall_id = c.scryfall_id
+    AND p.provider = :provider
+    AND p.finish = 'nonfoil'
+WHERE c.set_code = :setCode
+  AND c.is_token = 0
+  AND c.is_promo = 0
+  AND c.layout NOT IN ('art_series', 'reversible_card')
+  AND c.image_uri_normal IS NOT NULL
+GROUP BY c.oracle_id
+ORDER BY
+    CASE c.rarity
+        WHEN 'mythic' THEN 0
+        WHEN 'rare' THEN 1
+        WHEN 'uncommon' THEN 2
+        ELSE 3
+    END ASC,
+    CASE WHEN c.edhrec_rank IS NULL THEN 1 ELSE 0 END ASC,
+    c.edhrec_rank ASC,
+    c.name ASC
+LIMIT :limit;
+
 searchCardsFilteredFts:
 SELECT
     c.scryfall_id,
@@ -321,6 +373,8 @@ SELECT
     c.mana_cost,
     c.cmc,
     c.type_line,
+    c.oracle_text,
+    c.keywords_csv,
     c.rarity,
     c.layout,
     c.color_identity_mask,
@@ -371,6 +425,14 @@ HAVING MAX(
     COALESCE(c.released_at, '1993-01-01')
 ) IS NOT NULL
 ORDER BY
+    CASE WHEN :sortBy = 'relevance' AND :exactName IS NOT NULL THEN
+        CASE
+            WHEN LOWER(c.name) = :exactName THEN 0
+            WHEN LOWER(c.name) LIKE :prefixName THEN 1
+            WHEN LOWER(c.name) LIKE :containsName THEN 2
+            ELSE 3
+        END
+    END ASC,
     CASE WHEN :sortBy = 'name_asc' THEN c.name END ASC,
     CASE WHEN :sortBy = 'price_desc' THEN COALESCE(p.price_primary, p.price_avg, p.price_low, -1.0) END DESC,
     CASE WHEN :sortBy = 'price_asc' THEN CASE WHEN COALESCE(p.price_primary, p.price_avg, p.price_low) IS NULL THEN 1 ELSE 0 END END ASC,

@@ -28,6 +28,22 @@ data class DeckRadarAxis(
  * - Actionable Strengths & Improvements
  * - Shareable Pre-Game "Rule 0" Summary Card
  */
+data class ConstructedConsistencyReport(
+    val archetype: ConstructedArchetype,
+    val playset4xCount: Int,
+    val count3x: Int,
+    val count2x: Int,
+    val singleton1xCount: Int,
+    val sideboardCount: Int,
+    val recommendedSideboard: Int = 15,
+    val recommendedLandsMin: Int,
+    val recommendedLandsMax: Int,
+    val openingHandPlayableLandProb: Double,
+    val openingHandFourOfT1Prob: Double,
+    val openingHandFourOfT3Prob: Double,
+    val overallConstructedScore: Int,
+)
+
 data class DeckPowerProfile(
     val powerLevel: Double,
     val radarAxes: List<DeckRadarAxis>,
@@ -37,6 +53,8 @@ data class DeckPowerProfile(
     val manabaseReport: ManabaseAnalysisReport,
     val saltReport: DeckSaltReport,
     val rule0SummaryText: String,
+    val isConstructedMode: Boolean = false,
+    val constructedReport: ConstructedConsistencyReport? = null,
 )
 
 object DeckPowerProfileAnalyzer {
@@ -61,6 +79,19 @@ object DeckPowerProfileAnalyzer {
             edhrecCommanderSalt = edhrecProfile?.salt,
             lang = lang,
         )
+
+        if (!format.usesCommander) {
+            return analyzeConstructed(
+                deckName = deckName,
+                format = format,
+                cards = cards,
+                stats = stats,
+                roleAnalysis = roleAnalysis,
+                manabase = manabase,
+                salt = salt,
+                lang = lang,
+            )
+        }
 
         val effectiveBracket = bracketAnalysis ?: OfflineCommanderBracketEstimator.estimate(cards)
         val roleCount = { role: DeckCardRole ->
@@ -244,6 +275,283 @@ object DeckPowerProfileAnalyzer {
             manabaseReport = manabase,
             saltReport = salt,
             rule0SummaryText = rule0Text,
+        )
+    }
+
+    private fun analyzeConstructed(
+        deckName: String,
+        format: MtgFormat,
+        cards: List<DeckCardView>,
+        stats: DeckStats,
+        roleAnalysis: DeckRoleAnalysis,
+        manabase: ManabaseAnalysisReport,
+        salt: DeckSaltReport,
+        lang: ResolvedAppLanguage,
+    ): DeckPowerProfile {
+        val mainPlayable = cards.filter { it.entry.board == DeckBoard.MAIN && it.entry.totalQuantity > 0 }
+        val nonLandMainByOracle = mainPlayable
+            .filter { !it.isLand }
+            .groupBy { it.entry.oracleId }
+            .mapValues { (_, list) -> list.sumOf { it.entry.totalQuantity } }
+        val playset4x = nonLandMainByOracle.values.count { it >= 4 }
+        val count3x = nonLandMainByOracle.values.count { it == 3 }
+        val count2x = nonLandMainByOracle.values.count { it == 2 }
+        val singleton1x = nonLandMainByOracle.values.count { it == 1 }
+        val totalDistinctSpells = nonLandMainByOracle.size.coerceAtLeast(1)
+        val librarySize = mainPlayable.sumOf { it.entry.totalQuantity }.coerceAtLeast(stats.mainCount)
+        val lands = stats.landCount
+        val sideboardCount = stats.sideboardCount
+        val targetSideboard = if (format == MtgFormat.CASUAL) 0 else 15
+
+        val roleCount = { role: DeckCardRole ->
+            roleAnalysis.buckets.firstOrNull { it.role == role }?.count ?: 0
+        }
+        val rampCount = roleCount(DeckCardRole.RAMP)
+        val drawCount = roleCount(DeckCardRole.CARD_DRAW)
+        val removalCount = roleCount(DeckCardRole.SPOT_REMOVAL)
+        val wipeCount = roleCount(DeckCardRole.BOARD_WIPES)
+        val protectionCount = roleCount(DeckCardRole.PROTECTION_COUNTER)
+        val tutorCount = roleCount(DeckCardRole.TUTORS)
+        val interactionCount = removalCount + wipeCount + protectionCount
+
+        val archetype = roleAnalysis.detectedArchetype ?: DeckRoleAnalyzer.detectConstructedArchetype(
+            totalPlayable = librarySize,
+            creatureCount = roleAnalysis.typeCounts["Creature"] ?: 0,
+            landCount = lands,
+            avgCmc = stats.averageCmc,
+            roleCounts = DeckCardRole.entries.associateWith { roleCount(it) },
+        )
+        val (recLandsMin, recLandsMax) = DeckRoleAnalyzer.constructedRoleTarget(DeckCardRole.LANDS, archetype) ?: (20 to 24)
+
+        val openingPlayableLandProb = if (librarySize >= 7) {
+            (2..4).sumOf { k -> HypergeometricMath.probabilityExactly(librarySize, lands, 7, k) }
+        } else {
+            0.0
+        }
+        val fourOfT1Prob = if (librarySize >= 7) {
+            HypergeometricMath.probabilityAtLeast(librarySize, 4, 7, 1)
+        } else {
+            0.0
+        }
+        val fourOfT3Prob = if (librarySize >= 9) {
+            HypergeometricMath.probabilityAtLeast(librarySize, 4, HypergeometricMath.cardsSeenByTurn(3, onTheDraw = false), 1)
+        } else {
+            0.0
+        }
+
+        // 1. Manabase axis
+        val manabaseAxis = manabase.overallManabaseScore
+
+        // 2. Curve & Tempo axis
+        val curveScore = when {
+            stats.nonLandCount == 0 -> 0
+            archetype == ConstructedArchetype.AGGRO && stats.averageCmc <= 2.1 -> 92
+            archetype == ConstructedArchetype.TEMPO && stats.averageCmc <= 2.3 -> 90
+            stats.averageCmc <= 2.4 -> 84
+            stats.averageCmc <= 2.8 -> 76
+            stats.averageCmc <= 3.3 -> 64
+            stats.averageCmc <= 3.9 -> 48
+            else -> 34
+        }
+        val landFitPenalty = when {
+            lands < recLandsMin -> ((recLandsMin - lands) * 5).coerceAtMost(25)
+            lands > recLandsMax -> ((lands - recLandsMax) * 5).coerceAtMost(20)
+            else -> 0
+        }
+        val curveAxis = (curveScore - landFitPenalty).coerceIn(0, 100)
+
+        // 3. Consistency (4x / 3x playsets + opening hand land odds + draw/tutors)
+        val playsetRatio = (playset4x * 1.0 + count3x * 0.72 + count2x * 0.35) / totalDistinctSpells.toDouble()
+        val copyScore = (playsetRatio * 60.0).coerceIn(0.0, 60.0)
+        val handScore = (openingPlayableLandProb / 0.72).coerceIn(0.0, 1.0) * 25.0
+        val cantripBonus = ((drawCount + tutorCount) / 8.0).coerceIn(0.0, 1.0) * 15.0
+        val consistencyAxis = (copyScore + handScore + cantripBonus).roundToInt().coerceIn(0, 100)
+
+        // 4. Interaction axis (calibrated for 60-card formats)
+        val targetInteraction = when (archetype) {
+            ConstructedArchetype.CONTROL -> 18.0
+            ConstructedArchetype.TEMPO -> 14.0
+            ConstructedArchetype.MIDRANGE -> 12.0
+            ConstructedArchetype.COMBO -> 8.0
+            ConstructedArchetype.RAMP -> 6.0
+            ConstructedArchetype.AGGRO -> 6.0
+        }
+        val interactionAxis = ((interactionCount / targetInteraction).coerceIn(0.0, 1.15) * 88.0).roundToInt().coerceIn(0, 100)
+
+        // 5. Game Plan axis (role balance + healthy deck size + optimal archetype roles)
+        val sizeScore = when {
+            librarySize == format.minDeckSize -> 40.0
+            librarySize in format.minDeckSize..(format.minDeckSize + 2) -> 32.0
+            librarySize > format.minDeckSize + 2 -> 18.0
+            else -> ((librarySize.toDouble() / format.minDeckSize.coerceAtLeast(1)) * 25.0)
+        }
+        val targetedRoles = roleAnalysis.buckets.filter { it.targetMin != null && it.targetMax != null }
+        val optimalRatio = if (targetedRoles.isNotEmpty()) {
+            targetedRoles.count { it.status == RoleTargetStatus.OPTIMAL }.toDouble() / targetedRoles.size.toDouble()
+        } else {
+            0.5
+        }
+        val gamePlanAxis = (sizeScore + optimalRatio * 48.0 + if (playset4x >= 4) 12.0 else 4.0)
+            .roundToInt()
+            .coerceIn(0, 100)
+
+        // 6. Sideboard axis
+        val sideboardAxis = when {
+            format == MtgFormat.CASUAL -> 80
+            sideboardCount == 15 -> 100
+            sideboardCount in 12..14 -> 82
+            sideboardCount in 8..11 -> 62
+            sideboardCount in 1..7 -> 38
+            else -> 0
+        }
+
+        val radarAxes = listOf(
+            DeckRadarAxis("manabase", "Manabase & Fixing", "Manabase", manabaseAxis, "Manabase & Fixing", "Manabase"),
+            DeckRadarAxis("curve", "Curva & Tempo", "Curva", curveAxis, "Curve & Tempo", "Curve"),
+            DeckRadarAxis("consistency", "Consistenza 4x", "Consistenza", consistencyAxis, "4x Consistency", "Consistency"),
+            DeckRadarAxis("interaction", "Interazione", "Interazione", interactionAxis, "Interaction", "Interaction"),
+            DeckRadarAxis("gameplan", "Piano di Gioco", "Piano", gamePlanAxis, "Game Plan", "Game Plan"),
+            DeckRadarAxis("sideboard", "Sideboard", "Sideboard", sideboardAxis, "Sideboard", "Sideboard"),
+        )
+
+        val overallScore = (
+            manabaseAxis * 0.22 +
+                curveAxis * 0.18 +
+                consistencyAxis * 0.22 +
+                interactionAxis * 0.14 +
+                gamePlanAxis * 0.14 +
+                sideboardAxis * 0.10
+            ).roundToInt().coerceIn(0, 100)
+
+        val powerLevel = ((overallScore / 10.0).coerceIn(1.0, 10.0) * 10.0).roundToInt() / 10.0
+
+        val estimatedThreatTurn = when (archetype) {
+            ConstructedArchetype.AGGRO -> tr("Turni 3–5", "Turns 3–5", lang)
+            ConstructedArchetype.COMBO -> tr("Turni 2–4", "Turns 2–4", lang)
+            ConstructedArchetype.TEMPO -> tr("Turni 4–6", "Turns 4–6", lang)
+            ConstructedArchetype.RAMP -> tr("Turni 4–7", "Turns 4–7", lang)
+            ConstructedArchetype.MIDRANGE -> tr("Turni 5–7", "Turns 5–7", lang)
+            ConstructedArchetype.CONTROL -> tr("Turni 7+", "Turns 7+", lang)
+        }
+
+        val strengths = mutableListOf<String>()
+        if (manabase.overallManabaseScore >= 78) {
+            strengths += tr(
+                "Manabase affidabile (${manabase.overallManabaseScore}/100) con ${(openingPlayableLandProb * 100).roundToInt()}% di mani iniziali con 2–4 terre.",
+                "Reliable manabase (${manabase.overallManabaseScore}/100) with ${(openingPlayableLandProb * 100).roundToInt()}% chance of 2–4 lands in opening hand.",
+                lang,
+            )
+        }
+        if (playset4x >= 6) {
+            strengths += tr(
+                "Ottima consistenza: $playset4x playset 4x in main deck.",
+                "Strong consistency: $playset4x 4-of playsets in main deck.",
+                lang,
+            )
+        }
+        if (format != MtgFormat.CASUAL && sideboardCount == 15) {
+            strengths += tr(
+                "Sideboard completa (15/15) pronta per i match best-of-3.",
+                "Complete sideboard (15/15) ready for best-of-3 matches.",
+                lang,
+            )
+        }
+        if (strengths.isEmpty()) {
+            val bestAxis = radarAxes.maxByOrNull { it.score }
+            if (bestAxis != null && bestAxis.score >= 50) {
+                strengths += tr(
+                    "Punto di forza principale: ${bestAxis.localizedLabel(lang)} (${bestAxis.score}/100).",
+                    "Main strength: ${bestAxis.localizedLabel(lang)} (${bestAxis.score}/100).",
+                    lang,
+                )
+            }
+        }
+
+        val improvements = mutableListOf<String>()
+        if (lands < recLandsMin && librarySize >= 40) {
+            improvements += tr(
+                "Conteggio terre basso per ${archetype.localizedLabel(lang)} ($lands): valuta di salire a $recLandsMin–$recLandsMax terre.",
+                "Low land count for ${archetype.localizedLabel(lang)} ($lands): consider $recLandsMin–$recLandsMax lands.",
+                lang,
+            )
+        } else if (lands > recLandsMax && librarySize >= 40) {
+            improvements += tr(
+                "Conteggio terre alto per ${archetype.localizedLabel(lang)} ($lands): potresti tagliare verso $recLandsMin–$recLandsMax.",
+                "High land count for ${archetype.localizedLabel(lang)} ($lands): consider trimming toward $recLandsMin–$recLandsMax.",
+                lang,
+            )
+        }
+        if (format != MtgFormat.CASUAL && librarySize > format.minDeckSize) {
+            improvements += tr(
+                "Mazzo sopra le ${format.minDeckSize} carte ($librarySize): ridurlo a ${format.minDeckSize} migliora la probabilità di pescare le carte migliori.",
+                "Deck is over ${format.minDeckSize} cards ($librarySize): trimming to ${format.minDeckSize} improves draw consistency.",
+                lang,
+            )
+        }
+        if (singleton1x >= 6 && totalDistinctSpells >= 10) {
+            improvements += tr(
+                "Molte carte in 1x ($singleton1x): consolidare in copie 3x–4x aumenta la coerenza nelle partite.",
+                "Many 1-of copies ($singleton1x): consolidating into 3x–4x copies improves consistency.",
+                lang,
+            )
+        }
+        if (format != MtgFormat.CASUAL && sideboardCount < 15) {
+            improvements += tr(
+                "Sideboard incompleta ($sideboardCount/15): completa gli ultimi slot con risposte ai matchup difficili.",
+                "Incomplete sideboard ($sideboardCount/15): fill the remaining slots for tough matchups.",
+                lang,
+            )
+        }
+        if (manabase.totalLands > 0 && manabase.alwaysTappedLands.toDouble() / manabase.totalLands >= 0.35) {
+            improvements += tr(
+                "Molte terre sempre tappate (${manabase.alwaysTappedLands}/${manabase.totalLands}): valuta più terre stappate se vuoi mantenere il ritmo.",
+                "Many always-tapped lands (${manabase.alwaysTappedLands}/${manabase.totalLands}): consider more untapped lands for tempo.",
+                lang,
+            )
+        }
+
+        val constructedReport = ConstructedConsistencyReport(
+            archetype = archetype,
+            playset4xCount = playset4x,
+            count3x = count3x,
+            count2x = count2x,
+            singleton1xCount = singleton1x,
+            sideboardCount = sideboardCount,
+            recommendedSideboard = targetSideboard,
+            recommendedLandsMin = recLandsMin,
+            recommendedLandsMax = recLandsMax,
+            openingHandPlayableLandProb = openingPlayableLandProb,
+            openingHandFourOfT1Prob = fourOfT1Prob,
+            openingHandFourOfT3Prob = fourOfT3Prob,
+            overallConstructedScore = overallScore,
+        )
+
+        val summaryText = buildString {
+            appendLine(tr("📋 Report ${format.displayName} — $deckName", "📋 ${format.displayName} Report — $deckName", lang))
+            appendLine("🎯 ${tr("Archetipo", "Archetype", lang)}: ${archetype.localizedLabel(lang)} · ${tr("Punteggio", "Score", lang)}: $overallScore/100")
+            appendLine("🃏 Main: $librarySize/${format.minDeckSize}" + if (format != MtgFormat.CASUAL) " · Sideboard: $sideboardCount/15" else "")
+            appendLine("🎲 4x: $playset4x · 3x: $count3x · 2x: $count2x · 1x: $singleton1x")
+            appendLine(
+                "✋ ${tr("Mano iniziale (2–4 terre)", "Opening hand (2–4 lands)", lang)}: ${(openingPlayableLandProb * 100).roundToInt()}% · " +
+                    "4x T1: ${(fourOfT1Prob * 100).roundToInt()}% · 4x T3: ${(fourOfT3Prob * 100).roundToInt()}%",
+            )
+            append(
+                "🌍 Manabase: ${manabase.overallManabaseScore}/100 " +
+                    "(${tr("Colori", "Colors", lang)} ${manabase.colorSupportScore} · ${tr("Terre", "Lands", lang)} ${manabase.landQualityScore} · On-Time ${manabase.onTimeCastScore})",
+            )
+        }.trim()
+
+        return DeckPowerProfile(
+            powerLevel = powerLevel,
+            radarAxes = radarAxes,
+            estimatedThreatTurn = estimatedThreatTurn,
+            strengths = strengths.take(3),
+            improvements = improvements.take(3),
+            manabaseReport = manabase,
+            saltReport = salt,
+            rule0SummaryText = summaryText,
+            isConstructedMode = true,
+            constructedReport = constructedReport,
         )
     }
 

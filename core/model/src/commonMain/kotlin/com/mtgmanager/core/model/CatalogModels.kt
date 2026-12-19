@@ -200,8 +200,18 @@ enum class CatalogSortOption(val dbKey: String, val labelIt: String, val labelEn
         if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
 }
 
+enum class CatalogSearchScope(val dbKey: String, val labelIt: String, val labelEn: String) {
+    NAME("name", "Nome", "Name"),
+    TEXT_KEYWORDS("text_keywords", "Testo & Keyword", "Text & Keywords"),
+    ALL("all", "Tutto", "All");
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
+}
+
 data class CatalogSearchFilter(
     val query: String = "",
+    val searchScope: CatalogSearchScope = CatalogSearchScope.NAME,
     val selectedColorsMask: Int = 0,
     val colorMatchMode: ColorMatchMode = ColorMatchMode.ANY,
     val minCmc: Double? = null,

@@ -93,10 +93,10 @@ data class DeckCardView(
         get() = if (entry.realQuantity == 0) 0.0 else unitPrice?.let { it * entry.realQuantity }
 
     val isLand: Boolean
-        get() = typeLine.contains("Land", ignoreCase = true)
+        get() = typeLine.substringBefore(" // ").contains("Land", ignoreCase = true)
 
     val isBasicLand: Boolean
-        get() = typeLine.contains("Basic", ignoreCase = true) && isLand
+        get() = typeLine.substringBefore(" // ").contains("Basic", ignoreCase = true) && isLand
 }
 
 enum class ValidationSeverity { ERROR, WARNING }
@@ -143,6 +143,30 @@ data class DeckStats(
     val typeBreakdown: Map<String, Int> = emptyMap(),
     val estimatedValue: Double = 0.0,
     val currency: Currency = Currency.EUR,
+)
+
+data class DeckCardSearchHit(
+    val card: CatalogCardSummary,
+    val formatLegality: LegalityStatus,
+    val isBannedAsCommander: Boolean = false,
+    val isOutsideColorIdentity: Boolean = false,
+    val isGameChanger: Boolean = false,
+)
+
+data class PendingDeckCardAddWarning(
+    val deckId: String,
+    val deckName: String,
+    val format: MtgFormat,
+    val cardName: String,
+    val scryfallId: String,
+    val oracleId: String,
+    val requestedBoard: DeckBoard,
+    val quantity: Int,
+    val finish: CardFinish = CardFinish.NONFOIL,
+    val categoryTag: String? = null,
+    val legalityStatus: LegalityStatus,
+    val isBannedAsCommander: Boolean = false,
+    val isOutsideColorIdentity: Boolean = false,
 )
 
 data class DeckLegalityAlertModel(
@@ -206,13 +230,16 @@ object DeckRuleValidator {
         "yuriko, the tiger's shadow",
     )
 
-    fun isBannedAsDuelCommander(card: DeckCardView): Boolean {
-        if (card.legalityStatus == LegalityStatus.RESTRICTED) return true
-        val norm = card.cardName.trim().lowercase()
+    fun isBannedAsDuelCommanderName(cardName: String, legalityStatus: LegalityStatus): Boolean {
+        if (legalityStatus == LegalityStatus.RESTRICTED) return true
+        val norm = cardName.trim().lowercase()
         val frontFace = norm.substringBefore(" // ").trim()
         return norm in DUEL_COMMANDER_BANNED_AS_COMMANDER ||
             frontFace in DUEL_COMMANDER_BANNED_AS_COMMANDER
     }
+
+    fun isBannedAsDuelCommander(card: DeckCardView): Boolean =
+        isBannedAsDuelCommanderName(card.cardName, card.legalityStatus)
 
     fun validate(
         format: MtgFormat,
@@ -474,14 +501,15 @@ object DeckStatsCalculator {
                 }
             }
 
+            val frontType = card.typeLine.substringBefore(" // ")
             val primaryType = when {
-                card.typeLine.contains("Creature", ignoreCase = true) -> "Creature"
-                card.typeLine.contains("Instant", ignoreCase = true) -> "Instant"
-                card.typeLine.contains("Sorcery", ignoreCase = true) -> "Sorcery"
-                card.typeLine.contains("Planeswalker", ignoreCase = true) -> "Planeswalker"
-                card.typeLine.contains("Artifact", ignoreCase = true) -> "Artifact"
-                card.typeLine.contains("Enchantment", ignoreCase = true) -> "Enchantment"
-                card.typeLine.contains("Land", ignoreCase = true) -> "Land"
+                frontType.contains("Land", ignoreCase = true) -> "Land"
+                frontType.contains("Creature", ignoreCase = true) -> "Creature"
+                frontType.contains("Instant", ignoreCase = true) -> "Instant"
+                frontType.contains("Sorcery", ignoreCase = true) -> "Sorcery"
+                frontType.contains("Planeswalker", ignoreCase = true) -> "Planeswalker"
+                frontType.contains("Artifact", ignoreCase = true) -> "Artifact"
+                frontType.contains("Enchantment", ignoreCase = true) -> "Enchantment"
                 else -> "Altro"
             }
             types[primaryType] = (types[primaryType] ?: 0) + qty

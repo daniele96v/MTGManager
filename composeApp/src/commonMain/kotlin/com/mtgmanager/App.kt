@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import coil3.compose.setSingletonImageLoaderFactory
 import com.mtgmanager.core.model.AppDestination
+import com.mtgmanager.core.model.LegalityStatus
 import com.mtgmanager.core.model.LocalMigrationChoice
 import com.mtgmanager.core.ui.adaptive.AdaptiveAppScaffold
 import com.mtgmanager.core.ui.components.ColorIdentityRow
@@ -64,6 +65,7 @@ import com.mtgmanager.screens.CollectionDeckReconcileDialog
 import com.mtgmanager.screens.CollectionScreen
 import com.mtgmanager.screens.DecksScreen
 import com.mtgmanager.screens.DisassembleCollectionDeckDialog
+import com.mtgmanager.screens.HomeScreen
 import com.mtgmanager.screens.ImportConfirmationDialog
 import com.mtgmanager.platform.PlatformBackHandler
 import com.mtgmanager.screens.ManualImportInputDialog
@@ -99,9 +101,9 @@ fun MtgManagerApp(
         accentColor = uiState.accentColor,
         language = uiState.appLanguage.resolve(),
     ) {
-        // Root Android Back fallback: when on a secondary tab with no inner detail open, return to Catalogo before exiting.
-        PlatformBackHandler(enabled = uiState.currentDestination != AppDestination.CATALOG) {
-            stateHolder.selectDestination(AppDestination.CATALOG)
+        // Root Android Back fallback: when on a secondary tab with no inner detail open, return to Home before exiting.
+        PlatformBackHandler(enabled = uiState.currentDestination != AppDestination.HOME) {
+            stateHolder.selectDestination(AppDestination.HOME)
         }
 
         Box(modifier = Modifier.fillMaxSize()) {
@@ -117,6 +119,31 @@ fun MtgManagerApp(
                 onQuickSearchClick = { stateHolder.setQuickSearchOpen(true) },
             ) {
                 when (uiState.currentDestination) {
+                    AppDestination.HOME -> HomeScreen(
+                        catalogStats = uiState.catalogStats,
+                        syncProgress = uiState.catalogSyncProgress,
+                        appUpdate = uiState.appUpdate,
+                        recentSets = uiState.homeRecentSets,
+                        featuredSet = uiState.homeFeaturedSet,
+                        featuredCards = uiState.homeFeaturedCards,
+                        deckSummaries = uiState.deckSummaries,
+                        collectionOverview = uiState.collectionOverview,
+                        hasCameraScanner = platformInfo.hasCameraScanner,
+                        onSearchSubmit = stateHolder::searchFromHome,
+                        onBrowseSet = stateHolder::browseSet,
+                        onOpenCard = stateHolder::openHomeCardInCatalog,
+                        onOpenDeck = stateHolder::openHomeDeck,
+                        onNavigateToCatalog = { stateHolder.selectDestination(AppDestination.CATALOG) },
+                        onNavigateToCollection = { stateHolder.selectDestination(AppDestination.COLLECTION) },
+                        onNavigateToDecks = { stateHolder.selectDestination(AppDestination.DECKS) },
+                        onOpenImport = { stateHolder.setManualImportOpen(true) },
+                        onOpenScanner = { stateHolder.openCardScanner(ScannerTargetMode.COLLECTION) },
+                        onDownloadCatalog = {
+                            requestNotificationsThenRun { stateHolder.syncCatalogAndPrices(forceRefresh = false) }
+                        },
+                        onOpenAppUpdate = { stateHolder.selectDestination(AppDestination.SETTINGS) },
+                    )
+
                     AppDestination.CATALOG -> CatalogScreen(
                         filter = uiState.catalogFilter,
                         isDesktopTableView = uiState.isDesktopTableView,
@@ -211,6 +238,14 @@ fun MtgManagerApp(
                         displayCurrency = uiState.displayCurrency,
                         deckCardSearchQuery = uiState.deckCardSearchQuery,
                         deckCardSearchResults = uiState.deckCardSearchResults,
+                        deckCardSearchScope = uiState.deckCardSearchScope,
+                        deckSearchOnlyLegal = uiState.deckSearchOnlyLegal,
+                        deckSearchMatchColorIdentity = uiState.deckSearchMatchColorIdentity,
+                        deckCardSearchHits = uiState.deckCardSearchHits,
+                        onDeckCardSearchScopeChange = stateHolder::updateDeckCardSearchScope,
+                        onToggleDeckSearchOnlyLegal = stateHolder::toggleDeckSearchOnlyLegal,
+                        onToggleDeckSearchMatchColorIdentity = stateHolder::toggleDeckSearchMatchColorIdentity,
+                        onCommanderSearchChange = { query -> stateHolder.updateDeckCardSearchQuery(query, forCommanderPicker = true) },
                         deckBracketAnalyses = uiState.deckBracketAnalyses,
                         deckAnalysisLoadingIds = uiState.deckAnalysisLoadingIds,
                         onRefreshDeckBracketAndCombos = stateHolder::refreshSelectedDeckBracketAndCombos,
@@ -276,9 +311,9 @@ fun MtgManagerApp(
                         onCopyRule0Summary = { summary ->
                             copyToClipboard(summary)
                             val msg = if (uiState.appLanguage.resolve() == com.mtgmanager.core.model.ResolvedAppLanguage.EN) {
-                                "Rule 0 card copied to clipboard!"
+                                "Report copied to clipboard!"
                             } else {
-                                "Scheda Rule 0 copiata negli appunti!"
+                                "Report copiato negli appunti!"
                             }
                             stateHolder.showBannerMessage(msg)
                         },
@@ -561,6 +596,59 @@ fun MtgManagerApp(
                 },
                 onUpdateCollectionEntry = stateHolder::updateCollectionEntry,
                 onDismiss = stateHolder::closeCardInspector,
+            )
+        }
+
+        // Banned / Illegal / Off-Color Deck Card Confirmation Popup
+        uiState.pendingDeckCardAddWarning?.let { warning ->
+            val reasons = buildList {
+                if (warning.legalityStatus == LegalityStatus.BANNED) {
+                    add(t("• ${warning.cardName} è BANDITA in ${warning.format.displayName}.", "• ${warning.cardName} is BANNED in ${warning.format.displayName}."))
+                } else if (warning.legalityStatus == LegalityStatus.NOT_LEGAL) {
+                    add(t("• ${warning.cardName} non è legale in ${warning.format.displayName}.", "• ${warning.cardName} is not legal in ${warning.format.displayName}."))
+                }
+                if (warning.isBannedAsCommander) {
+                    add(t("• ${warning.cardName} è bandita come Comandante in ${warning.format.displayName}.", "• ${warning.cardName} is banned as Commander in ${warning.format.displayName}."))
+                }
+                if (warning.isOutsideColorIdentity) {
+                    add(t("• ${warning.cardName} è fuori dall'identità colore del Comandante.", "• ${warning.cardName} is outside your Commander's color identity."))
+                }
+            }
+            AlertDialog(
+                onDismissRequest = stateHolder::dismissPendingDeckCardAddWarning,
+                title = {
+                    Text(t("Carta non legale in ${warning.format.displayName}", "Illegal card in ${warning.format.displayName}"))
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        reasons.forEach { line ->
+                            Text(line, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Text(
+                            text = t(
+                                "Vuoi comunque aggiungerla a \"${warning.deckName}\" (${warning.requestedBoard.localizedLabel()}) o spostarla in Maybeboard?",
+                                "Do you still want to add it to \"${warning.deckName}\" (${warning.requestedBoard.localizedLabel()}) or move it to Maybeboard?",
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = stateHolder::dismissPendingDeckCardAddWarning) {
+                        Text(t("Annulla", "Cancel"))
+                    }
+                },
+                confirmButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = stateHolder::confirmPendingDeckCardAddToMaybeboard) {
+                            Text("Maybeboard")
+                        }
+                        Button(onClick = stateHolder::confirmPendingDeckCardAddAnyway) {
+                            Text(t("Aggiungi comunque", "Add anyway"))
+                        }
+                    }
+                },
             )
         }
 

@@ -91,4 +91,36 @@ class DeckPowerProfileAnalyzerTest {
         assertTrue(compProfile.rule0SummaryText.contains("Salt Score"))
         assertTrue(casualProfile.improvements.isNotEmpty(), "Casual beast pile should receive actionable improvements")
     }
+
+    @Test
+    fun constructed60CardDeckProducesConstructedReportAndOpeningHandOdds() {
+        val deck = listOf(
+            card("m", "Mountain", "Basic Land — Mountain", oracleText = "({T}: Add {R}.)", cmc = 0.0, colorsMask = ManaColor.RED.bit, quantity = 20),
+            card("lb", "Lightning Bolt", "Instant", "{R}", 1.0, "Lightning Bolt deals 3 damage to any target.", ManaColor.RED.bit, quantity = 4),
+            card("sw", "Monastery Swiftspear", "Creature — Human Monk", "{R}", 1.0, "Haste, prowess", ManaColor.RED.bit, quantity = 4),
+            card("gg", "Goblin Guide", "Creature — Goblin Scout", "{R}", 1.0, "Haste", ManaColor.RED.bit, quantity = 4),
+            card("sk", "Searing Blaze", "Instant", "{R}{R}", 2.0, "Searing Blaze deals 1 damage to target player and 1 damage to target creature.", ManaColor.RED.bit, quantity = 4),
+            card("rc", "Rift Bolt", "Sorcery", "{2}{R}", 3.0, "Rift Bolt deals 3 damage to any target.", ManaColor.RED.bit, quantity = 4),
+            card("ls", "Lava Spike", "Sorcery", "{R}", 1.0, "Lava Spike deals 3 damage to target player.", ManaColor.RED.bit, quantity = 4),
+            card("ei", "Eidolon of the Great Revel", "Enchantment Creature", "{R}{R}", 2.0, "Whenever a player casts a spell with mana value 3 or less...", ManaColor.RED.bit, quantity = 4),
+            card("sc", "Skewer the Critics", "Sorcery", "{2}{R}", 3.0, "Skewer the Critics deals 3 damage to any target.", ManaColor.RED.bit, quantity = 4),
+            card("cl", "Chain Lightning", "Sorcery", "{R}", 1.0, "Chain Lightning deals 3 damage to any target.", ManaColor.RED.bit, quantity = 4),
+            card("fb", "Fireblast", "Instant", "{4}{R}{R}", 6.0, "Fireblast deals 4 damage to any target.", ManaColor.RED.bit, quantity = 4),
+            card("sb1", "Smash to Smithereens", "Instant", "{1}{R}", 2.0, "Destroy target artifact.", ManaColor.RED.bit, quantity = 4, board = DeckBoard.SIDEBOARD),
+        )
+        val stats = DeckStatsCalculator.calculate(deck, Currency.EUR)
+        val roles = DeckRoleAnalyzer.analyze(MtgFormat.MODERN, deck)
+        val profile = DeckPowerProfileAnalyzer.analyze("Mono Red Burn", MtgFormat.MODERN, deck, stats, roles, null, lang = ResolvedAppLanguage.IT)
+
+        assertTrue(profile.isConstructedMode)
+        val constructed = profile.constructedReport
+        assertTrue(constructed != null)
+        assertEquals(10, constructed.playset4xCount)
+        assertEquals(4, constructed.sideboardCount)
+        assertTrue(constructed.openingHandPlayableLandProb in 0.5..0.95)
+        assertTrue(constructed.openingHandFourOfT1Prob in 0.35..0.45)
+        assertEquals(6, profile.radarAxes.size)
+        assertTrue(profile.rule0SummaryText.contains("Report Modern — Mono Red Burn"))
+        assertTrue(roles.detectedArchetype != null)
+    }
 }

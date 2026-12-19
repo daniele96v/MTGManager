@@ -23,6 +23,7 @@ import com.mtgmanager.core.model.CardScanCandidate
 import com.mtgmanager.core.model.CatalogCardDetail
 import com.mtgmanager.core.model.CatalogCardSummary
 import com.mtgmanager.core.model.CatalogSearchFilter
+import com.mtgmanager.core.model.CatalogSearchScope
 import com.mtgmanager.core.model.CatalogStats
 import com.mtgmanager.core.model.CatalogSyncProgress
 import com.mtgmanager.core.model.CloudSyncStatus
@@ -31,23 +32,28 @@ import com.mtgmanager.core.model.CollectionEntryRecord
 import com.mtgmanager.core.model.CollectionEntryView
 import com.mtgmanager.core.model.CollectionOverview
 import com.mtgmanager.core.model.ColorMatchMode
+import com.mtgmanager.core.model.CommanderBracketKnowledge
 import com.mtgmanager.core.model.CommanderDeckAnalysis
 import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.DeckBoard
+import com.mtgmanager.core.model.DeckCardSearchHit
 import com.mtgmanager.core.model.DeckCardView
 import com.mtgmanager.core.model.DeckInCollectionGuardException
 import com.mtgmanager.core.model.DeckLegalityAlertModel
 import com.mtgmanager.core.model.DeckRoleAnalyzer
+import com.mtgmanager.core.model.DeckRuleValidator
 import com.mtgmanager.core.model.DeckSummary
 import com.mtgmanager.core.model.DisassembleDeckMode
 import com.mtgmanager.core.model.EdhrecCommanderProfile
 import com.mtgmanager.core.model.ImportResolutionReport
+import com.mtgmanager.core.model.LegalityStatus
 import com.mtgmanager.core.model.LocalBackupArchive
 import com.mtgmanager.core.model.LocalBackupCodec
 import com.mtgmanager.core.model.LocalMigrationChoice
 import com.mtgmanager.core.model.ManaColor
 import com.mtgmanager.core.model.MtgFormat
 import com.mtgmanager.core.model.OfflineCommanderBracketEstimator
+import com.mtgmanager.core.model.PendingDeckCardAddWarning
 import com.mtgmanager.core.model.PersistedScanSessionCodec
 import com.mtgmanager.core.model.PersistedScanSessionItemDto
 import com.mtgmanager.core.model.PriceMetric
@@ -136,7 +142,7 @@ data class CardInspectorState(
 )
 
 data class AppUiState(
-    val currentDestination: AppDestination = AppDestination.CATALOG,
+    val currentDestination: AppDestination = AppDestination.HOME,
     val themeMode: AppThemeMode = AppThemeMode.DARK,
     val accentColor: AppAccentColor = AppAccentColor.COBALT,
     val appLanguage: AppLanguage = AppLanguage.SYSTEM,
@@ -156,6 +162,9 @@ data class AppUiState(
     val catalogStats: CatalogStats = CatalogStats(),
     val catalogSyncProgress: CatalogSyncProgress = CatalogSyncProgress(),
     val catalogResults: List<CatalogCardSummary> = emptyList(),
+    val homeRecentSets: List<SetRecord> = emptyList(),
+    val homeFeaturedSet: SetRecord? = null,
+    val homeFeaturedCards: List<CatalogCardSummary> = emptyList(),
     val selectedCatalogCardDetail: CatalogCardDetail? = null,
     val pendingOutboxCount: Long = 0L,
     // Fase 4: Collection & Binders
@@ -170,7 +179,12 @@ data class AppUiState(
     val selectedDeckCards: List<DeckCardView> = emptyList(),
     val legalityAlerts: List<DeckLegalityAlertModel> = emptyList(),
     val deckCardSearchQuery: String = "",
+    val deckCardSearchScope: CatalogSearchScope = CatalogSearchScope.NAME,
+    val deckSearchOnlyLegal: Boolean = true,
+    val deckSearchMatchColorIdentity: Boolean = true,
     val deckCardSearchResults: List<CatalogCardSummary> = emptyList(),
+    val deckCardSearchHits: List<DeckCardSearchHit> = emptyList(),
+    val pendingDeckCardAddWarning: PendingDeckCardAddWarning? = null,
     // Drag & Drop / Import & Export
     val isFileDragHovering: Boolean = false,
     val isManualImportOpen: Boolean = false,
@@ -248,6 +262,8 @@ class AppStateHolder(
     private var decksOverviewJob: Job? = null
     private var deckCardsJob: Job? = null
     private var deckSearchJob: Job? = null
+    private var lastDeckSearchForCommanderPicker: Boolean = false
+    private var homeHighlightsJob: Job? = null
     private var deckAnalysisJob: Job? = null
     private val deckOnlineAnalysisFingerprints = mutableMapOf<String, String>()
     private var edhrecProfileJob: Job? = null
@@ -573,6 +589,7 @@ class AppStateHolder(
             return
         }
         when (destination) {
+            AppDestination.HOME -> Unit
             AppDestination.CATALOG -> selectCard(null)
             AppDestination.COLLECTION -> selectBinder(null)
             AppDestination.DECKS -> selectDeck(null)
@@ -696,9 +713,43 @@ class AppStateHolder(
     }
 
     fun resetCatalogFilters() {
-        val currentQuery = _uiState.value.catalogFilter.query
-        _uiState.update { it.copy(catalogFilter = CatalogSearchFilter(query = currentQuery)) }
+        val current = _uiState.value.catalogFilter
+        _uiState.update {
+            it.copy(catalogFilter = CatalogSearchFilter(query = current.query, searchScope = current.searchScope))
+        }
         refreshCatalogResults(debounceMs = 0L)
+    }
+
+    fun searchFromHome(query: String) {
+        val trimmed = query.trim()
+        _uiState.update {
+            it.copy(
+                currentDestination = AppDestination.CATALOG,
+                selectedCardId = null,
+                selectedCatalogCardDetail = null,
+                catalogFilter = it.catalogFilter.copy(
+                    query = trimmed,
+                    setCode = null,
+                    artist = null,
+                ),
+            )
+        }
+        refreshCatalogResults(debounceMs = 0L)
+    }
+
+    fun openHomeCardInCatalog(card: CatalogCardSummary) {
+        _uiState.update {
+            it.copy(
+                currentDestination = AppDestination.CATALOG,
+                selectedCardId = card.scryfallId,
+            )
+        }
+        loadCardDetail(card.scryfallId)
+    }
+
+    fun openHomeDeck(deckId: String) {
+        _uiState.update { it.copy(currentDestination = AppDestination.DECKS) }
+        selectDeck(deckId)
     }
 
     /**
@@ -1132,9 +1183,74 @@ class AppStateHolder(
         quantity: Int = 1,
         finish: CardFinish = CardFinish.NONFOIL,
         categoryTag: String? = null,
+        bypassLegalityWarning: Boolean = false,
     ) {
         val repo = deckRepository ?: return
         scope.launch(Dispatchers.IO) {
+            if (!bypassLegalityWarning && board != DeckBoard.MAYBEBOARD) {
+                val stateSnap = _uiState.value
+                val deckSummary = stateSnap.deckSummaries.firstOrNull { it.deck.id == deckId }
+                val catRepo = catalogRepository
+                if (deckSummary != null && deckSummary.deck.format != MtgFormat.CASUAL && catRepo != null) {
+                    val format = deckSummary.deck.format
+                    val legality = catRepo.getLegalitiesForFormat(listOf(oracleId), format)[oracleId]
+                        ?: LegalityStatus.NOT_LEGAL
+                    val meta = catRepo.getCardsMetadataByIds(
+                        scryfallIds = listOf(scryfallId),
+                        store = stateSnap.priceStore,
+                        metric = stateSnap.priceMetric,
+                        displayCurrency = stateSnap.displayCurrency,
+                    )[scryfallId]
+                    val cardName = meta?.name ?: scryfallId
+                    val isBannedAsCmd = format == MtgFormat.DUEL_COMMANDER &&
+                        board == DeckBoard.COMMANDER &&
+                        DeckRuleValidator.isBannedAsDuelCommanderName(cardName, legality)
+                    val commanderMask: Int? = if (format.usesCommander && board != DeckBoard.COMMANDER) {
+                        if (deckId == stateSnap.selectedDeckId) {
+                            val cmds = stateSnap.selectedDeckCards.filter { it.entry.board == DeckBoard.COMMANDER }
+                            if (cmds.isNotEmpty()) cmds.fold(0) { acc, c -> acc or c.colorIdentityMask } else null
+                        } else if (deckSummary.commanderCount > 0) {
+                            deckSummary.deck.colorIdentityMask
+                        } else {
+                            null
+                        }
+                    } else {
+                        null
+                    }
+                    val isOutsideIdentity = format.usesCommander &&
+                        board != DeckBoard.COMMANDER &&
+                        commanderMask != null &&
+                        meta != null &&
+                        !ManaColor.isSubsetOfIdentity(meta.colorIdentityMask, commanderMask)
+                    if (
+                        legality == LegalityStatus.BANNED ||
+                        legality == LegalityStatus.NOT_LEGAL ||
+                        isBannedAsCmd ||
+                        isOutsideIdentity
+                    ) {
+                        _uiState.update {
+                            it.copy(
+                                pendingDeckCardAddWarning = PendingDeckCardAddWarning(
+                                    deckId = deckId,
+                                    deckName = deckSummary.deck.name,
+                                    format = format,
+                                    cardName = cardName,
+                                    scryfallId = scryfallId,
+                                    oracleId = oracleId,
+                                    requestedBoard = board,
+                                    quantity = quantity,
+                                    finish = finish,
+                                    categoryTag = categoryTag,
+                                    legalityStatus = legality,
+                                    isBannedAsCommander = isBannedAsCmd,
+                                    isOutsideColorIdentity = isOutsideIdentity,
+                                ),
+                            )
+                        }
+                        return@launch
+                    }
+                }
+            }
             repo.addCardToDeck(
                 deckId = deckId,
                 scryfallId = scryfallId,
@@ -1145,6 +1261,40 @@ class AppStateHolder(
                 categoryTag = categoryTag,
             )
         }
+    }
+
+    fun dismissPendingDeckCardAddWarning() {
+        _uiState.update { it.copy(pendingDeckCardAddWarning = null) }
+    }
+
+    fun confirmPendingDeckCardAddAnyway() {
+        val w = _uiState.value.pendingDeckCardAddWarning ?: return
+        _uiState.update { it.copy(pendingDeckCardAddWarning = null) }
+        addCardToDeck(
+            deckId = w.deckId,
+            scryfallId = w.scryfallId,
+            oracleId = w.oracleId,
+            board = w.requestedBoard,
+            quantity = w.quantity,
+            finish = w.finish,
+            categoryTag = w.categoryTag,
+            bypassLegalityWarning = true,
+        )
+    }
+
+    fun confirmPendingDeckCardAddToMaybeboard() {
+        val w = _uiState.value.pendingDeckCardAddWarning ?: return
+        _uiState.update { it.copy(pendingDeckCardAddWarning = null) }
+        addCardToDeck(
+            deckId = w.deckId,
+            scryfallId = w.scryfallId,
+            oracleId = w.oracleId,
+            board = DeckBoard.MAYBEBOARD,
+            quantity = w.quantity,
+            finish = w.finish,
+            categoryTag = w.categoryTag,
+            bypassLegalityWarning = true,
+        )
     }
 
     fun adjustDeckCardQuantity(deckCardId: String, delta: Int) {
@@ -1161,21 +1311,114 @@ class AppStateHolder(
         }
     }
 
-    fun updateDeckCardSearchQuery(query: String) {
+    fun updateDeckCardSearchScope(scope: CatalogSearchScope) {
+        _uiState.update { it.copy(deckCardSearchScope = scope) }
+        updateDeckCardSearchQuery(_uiState.value.deckCardSearchQuery, lastDeckSearchForCommanderPicker)
+    }
+
+    fun toggleDeckSearchOnlyLegal() {
+        _uiState.update { it.copy(deckSearchOnlyLegal = !it.deckSearchOnlyLegal) }
+        updateDeckCardSearchQuery(_uiState.value.deckCardSearchQuery, lastDeckSearchForCommanderPicker)
+    }
+
+    fun toggleDeckSearchMatchColorIdentity() {
+        _uiState.update { it.copy(deckSearchMatchColorIdentity = !it.deckSearchMatchColorIdentity) }
+        updateDeckCardSearchQuery(_uiState.value.deckCardSearchQuery, lastDeckSearchForCommanderPicker)
+    }
+
+    fun updateDeckCardSearchQuery(query: String, forCommanderPicker: Boolean = false) {
+        lastDeckSearchForCommanderPicker = forCommanderPicker
         _uiState.update { it.copy(deckCardSearchQuery = query) }
         val repo = catalogRepository ?: return
         deckSearchJob?.cancel()
         deckSearchJob = scope.launch(Dispatchers.IO) {
             delay(120L)
             val s = _uiState.value
-            val results = repo.searchCards(
-                filter = CatalogSearchFilter(query = query),
+            val activeDeck = if (!forCommanderPicker) {
+                s.deckSummaries.firstOrNull { it.deck.id == s.selectedDeckId }
+            } else {
+                null
+            }
+            val format = activeDeck?.deck?.format
+            val commanders = if (activeDeck != null) {
+                s.selectedDeckCards.filter { it.entry.board == DeckBoard.COMMANDER }
+            } else {
+                emptyList()
+            }
+            val commanderMask: Int? = if (commanders.isNotEmpty()) {
+                commanders.fold(0) { acc, c -> acc or c.colorIdentityMask }
+            } else {
+                null
+            }
+            val applyLegalFilter = !forCommanderPicker &&
+                s.deckSearchOnlyLegal &&
+                format != null &&
+                format != MtgFormat.CASUAL
+            val applyIdentityFilter = !forCommanderPicker &&
+                s.deckSearchMatchColorIdentity &&
+                format?.usesCommander == true &&
+                commanderMask != null
+
+            val baseFilter = CatalogSearchFilter(
+                query = query,
+                searchScope = s.deckCardSearchScope,
+                legalFormat = if (applyLegalFilter) format else null,
+                colorMatchMode = if (applyIdentityFilter) ColorMatchMode.COMMANDER_IDENTITY else ColorMatchMode.ANY,
+                selectedColorsMask = if (applyIdentityFilter) commanderMask!! else 0,
+            )
+            var results = repo.searchCards(
+                filter = baseFilter,
                 store = s.priceStore,
                 metric = s.priceMetric,
                 displayCurrency = s.displayCurrency,
                 limit = 40L,
             )
-            _uiState.update { it.copy(deckCardSearchResults = results) }
+            if (
+                results.isEmpty() &&
+                baseFilter.searchScope == CatalogSearchScope.NAME &&
+                query.trim().length >= 3 &&
+                scryfallLocalizedLookupClient != null
+            ) {
+                val localizedHit = scryfallLocalizedLookupClient.findByLocalizedTitle(query.trim())
+                if (localizedHit != null) {
+                    results = repo.searchCards(
+                        filter = baseFilter.copy(query = localizedHit.name),
+                        store = s.priceStore,
+                        metric = s.priceMetric,
+                        displayCurrency = s.displayCurrency,
+                        limit = 40L,
+                    )
+                }
+            }
+            val legalities = if (format != null && format != MtgFormat.CASUAL && results.isNotEmpty()) {
+                repo.getLegalitiesForFormat(results.map { it.oracleId }, format)
+            } else {
+                emptyMap()
+            }
+            val hits = results.map { card ->
+                val status = if (format != null && format != MtgFormat.CASUAL) {
+                    legalities[card.oracleId] ?: LegalityStatus.NOT_LEGAL
+                } else {
+                    LegalityStatus.LEGAL
+                }
+                DeckCardSearchHit(
+                    card = card,
+                    formatLegality = status,
+                    isBannedAsCommander = format == MtgFormat.DUEL_COMMANDER &&
+                        DeckRuleValidator.isBannedAsDuelCommanderName(card.name, status),
+                    isOutsideColorIdentity = format?.usesCommander == true &&
+                        commanderMask != null &&
+                        !ManaColor.isSubsetOfIdentity(card.colorIdentityMask, commanderMask),
+                    isGameChanger = format?.usesCommanderBrackets == true &&
+                        CommanderBracketKnowledge.isGameChanger(card.name),
+                )
+            }
+            _uiState.update {
+                it.copy(
+                    deckCardSearchResults = results,
+                    deckCardSearchHits = hits,
+                )
+            }
         }
     }
 
@@ -1829,6 +2072,39 @@ class AppStateHolder(
         scope.launch(Dispatchers.IO) {
             val sets = repo.getAllSets()
             _uiState.update { it.copy(availableSets = sets) }
+            refreshHomeHighlights()
+        }
+    }
+
+    private fun refreshHomeHighlights() {
+        val repo = catalogRepository ?: return
+        homeHighlightsJob?.cancel()
+        homeHighlightsJob = scope.launch(Dispatchers.IO) {
+            val s = _uiState.value
+            val recentSets = repo.getRecentMajorSets(limit = 12L)
+            var chosenSet: SetRecord? = null
+            var featuredCards: List<CatalogCardSummary> = emptyList()
+            for (set in recentSets.take(6)) {
+                val cards = repo.getFeaturedCardsForSet(
+                    setCode = set.code,
+                    store = s.priceStore,
+                    metric = s.priceMetric,
+                    displayCurrency = s.displayCurrency,
+                    limit = 12L,
+                )
+                if (cards.isNotEmpty()) {
+                    chosenSet = set
+                    featuredCards = cards
+                    break
+                }
+            }
+            _uiState.update {
+                it.copy(
+                    homeRecentSets = recentSets,
+                    homeFeaturedSet = chosenSet,
+                    homeFeaturedCards = featuredCards,
+                )
+            }
         }
     }
 
@@ -1839,13 +2115,30 @@ class AppStateHolder(
             if (debounceMs > 0L) delay(debounceMs)
             val snapshot = _uiState.value
             if (snapshot.catalogStats.cardCount == 0L) return@launch
-            val results = repo.searchCards(
+            var results = repo.searchCards(
                 filter = snapshot.catalogFilter,
                 store = snapshot.priceStore,
                 metric = snapshot.priceMetric,
                 displayCurrency = snapshot.displayCurrency,
                 limit = if (!snapshot.catalogFilter.setCode.isNullOrBlank()) 500L else 150L,
             )
+            if (
+                results.isEmpty() &&
+                snapshot.catalogFilter.searchScope == CatalogSearchScope.NAME &&
+                snapshot.catalogFilter.query.trim().length >= 3 &&
+                scryfallLocalizedLookupClient != null
+            ) {
+                val localizedHit = scryfallLocalizedLookupClient.findByLocalizedTitle(snapshot.catalogFilter.query.trim())
+                if (localizedHit != null) {
+                    results = repo.searchCards(
+                        filter = snapshot.catalogFilter.copy(query = localizedHit.name),
+                        store = snapshot.priceStore,
+                        metric = snapshot.priceMetric,
+                        displayCurrency = snapshot.displayCurrency,
+                        limit = 150L,
+                    )
+                }
+            }
             _uiState.update { state ->
                 val activeSelected = state.selectedCardId
                 state.copy(catalogResults = results).also {

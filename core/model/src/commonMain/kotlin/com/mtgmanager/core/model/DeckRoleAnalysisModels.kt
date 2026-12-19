@@ -138,6 +138,56 @@ data class DeckRoleBucket(
     val status: RoleTargetStatus,
 )
 
+enum class ConstructedArchetype(
+    val labelIt: String,
+    val labelEn: String,
+    val descIt: String,
+    val descEn: String,
+) {
+    AGGRO(
+        labelIt = "Aggro",
+        labelEn = "Aggro",
+        descIt = "Curva bassa e alta densità di minacce veloci per chiudere presto.",
+        descEn = "Low mana curve and dense early threats to close games quickly.",
+    ),
+    TEMPO(
+        labelIt = "Tempo",
+        labelEn = "Tempo",
+        descIt = "Minacce efficienti protette da interazione leggera e cantrip.",
+        descEn = "Efficient threats backed by cheap interaction and cantrips.",
+    ),
+    MIDRANGE(
+        labelIt = "Midrange",
+        labelEn = "Midrange",
+        descIt = "Equilibrio tra minacce solide, rimozioni e vantaggio carte.",
+        descEn = "Balanced mix of resilient threats, removal, and card advantage.",
+    ),
+    CONTROL(
+        labelIt = "Control",
+        labelEn = "Control",
+        descIt = "Molte risposte, counter e peschini per dominare il late game.",
+        descEn = "Heavy answers, counters, and card draw to win the late game.",
+    ),
+    COMBO(
+        labelIt = "Combo",
+        labelEn = "Combo",
+        descIt = "Alta consistenza di pesca/tutori per assemblare chiusure sinergiche.",
+        descEn = "High draw/tutor density focused on assembling synergistic wins.",
+    ),
+    RAMP(
+        labelIt = "Ramp",
+        labelEn = "Ramp",
+        descIt = "Accelerazione di mana per lanciare minacce ad alto costo in anticipo.",
+        descEn = "Mana acceleration to deploy high-impact threats ahead of curve.",
+    );
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
+
+    fun localizedDescription(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) descEn else descIt
+}
+
 data class DeckRoleAnalysis(
     val format: MtgFormat,
     val totalPlayableCards: Int,
@@ -145,6 +195,7 @@ data class DeckRoleAnalysis(
     val coreSynergyCount: Int,
     val coreSynergyCards: List<DeckRoleCardRef>,
     val typeCounts: Map<String, Int>,
+    val detectedArchetype: ConstructedArchetype? = null,
 )
 
 /**
@@ -477,17 +528,18 @@ object DeckRoleAnalyzer {
 
         playable.forEach { card ->
             val qty = card.entry.totalQuantity
-            val typeLower = card.typeLine.lowercase()
-            if (typeLower.contains("creature")) creatureCount += qty
-            if (typeLower.contains("instant")) instantCount += qty
-            if (typeLower.contains("sorcery")) sorceryCount += qty
-            if (typeLower.contains("artifact")) artifactCount += qty
-            if (typeLower.contains("enchantment")) enchantmentCount += qty
-            if (typeLower.contains("planeswalker")) planeswalkerCount += qty
-            if (typeLower.contains("battle")) battleCount += qty
-            if (typeLower.contains("land")) {
+            val frontLower = card.typeLine.substringBefore(" // ").lowercase()
+            if (frontLower.contains("land")) {
                 landCount += qty
-                if (typeLower.contains("basic")) basicLandCount += qty else nonbasicLandCount += qty
+                if (frontLower.contains("basic")) basicLandCount += qty else nonbasicLandCount += qty
+            } else {
+                if (frontLower.contains("creature")) creatureCount += qty
+                if (frontLower.contains("instant")) instantCount += qty
+                if (frontLower.contains("sorcery")) sorceryCount += qty
+                if (frontLower.contains("artifact")) artifactCount += qty
+                if (frontLower.contains("enchantment")) enchantmentCount += qty
+                if (frontLower.contains("planeswalker")) planeswalkerCount += qty
+                if (frontLower.contains("battle")) battleCount += qty
             }
 
             val ref = DeckRoleCardRef(
@@ -502,24 +554,45 @@ object DeckRoleAnalyzer {
 
             val roles = classifyCard(card)
             roles.forEach { r -> roleCards[r]?.add(ref) }
-            if (roles.isEmpty() && !typeLower.contains("land")) {
+            if (roles.isEmpty() && !frontLower.contains("land")) {
                 coreCards += ref
             }
+        }
+
+        val detectedArchetype = if (!format.usesCommander) {
+            val roleCounts = DeckCardRole.entries.associateWith { r ->
+                roleCards[r].orEmpty().sumOf { it.quantity }
+            }
+            val nonLandTotal = (totalPlayable - landCount).coerceAtLeast(0)
+            val cmcSum = playable
+                .filter { !it.isLand }
+                .sumOf { it.cmc * it.entry.totalQuantity }
+            val avgCmc = if (nonLandTotal > 0) cmcSum / nonLandTotal else 0.0
+            detectConstructedArchetype(
+                totalPlayable = totalPlayable,
+                creatureCount = creatureCount,
+                landCount = landCount,
+                avgCmc = avgCmc,
+                roleCounts = roleCounts,
+            )
+        } else {
+            null
         }
 
         val buckets = DeckCardRole.entries.map { role ->
             val list = roleCards[role].orEmpty().sortedBy { it.cardName }
             val count = list.sumOf { it.quantity }
-            val tMin = when {
-                !format.usesCommander -> null
-                isCommanderScale -> role.commanderTargetMin
-                else -> role.commanderTargetMin?.let { (it * scaleFactor).toInt().coerceAtLeast(1) }
+            val targetPair: Pair<Int, Int>? = when {
+                format.usesCommander -> {
+                    val min = if (isCommanderScale) role.commanderTargetMin else role.commanderTargetMin?.let { (it * scaleFactor).toInt().coerceAtLeast(1) }
+                    val max = if (isCommanderScale) role.commanderTargetMax else role.commanderTargetMax?.let { (it * scaleFactor).toInt().coerceAtLeast(1) }
+                    if (min != null && max != null) min to max else null
+                }
+                detectedArchetype != null -> constructedRoleTarget(role, detectedArchetype)
+                else -> null
             }
-            val tMax = when {
-                !format.usesCommander -> null
-                isCommanderScale -> role.commanderTargetMax
-                else -> role.commanderTargetMax?.let { (it * scaleFactor).toInt().coerceAtLeast(1) }
-            }
+            val tMin = targetPair?.first
+            val tMax = targetPair?.second
             val status = when {
                 tMin == null || tMax == null -> RoleTargetStatus.INFO
                 count < tMin -> RoleTargetStatus.LOW
@@ -556,7 +629,83 @@ object DeckRoleAnalyzer {
             coreSynergyCount = coreCards.sumOf { it.quantity },
             coreSynergyCards = coreCards.sortedBy { it.cardName },
             typeCounts = typeCounts,
+            detectedArchetype = detectedArchetype,
         )
+    }
+
+    fun detectConstructedArchetype(
+        totalPlayable: Int,
+        creatureCount: Int,
+        landCount: Int,
+        avgCmc: Double,
+        roleCounts: Map<DeckCardRole, Int>,
+    ): ConstructedArchetype {
+        val ramp = roleCounts[DeckCardRole.RAMP] ?: 0
+        val draw = roleCounts[DeckCardRole.CARD_DRAW] ?: 0
+        val removal = roleCounts[DeckCardRole.SPOT_REMOVAL] ?: 0
+        val wipes = roleCounts[DeckCardRole.BOARD_WIPES] ?: 0
+        val counters = roleCounts[DeckCardRole.PROTECTION_COUNTER] ?: 0
+        val tutors = roleCounts[DeckCardRole.TUTORS] ?: 0
+        val interaction = removal + wipes + counters
+        val nonLand = (totalPlayable - landCount).coerceAtLeast(1)
+        val creatureRatio = creatureCount.toDouble() / nonLand.toDouble()
+
+        return when {
+            tutors >= 4 && draw >= 8 -> ConstructedArchetype.COMBO
+            ramp >= 8 && avgCmc >= 2.6 -> ConstructedArchetype.RAMP
+            interaction >= 16 || (counters + wipes >= 10 && creatureRatio <= 0.25) -> ConstructedArchetype.CONTROL
+            avgCmc <= 2.15 && creatureRatio >= 0.45 && landCount <= 22 -> ConstructedArchetype.AGGRO
+            avgCmc <= 2.4 && counters >= 6 && draw >= 6 -> ConstructedArchetype.TEMPO
+            else -> ConstructedArchetype.MIDRANGE
+        }
+    }
+
+    fun constructedRoleTarget(role: DeckCardRole, archetype: ConstructedArchetype): Pair<Int, Int>? = when (archetype) {
+        ConstructedArchetype.AGGRO -> when (role) {
+            DeckCardRole.LANDS -> 18 to 22
+            DeckCardRole.SPOT_REMOVAL -> 4 to 10
+            DeckCardRole.CARD_DRAW -> 0 to 6
+            DeckCardRole.PROTECTION_COUNTER -> 0 to 4
+            else -> null
+        }
+        ConstructedArchetype.TEMPO -> when (role) {
+            DeckCardRole.LANDS -> 18 to 22
+            DeckCardRole.CARD_DRAW -> 6 to 12
+            DeckCardRole.SPOT_REMOVAL -> 4 to 10
+            DeckCardRole.PROTECTION_COUNTER -> 6 to 12
+            else -> null
+        }
+        ConstructedArchetype.MIDRANGE -> when (role) {
+            DeckCardRole.LANDS -> 22 to 25
+            DeckCardRole.SPOT_REMOVAL -> 6 to 12
+            DeckCardRole.CARD_DRAW -> 4 to 10
+            DeckCardRole.PROTECTION_COUNTER -> 2 to 8
+            DeckCardRole.BOARD_WIPES -> 0 to 3
+            else -> null
+        }
+        ConstructedArchetype.CONTROL -> when (role) {
+            DeckCardRole.LANDS -> 24 to 27
+            DeckCardRole.SPOT_REMOVAL -> 6 to 12
+            DeckCardRole.BOARD_WIPES -> 3 to 6
+            DeckCardRole.PROTECTION_COUNTER -> 6 to 12
+            DeckCardRole.CARD_DRAW -> 8 to 14
+            else -> null
+        }
+        ConstructedArchetype.COMBO -> when (role) {
+            DeckCardRole.LANDS -> 18 to 23
+            DeckCardRole.CARD_DRAW -> 8 to 14
+            DeckCardRole.TUTORS -> 4 to 10
+            DeckCardRole.PROTECTION_COUNTER -> 4 to 10
+            DeckCardRole.RAMP -> 4 to 10
+            else -> null
+        }
+        ConstructedArchetype.RAMP -> when (role) {
+            DeckCardRole.LANDS -> 22 to 26
+            DeckCardRole.RAMP -> 8 to 14
+            DeckCardRole.SPOT_REMOVAL -> 4 to 8
+            DeckCardRole.CARD_DRAW -> 4 to 10
+            else -> null
+        }
     }
 
     /** Converts a Commander card name to an EDHREC URL slug (e.g. "Y'shtola, Night's Blessed" -> "yshtola-nights-blessed"). */
