@@ -9,9 +9,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: supabase-maintenance
+  cancel-in-progress: true
+
 jobs:
-  keep-alive:
-    name: Keep-Alive Ping
+  maintenance:
+    name: Keep-Alive & DB Size Monitor
     runs-on: ubuntu-latest
     steps:
       - name: Ping Supabase Auth health endpoint
@@ -31,10 +35,6 @@ jobs:
             exit 1
           fi
 
-  db-size-monitor:
-    name: DB Size Monitor
-    runs-on: ubuntu-latest
-    steps:
       - name: Check required DB secret
         id: check
         env:
@@ -47,11 +47,13 @@ jobs:
           fi
           echo "enabled=true" >> "$GITHUB_OUTPUT"
 
-      - name: Install PostgreSQL client tools
+      - name: Ensure PostgreSQL client tools
         if: steps.check.outputs.enabled == 'true'
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-client
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
 
       - name: Check PostgreSQL database size (500 MB Free Tier threshold = 375 MB)
         if: steps.check.outputs.enabled == 'true'

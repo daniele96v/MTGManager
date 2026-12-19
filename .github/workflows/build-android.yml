@@ -2,8 +2,19 @@ name: Build Android APK & Windows Installer
 
 on:
   push:
-    branches: [ main ]
+    tags:
+      - 'v*'
   workflow_dispatch:
+    inputs:
+      build_windows:
+        description: 'Build and publish Windows MSI installer'
+        required: false
+        default: true
+        type: boolean
+
+concurrency:
+  group: build-release-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -103,12 +114,6 @@ jobs:
           print("Generated dist/version.json:", manifest)
           PY
 
-      - name: Upload workflow artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: MTGManager-android-${{ steps.signing.outputs.mode }}-apk
-          path: dist/${{ steps.signing.outputs.apk_filename }}
-
       - name: Publish latest Release for Android & Desktop
         env:
           RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
@@ -148,6 +153,7 @@ jobs:
 
   build-windows:
     needs: build-android
+    if: ${{ success() && (github.event_name != 'workflow_dispatch' || inputs.build_windows) }}
     runs-on: windows-latest
 
     steps:
@@ -170,12 +176,6 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           $msi = Get-ChildItem -Path "composeApp\build\compose\binaries\main\msi" -Filter "*.msi" | Select-Object -First 1
           Copy-Item $msi.FullName "dist\MTGManager-Windows-x64.msi"
-
-      - name: Upload Windows MSI artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: MTGManager-windows-msi
-          path: dist/MTGManager-Windows-x64.msi
 
       - name: Attach Windows MSI to Release
         shell: pwsh
