@@ -366,7 +366,7 @@ class CollectionRepository(
     }
 
     // =========================================================================
-    // ManaBox-Style Collection Deck Lifecycle (Build / Diff / Sync / Disassemble)
+    // Collection Deck Lifecycle (Build / Diff / Sync / Disassemble)
     // =========================================================================
 
     suspend fun planBuildCollectionDeck(deckId: String): BuildCollectionDeckPlan? = withContext(ioDispatcher) {

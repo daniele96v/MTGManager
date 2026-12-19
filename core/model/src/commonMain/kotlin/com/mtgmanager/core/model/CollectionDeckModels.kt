@@ -1,7 +1,7 @@
 package com.mtgmanager.core.model
 
 /**
- * ManaBox-style 4-bucket classification when building or updating a physical Collection Deck
+ * 4-bucket classification when building or updating a physical Collection Deck
  * (`BinderType.DECK_BINDER`) from an abstract decklist (`decks` + `deck_cards`).
  */
 enum class DeckCardSourceBucket(val labelIt: String, val labelEn: String) {
@@ -252,7 +252,7 @@ object DeckCollectionReconciler {
     }
 
     /**
-     * Proposes a ManaBox-style allocation plan to build or update a Collection Deck from all owned containers:
+     * Proposes a 4-bucket allocation plan to build or update a Collection Deck from all owned containers:
      * 1. Already in target deck binder
      * 2. Move from regular binders (COLLECTION / TRADE / CUSTOM), exact printing first then oracle fallback
      * 3. Move from other Collection Decks (`DECK_BINDER`)

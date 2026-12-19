@@ -419,7 +419,7 @@ actual fun CardScannerOverlay(
                     focusTriggerId = focusTriggerId,
                 )
 
-                // Top HUD bar (Clean ManaBox-style controls)
+                // Top HUD bar (Clean scanner controls)
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
@@ -987,7 +987,7 @@ private fun LiveMatchStageCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    // Live ManaBox ownership badge
+                    // Live collection ownership badge
                     Surface(
                         shape = RoundedCornerShape(6.dp),
                         color = if (ownedInCollectionCount > 0) {
@@ -1250,7 +1250,7 @@ private fun ScannerSessionReviewMenu(
                 }
             }
 
-            // Bulk Edit Bar (ManaBox-style batch actions on selected staged items)
+            // Bulk Edit Bar (batch actions on selected staged items)
             if (scannerState.stagedItems.isNotEmpty()) {
                 val allSelected = scannerState.stagedItems.all { it.isSelected }
                 Row(
@@ -1814,7 +1814,7 @@ private fun CameraXCardPreview(
 
                         override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
                             if (latestCardLocked) {
-                                // ManaBox back-to-back scan gesture: single tap adds another copy without lifting card
+                                // Back-to-back scan gesture: single tap adds another copy without lifting card
                                 mainHandler.post { latestOnSingleTapLocked() }
                             } else {
                                 triggerFocusAt(e.x, e.y)

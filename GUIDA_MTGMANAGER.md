@@ -8,7 +8,7 @@
 1. [Interfaccia Adattiva & Piattaforme](#1-interfaccia-adattiva--piattaforme)
 2. [Catalogo Carte & Ricerca Offline](#2-catalogo-carte--ricerca-offline)
 3. [Collezione, Raccoglitori & Storico Valore](#3-collezione-raccoglitori--storico-valore)
-4. [Ordinamento & Raggruppamento (Stile ManaBox)](#4-ordinamento--raggruppamento-stile-manabox)
+4. [Ordinamento & Raggruppamento](#4-ordinamento--raggruppamento)
 5. [Deck Builder & Mazzi in Collezione](#5-deck-builder--mazzi-in-collezione)
 6. [Commander: Bracket WotC, Combo & Suggerimenti EDHREC](#6-commander-bracket-wotc-combo--suggerimenti-edhrec)
 7. [Statistiche, Ruoli Funzionali & Simulatore Mano](#7-statistiche-ruoli-funzionali--simulatore-mano)
@@ -24,7 +24,7 @@
 
 ## 1. Interfaccia Adattiva & Piattaforme
 
-L'app utilizza **Kotlin Multiplatform + Compose Multiplatform (Material 3)** con estetica ispirata a **ManaBox** ed **EDHREC**:
+L'app utilizza **Kotlin Multiplatform + Compose Multiplatform (Material 3)** con un'interfaccia moderna e minimale:
 
 - **Android (Smartphone & Tablet)**:
   - Navigazione touch-first con *Bottom Navigation Bar* (su schermi stretti) o *Navigation Rail* (su tablet/landscape).
@@ -80,7 +80,7 @@ L'app utilizza **Kotlin Multiplatform + Compose Multiplatform (Material 3)** con
 
 ---
 
-## 4. Ordinamento & Raggruppamento (Stile ManaBox)
+## 4. Ordinamento & Raggruppamento
 
 Sia in **Collezione** che nei **Mazzi** è disponibile una barra compatta con tre controlli indipendenti:
 
@@ -210,7 +210,7 @@ L'app analizza automaticamente ogni mazzo Commander e mostra il **Bracket stimat
 ## 12. Import / Export, Drag & Drop & Backup Locale
 
 - **Importazione liste carte (TXT / CSV / URL)**:
-  - Compatibile con i formati **ManaBox**, **Moxfield**, **Archidekt**, **MTG Arena** e testo semplice (`4 Lightning Bolt (LEA)`).
+  - Compatibile con i formati **CSV standard**, **Moxfield**, **Archidekt**, **MTG Arena** e testo semplice (`4 Lightning Bolt (LEA)`).
   - Supporto **importazione diretta da URL pubblico** Archidekt / Moxfield, selezione file da Esplora File/Telefono, incolla manuale del testo e **Drag & Drop** diretto sulla finestra dell'app su PC.
   - Anteprima con report di risoluzione prima di importare in un **Mazzo** o in un **Raccoglitore** (esistente o nuovo).
 - **Esportazione**:

@@ -816,7 +816,7 @@ class CatalogRepository(
                 }
                 .distinct()
 
-            // 1a. If user locked one or more sets (ManaBox Set Locking), try (lockedSet, collectorNumber) first!
+            // 1a. If user locked one or more sets (Set Locking), try (lockedSet, collectorNumber) first!
             if (lockedLower.isNotEmpty() && collectorCandidates.isNotEmpty()) {
                 val orderedLocked = (setCandidates.filter { it in lockedLower } + lockedLower).distinct()
                 for (s in orderedLocked) {

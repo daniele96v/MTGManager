@@ -259,7 +259,7 @@ data class CommanderDeckAnalysis(
 }
 
 /**
- * Curated offline Commander Bracket & iconic 2-card combo reference sets, mirroring ManaBox 4.4.0's
+ * Curated offline Commander Bracket & iconic 2-card combo reference sets using a
  * 5-category model (`game_changer`, `mass_land_denial`, `extra_turns`, `two_card_infinite_combos`,
  * `nonland_tutors`) so every Commander deck gets an instant minimum Bracket offline even before
  * Commander Spellbook online enrichment completes.

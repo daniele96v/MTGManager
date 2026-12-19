@@ -564,7 +564,7 @@ fun MtgManagerApp(
             )
         }
 
-        // ManaBox Collection Deck Dialogs (Build / Reconcile / Disassemble)
+        // Collection Deck Dialogs (Build / Reconcile / Disassemble)
         uiState.pendingBuildCollectionDeckPlan?.let { plan ->
             BuildCollectionDeckDialog(
                 plan = plan,

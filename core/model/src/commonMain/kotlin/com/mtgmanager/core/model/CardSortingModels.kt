@@ -3,7 +3,7 @@ package com.mtgmanager.core.model
 import kotlinx.serialization.Serializable
 
 /**
- * ManaBox-inspired card sorting options shared across Collection binders and Decks.
+ * Card sorting options shared across Collection binders and Decks.
  * All comparators use deterministic tie-breakers (`cardName`, `entry.id`) and use `createdAt`
  * (never `updatedAt`) for Date Added so incrementing/decrementing quantity never jumps cards around.
  */
@@ -201,7 +201,7 @@ object CardSortAndGroupEngine {
     }
 
     // =========================================================================
-    // Shared MTG Ranking Helpers (ManaBox WUBRG / Type / Rarity / Collector #)
+    // Shared MTG Ranking Helpers (WUBRG / Type / Rarity / Collector #)
     // =========================================================================
 
     private val TYPE_GROUP_ORDER_IT = listOf(
@@ -336,7 +336,7 @@ object CardSortAndGroupEngine {
     }
 
     /**
-     * ManaBox / MTG canonical WUBRG sort rank:
+     * MTG canonical WUBRG sort rank:
      * 0..4: Monocolor W, U, B, R, G
      * 100..299: Multicolor ordered by number of colors (2-color, 3-color, 4-color, 5-color), then WUBRG mask
      * 400: Colorless non-land

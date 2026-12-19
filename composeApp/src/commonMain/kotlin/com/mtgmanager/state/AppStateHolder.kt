@@ -185,7 +185,7 @@ data class AppUiState(
     val cloudSyncStatus: CloudSyncStatus = CloudSyncStatus(),
     // Fase 7: Local JSON Backup Restore confirmation
     val pendingLocalBackupRestore: Pair<String, LocalBackupArchive>? = null,
-    // ManaBox-Style Collection Deck (Build / Diff / Reconcile / Disassemble) dialogs
+    // Collection Deck (Build / Diff / Reconcile / Disassemble) dialogs
     val pendingBuildCollectionDeckPlan: BuildCollectionDeckPlan? = null,
     val pendingCollectionDeckDiff: CollectionDeckDiff? = null,
     val pendingDisassembleDeckId: String? = null,
@@ -973,7 +973,7 @@ class AppStateHolder(
     }
 
     // =========================================================================
-    // ManaBox-Style Collection Deck Lifecycle (Build / Reconcile / Disassemble)
+    // Collection Deck Lifecycle (Build / Reconcile / Disassemble)
     // =========================================================================
 
     fun openBuildCollectionDeckPlan(deckId: String) {
@@ -1381,7 +1381,7 @@ class AppStateHolder(
         val binder = s.collectionOverview.binders.firstOrNull { it.binder.id == s.selectedBinderId }
             ?: return null
         val safeName = binder.binder.name.replace(Regex("[^A-Za-z0-9_-]"), "_")
-        return "${safeName}_collection.csv" to CardListExporter.exportBinderToManaBoxCsv(s.selectedBinderEntries)
+        return "${safeName}_collection.csv" to CardListExporter.exportBinderToStandardCsv(s.selectedBinderEntries)
     }
 
     fun buildSelectedDeckTxtExport(): Pair<String, String>? {
@@ -2063,7 +2063,7 @@ class AppStateHolder(
         _uiState.update { it.copy(cardScanner = it.cardScanner.copy(lockedSetCodes = emptySet())) }
     }
 
-    /** ManaBox single-tap gesture while a card is locked in frame: adds another copy back-to-back. */
+    /** Single-tap gesture while a card is locked in frame: adds another copy back-to-back. */
     fun rescanLockedCardBackToBack() {
         val current = _uiState.value.cardScanner
         if (!current.isOpen || current.isPaused || current.isReviewOpen) return

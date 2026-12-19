@@ -48,14 +48,14 @@ class CardListImportParserTest {
     }
 
     @Test
-    fun parsesManaBoxCsvWithQuotedCardNamesAndConditions() {
+    fun parsesStandardCollectionCsvWithQuotedCardNamesAndConditions() {
         val csv = """
             Name,Set code,Set name,Collector number,Foil,Rarity,Quantity,Scryfall ID,Purchase price,Purchase price currency,Condition,Language
             "Atraxa, Grand Unifier",ONE,"Phyrexia: All Will Be One",196,foil,mythic,2,scry-atraxa,16.50,EUR,NM,it
             Lightning Bolt,2X2,Double Masters 2022,117,normal,uncommon,4,scry-bolt,,,EX,en
         """.trimIndent()
 
-        val result = CardListImportParser.parse(csv, "manabox_export.csv")
+        val result = CardListImportParser.parse(csv, "collection_export.csv")
         assertEquals("CSV", result.detectedFormat)
         assertEquals(2, result.items.size)
 

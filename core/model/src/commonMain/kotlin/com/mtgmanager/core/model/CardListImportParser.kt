@@ -44,8 +44,8 @@ data class ImportResolutionReport(
 }
 
 /**
- * Multiplatform parser for MTG TXT deck/collection lists (Arena, Moxfield, Archidekt, MTGO, ManaBox)
- * and CSV exports (ManaBox, Moxfield, Archidekt, Deckbox).
+ * Multiplatform parser for MTG TXT deck/collection lists (Arena, Moxfield, Archidekt, MTGO)
+ * and standard CSV exports (standard collection CSV, Moxfield, Archidekt, Deckbox).
  */
 object CardListImportParser {
 
@@ -383,7 +383,7 @@ object CardListExporter {
         }
     }
 
-    fun exportBinderToManaBoxCsv(entries: List<CollectionEntryView>): String = buildString {
+    fun exportBinderToStandardCsv(entries: List<CollectionEntryView>): String = buildString {
         appendLine("Name,Set code,Set name,Collector number,Foil,Rarity,Quantity,Scryfall ID,Purchase price,Purchase price currency,Condition,Language")
         entries.forEach { item ->
             val e = item.entry

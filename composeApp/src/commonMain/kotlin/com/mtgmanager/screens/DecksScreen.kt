@@ -247,7 +247,7 @@ fun DecksScreen(
         }
     }
 
-    // EDHREC / ManaBox-style visual grid toggle, card size, grouping, sorting, and inline deck filter
+    // Visual grid toggle, card size, grouping, sorting, and inline deck filter
     var isGridView by remember { mutableStateOf(true) }
     var gridSize by remember { mutableStateOf(CardGridSize.MEDIUM) }
     var groupBy by remember { mutableStateOf(DeckGroupByOption.TYPE) }
@@ -255,7 +255,7 @@ fun DecksScreen(
     var sortAscending by remember { mutableStateOf(CardSortOption.NAME.defaultAscending) }
     var inDeckFilter by remember(effectiveDeck?.deck?.id) { mutableStateOf("") }
 
-    // Master deck list state: 2-column full-art grid on Android mobile (ManaBox-inspired), list on Desktop sidebar
+    // Master deck list state: 2-column full-art grid on Android mobile, list on Desktop sidebar
     var isDeckArtGrid by remember(widthClass.supportsMasterDetail) {
         mutableStateOf(!widthClass.supportsMasterDetail)
     }
@@ -745,7 +745,7 @@ fun DecksScreen(
                         }
                     }
 
-                    // ManaBox Collection Deck Strip (Build / Sync / Reconcile / Disassemble)
+                    // Collection Deck Strip (Build / Sync / Reconcile / Disassemble)
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier
@@ -1104,7 +1104,7 @@ private fun DeckCardListTab(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // ManaBox / EDHREC-inspired toolbar: View (Grid/List) + Size (S/M/L) + Sort + GroupBy + Search in deck
+        // Deck toolbar: View (Grid/List) + Size (S/M/L) + Sort + GroupBy + Search in deck
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier.fillMaxWidth(),

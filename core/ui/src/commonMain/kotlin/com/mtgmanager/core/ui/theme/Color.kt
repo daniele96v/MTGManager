@@ -7,7 +7,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import com.mtgmanager.core.model.AppAccentColor
 
-// ManaBox-inspired calm, elemental neutral charcoal surfaces with a single refined accent
+// Calm, elemental neutral charcoal surfaces with a single refined accent
 // so card artworks, rarity icons, and mana pips naturally stand out.
 val DarkBackground = Color(0xFF0E1014)
 val DarkSurface = Color(0xFF15181F)
@@ -15,7 +15,7 @@ val DarkSurfaceVariant = Color(0xFF1D212B)
 val DarkSurfaceContainerHigh = Color(0xFF252A36)
 val DarkOutline = Color(0xFF2F3646)
 
-// Pure Black OLED palette (ManaBox OLED theme)
+// Pure Black OLED palette
 val OledBackground = Color(0xFF000000)
 val OledSurface = Color(0xFF0C0E13)
 val OledSurfaceVariant = Color(0xFF141821)

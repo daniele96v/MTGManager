@@ -332,7 +332,7 @@ fun CommanderBracketBreakdownDialog(
                         }
                     }
 
-                    // ManaBox-style Minimum Bracket Notice
+                    // Minimum Bracket Notice
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -376,7 +376,7 @@ fun CommanderBracketBreakdownDialog(
                         }
                     }
 
-                    // Official Dec 14, 2026 categories + ManaBox breakdown + Banned
+                    // Official Dec 14, 2026 categories + category breakdown + Banned
                     if (analysis.bannedCards.isNotEmpty()) {
                         BracketCategorySection(
                             category = BracketCardCategory.BANNED,

@@ -31,7 +31,7 @@ import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
 
 /**
- * ManaBox-inspired Sort criterion dropdown + Asc/Desc direction toggle.
+ * Sort criterion dropdown + Asc/Desc direction toggle.
  * Selecting a new sort criterion automatically applies its natural default direction;
  * tapping the direction chip flips ascending/descending in a single click.
  */
@@ -125,7 +125,7 @@ fun CardSortSelector(
 }
 
 /**
- * ManaBox-inspired Group By dropdown chip reusable for both Collection and Deck grouping enums.
+ * Group By dropdown chip reusable for both Collection and Deck grouping enums.
  */
 @Composable
 fun <T> CardGroupBySelector(

@@ -1,5 +1,5 @@
 -- ============================================================================
--- Migration 1 -> 2: ManaBox-inspired Collection Decks, Source Binder & Proxies
+-- Migration 1 -> 2: Collection Decks, Source Binder & Proxies
 -- ============================================================================
 
 ALTER TABLE binders
