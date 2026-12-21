@@ -43,6 +43,7 @@ import com.mtgmanager.core.model.DeckLegalityAlertModel
 import com.mtgmanager.core.model.DeckRoleAnalyzer
 import com.mtgmanager.core.model.DeckRuleValidator
 import com.mtgmanager.core.model.DeckSummary
+import com.mtgmanager.core.model.DesktopDragMode
 import com.mtgmanager.core.model.DisassembleDeckMode
 import com.mtgmanager.core.model.EdhrecCommanderProfile
 import com.mtgmanager.core.model.ImportResolutionReport
@@ -54,14 +55,19 @@ import com.mtgmanager.core.model.ManaColor
 import com.mtgmanager.core.model.MtgFormat
 import com.mtgmanager.core.model.OfflineCommanderBracketEstimator
 import com.mtgmanager.core.model.PendingDeckCardAddWarning
+import com.mtgmanager.core.model.PendingWebCardDropDestination
 import com.mtgmanager.core.model.PersistedScanSessionCodec
 import com.mtgmanager.core.model.PersistedScanSessionItemDto
 import com.mtgmanager.core.model.PriceMetric
 import com.mtgmanager.core.model.PriceStore
+import com.mtgmanager.core.model.ResolvedAppLanguage
 import com.mtgmanager.core.model.ResolvedEdhrecRecommendation
+import com.mtgmanager.core.model.ResolvedWebCard
 import com.mtgmanager.core.model.SetRecord
 import com.mtgmanager.core.model.SyncConnectionState
 import com.mtgmanager.core.model.ValuationSnapshotRecord
+import com.mtgmanager.core.model.WebCardDropParser
+import com.mtgmanager.core.model.WebCardDropPayload
 import com.mtgmanager.core.model.currentEpochMillis
 import com.mtgmanager.core.network.AppUpdateClient
 import com.mtgmanager.core.network.CommanderSpellbookClient
@@ -186,7 +192,9 @@ data class AppUiState(
     val deckCardSearchHits: List<DeckCardSearchHit> = emptyList(),
     val pendingDeckCardAddWarning: PendingDeckCardAddWarning? = null,
     // Drag & Drop / Import & Export
-    val isFileDragHovering: Boolean = false,
+    val desktopDragMode: DesktopDragMode = DesktopDragMode.NONE,
+    val hoveredDropBoard: DeckBoard = DeckBoard.MAIN,
+    val pendingWebCardDrop: PendingWebCardDropDestination? = null,
     val isManualImportOpen: Boolean = false,
     val isImportProcessing: Boolean = false,
     val pendingImportReport: ImportResolutionReport? = null,
@@ -218,6 +226,9 @@ data class AppUiState(
 ) {
     val searchQuery: String
         get() = catalogFilter.query
+
+    val isFileDragHovering: Boolean
+        get() = desktopDragMode == DesktopDragMode.FILE_IMPORT
 }
 
 class AppStateHolder(
@@ -1184,6 +1195,7 @@ class AppStateHolder(
         finish: CardFinish = CardFinish.NONFOIL,
         categoryTag: String? = null,
         bypassLegalityWarning: Boolean = false,
+        confirmationBanner: String? = null,
     ) {
         val repo = deckRepository ?: return
         scope.launch(Dispatchers.IO) {
@@ -1260,6 +1272,9 @@ class AppStateHolder(
                 finish = finish,
                 categoryTag = categoryTag,
             )
+            if (confirmationBanner != null) {
+                _uiState.update { it.copy(importStatusBanner = confirmationBanner) }
+            }
         }
     }
 
@@ -1455,7 +1470,178 @@ class AppStateHolder(
     // =========================================================================
 
     fun setFileDragHovering(hovering: Boolean) {
-        _uiState.update { it.copy(isFileDragHovering = hovering) }
+        updateDesktopDragState(
+            mode = if (hovering) DesktopDragMode.FILE_IMPORT else DesktopDragMode.NONE,
+            hoveredBoard = DeckBoard.MAIN,
+        )
+    }
+
+    fun updateDesktopDragState(mode: DesktopDragMode, hoveredBoard: DeckBoard = DeckBoard.MAIN) {
+        val current = _uiState.value
+        if (current.desktopDragMode == mode && current.hoveredDropBoard == hoveredBoard) return
+        _uiState.update { it.copy(desktopDragMode = mode, hoveredDropBoard = hoveredBoard) }
+    }
+
+    fun clearDesktopDragState() {
+        updateDesktopDragState(DesktopDragMode.NONE, DeckBoard.MAIN)
+    }
+
+    fun isDeckDetailCurrentlyOpen(): Boolean {
+        val s = _uiState.value
+        return s.currentDestination == AppDestination.DECKS && s.selectedDeckId != null
+    }
+
+    fun currentOpenDeckSupportsCommander(): Boolean {
+        val s = _uiState.value
+        val id = s.selectedDeckId ?: return false
+        return s.deckSummaries.firstOrNull { it.deck.id == id }?.deck?.format?.usesCommander == true
+    }
+
+    fun handleDroppedWebContent(payload: WebCardDropPayload, targetBoard: DeckBoard) {
+        val urlClient = deckUrlImportClient
+        val candidateDeckUrl = payload.rawUriList
+            ?.lineSequence()
+            ?.map { it.trim() }
+            ?.firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
+            ?: payload.rawText?.trim()?.takeIf { !it.contains('\n') }
+
+        if (urlClient != null && candidateDeckUrl != null && urlClient.isSupportedDeckUrl(candidateDeckUrl)) {
+            importDeckFromUrl(candidateDeckUrl)
+            return
+        }
+
+        val parsed = WebCardDropParser.parse(payload)
+        if (parsed == null) {
+            val rawText = payload.rawText?.trim().orEmpty()
+            if (rawText.contains('\n')) {
+                val listParse = CardListImportParser.parse(rawText, "dropped-list.txt")
+                if (listParse.items.isNotEmpty()) {
+                    prepareImportFromText("dropped-list.txt", rawText)
+                    return
+                }
+            }
+            _uiState.update {
+                it.copy(
+                    importStatusBanner = tr(
+                        "Contenuto trascinato non riconosciuto come carta MTG.",
+                        "Dropped content was not recognized as an MTG card.",
+                    ),
+                )
+            }
+            return
+        }
+
+        val repo = catalogRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            _uiState.update { it.copy(isImportProcessing = true, importStatusBanner = null) }
+            var resolved = repo.resolveWebCardDrop(parsed)
+            if (resolved == null && scryfallLocalizedLookupClient != null) {
+                val dto = scryfallLocalizedLookupClient.fetchCardDtoForWebDrop(parsed)
+                if (dto != null) {
+                    val now = currentEpochMillis()
+                    val importItem = dto.toImportItem(now)
+                    runCatching {
+                        repo.upsertCardsBatch(listOf(importItem), now)
+                    }
+                    resolved = repo.resolveWebCardDrop(
+                        parsed.copy(scryfallId = importItem.scryfallId),
+                    ) ?: ResolvedWebCard(
+                        scryfallId = importItem.scryfallId,
+                        oracleId = importItem.oracleId,
+                        name = importItem.name,
+                        setCode = importItem.setCode.uppercase(),
+                        collectorNumber = importItem.collectorNumber,
+                        imageUriSmall = importItem.imageUriSmall,
+                        imageUriNormal = importItem.imageUriNormal,
+                        availableFinishesMask = importItem.finishesMask,
+                    )
+                }
+            }
+
+            if (resolved == null) {
+                val label = parsed.cardName ?: parsed.edhrecSlug ?: tr("sconosciuta", "unknown")
+                _uiState.update {
+                    it.copy(
+                        isImportProcessing = false,
+                        importStatusBanner = tr(
+                            "Carta non trovata nel catalogo: $label",
+                            "Card not found in catalog: $label",
+                        ),
+                    )
+                }
+                return@launch
+            }
+
+            _uiState.update { it.copy(isImportProcessing = false) }
+
+            val snap = _uiState.value
+            val openDeckId = snap.selectedDeckId
+            if (snap.currentDestination == AppDestination.DECKS && openDeckId != null) {
+                val deckName = snap.deckSummaries.firstOrNull { it.deck.id == openDeckId }?.deck?.name.orEmpty()
+                val banner = tr(
+                    "+1 ${resolved.name} (${resolved.setCode}) → $deckName · ${targetBoard.localizedLabel(ResolvedAppLanguage.IT)}",
+                    "+1 ${resolved.name} (${resolved.setCode}) → $deckName · ${targetBoard.localizedLabel(ResolvedAppLanguage.EN)}",
+                )
+                addCardToDeck(
+                    deckId = openDeckId,
+                    scryfallId = resolved.scryfallId,
+                    oracleId = resolved.oracleId,
+                    board = targetBoard,
+                    quantity = 1,
+                    confirmationBanner = banner,
+                )
+            } else {
+                _uiState.update {
+                    it.copy(
+                        pendingWebCardDrop = PendingWebCardDropDestination(
+                            card = resolved,
+                            sourceLabel = parsed.sourceLabel,
+                            defaultToCollection = snap.currentDestination == AppDestination.COLLECTION,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun dismissPendingWebCardDrop() {
+        _uiState.update { it.copy(pendingWebCardDrop = null) }
+    }
+
+    fun confirmPendingWebCardDropToDeck(deckId: String, board: DeckBoard, quantity: Int) {
+        val pending = _uiState.value.pendingWebCardDrop ?: return
+        val card = pending.card
+        val deckName = _uiState.value.deckSummaries.firstOrNull { it.deck.id == deckId }?.deck?.name.orEmpty()
+        _uiState.update { it.copy(pendingWebCardDrop = null) }
+        val banner = tr(
+            "+$quantity ${card.name} (${card.setCode}) → $deckName · ${board.localizedLabel(ResolvedAppLanguage.IT)}",
+            "+$quantity ${card.name} (${card.setCode}) → $deckName · ${board.localizedLabel(ResolvedAppLanguage.EN)}",
+        )
+        addCardToDeck(
+            deckId = deckId,
+            scryfallId = card.scryfallId,
+            oracleId = card.oracleId,
+            board = board,
+            quantity = quantity.coerceAtLeast(1),
+            confirmationBanner = banner,
+        )
+    }
+
+    fun confirmPendingWebCardDropToCollection(request: AddToCollectionRequest) {
+        val pending = _uiState.value.pendingWebCardDrop ?: return
+        val card = pending.card
+        val binderName = _uiState.value.collectionOverview.binders
+            .firstOrNull { it.binder.id == request.binderId }?.binder?.name.orEmpty()
+        _uiState.update { it.copy(pendingWebCardDrop = null) }
+        addToCollection(request)
+        _uiState.update {
+            it.copy(
+                importStatusBanner = tr(
+                    "+${request.quantity} ${card.name} (${card.setCode}) → $binderName",
+                    "+${request.quantity} ${card.name} (${card.setCode}) → $binderName",
+                ),
+            )
+        }
     }
 
     fun setManualImportOpen(open: Boolean) {

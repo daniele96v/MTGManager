@@ -7,14 +7,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AddToPhotos
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Style
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -43,8 +49,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import coil3.compose.setSingletonImageLoaderFactory
 import com.mtgmanager.core.model.AppDestination
+import com.mtgmanager.core.model.DeckBoard
+import com.mtgmanager.core.model.DesktopDragMode
 import com.mtgmanager.core.model.LegalityStatus
 import com.mtgmanager.core.model.LocalMigrationChoice
+import com.mtgmanager.core.model.WebCardDropZoneResolver
 import com.mtgmanager.core.ui.adaptive.AdaptiveAppScaffold
 import com.mtgmanager.core.ui.components.ColorIdentityRow
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
@@ -70,6 +79,7 @@ import com.mtgmanager.screens.ImportConfirmationDialog
 import com.mtgmanager.platform.PlatformBackHandler
 import com.mtgmanager.screens.ManualImportInputDialog
 import com.mtgmanager.screens.SettingsSkeletonScreen
+import com.mtgmanager.screens.WebCardDropDestinationDialog
 import com.mtgmanager.state.AppStateHolder
 import com.mtgmanager.state.CardInspectorOrigin
 import com.mtgmanager.state.ScannerTargetMode
@@ -381,43 +391,207 @@ fun MtgManagerApp(
                 }
             }
 
-            // Desktop Drag & Drop Overlay
-            if (uiState.isFileDragHovering) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.65f))
-                        .padding(32.dp),
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
+            // Desktop Drag & Drop Overlay (Files & Web Cards from EDHREC / Browser)
+            when (uiState.desktopDragMode) {
+                DesktopDragMode.NONE -> Unit
+
+                DesktopDragMode.FILE_IMPORT -> {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.65f))
+                            .padding(32.dp),
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.padding(horizontal = 36.dp, vertical = 28.dp),
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.UploadFile,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(48.dp),
-                            )
-                            Text(
-                                text = t("Rilascia qui il file .txt o .csv", "Drop .txt or .csv file here"),
-                                style = MaterialTheme.typography.titleLarge,
-                            )
-                            Text(
-                                text = t(
-                                    "Riconoscimento automatico di mazzi (Arena/Moxfield/Archidekt) e raccoglitori (CSV).",
-                                    "Automatic detection of decklists (Arena/Moxfield/Archidekt) and binders (Collection CSV).",
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(horizontal = 36.dp, vertical = 28.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.UploadFile,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(48.dp),
+                                )
+                                Text(
+                                    text = t("Rilascia qui il file .txt o .csv", "Drop .txt or .csv file here"),
+                                    style = MaterialTheme.typography.titleLarge,
+                                )
+                                Text(
+                                    text = t(
+                                        "Riconoscimento automatico di mazzi (Arena/Moxfield/Archidekt) e raccoglitori (CSV).",
+                                        "Automatic detection of decklists (Arena/Moxfield/Archidekt) and binders (Collection CSV).",
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                DesktopDragMode.WEB_CARD -> {
+                    val openDeck = if (uiState.currentDestination == AppDestination.DECKS && uiState.selectedDeckId != null) {
+                        uiState.deckSummaries.firstOrNull { it.deck.id == uiState.selectedDeckId }
+                    } else {
+                        null
+                    }
+                    if (openDeck != null) {
+                        val supportsCommander = openDeck.deck.format.usesCommander
+                        val hovered = uiState.hoveredDropBoard
+                        val bottomBoards = if (supportsCommander) {
+                            listOf(DeckBoard.MAYBEBOARD, DeckBoard.SIDEBOARD, DeckBoard.COMMANDER)
+                        } else {
+                            listOf(DeckBoard.MAYBEBOARD, DeckBoard.SIDEBOARD)
+                        }
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.62f))
+                                .padding(18.dp),
+                        ) {
+                            val mainActive = hovered == DeckBoard.MAIN
+                            Surface(
+                                shape = RoundedCornerShape(22.dp),
+                                color = if (mainActive) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
+                                } else {
+                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+                                },
+                                border = BorderStroke(
+                                    width = if (mainActive) 3.dp else 1.5.dp,
+                                    color = if (mainActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                                 ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(WebCardDropZoneResolver.MAIN_ZONE_HEIGHT_FRACTION),
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+                                    modifier = Modifier.fillMaxSize().padding(24.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Style,
+                                        contentDescription = null,
+                                        tint = if (mainActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(52.dp),
+                                    )
+                                    Text(
+                                        text = t("Mazzo Principale", "Main Deck"),
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        color = if (mainActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = t(
+                                            "Rilascia qui per aggiungere +1 a \"${openDeck.deck.name}\"",
+                                            "Drop here to add +1 to \"${openDeck.deck.name}\"",
+                                        ),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (mainActive) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
+                                }
+                            }
+
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f - WebCardDropZoneResolver.MAIN_ZONE_HEIGHT_FRACTION),
+                            ) {
+                                bottomBoards.forEach { board ->
+                                    val isActive = hovered == board
+                                    val zoneIcon = when (board) {
+                                        DeckBoard.MAYBEBOARD -> Icons.Outlined.BookmarkBorder
+                                        DeckBoard.SIDEBOARD -> Icons.Outlined.SwapHoriz
+                                        DeckBoard.COMMANDER -> Icons.Outlined.Shield
+                                        else -> Icons.Outlined.Style
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = if (isActive) {
+                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
+                                        } else {
+                                            MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+                                        },
+                                        border = BorderStroke(
+                                            width = if (isActive) 3.dp else 1.5.dp,
+                                            color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight(),
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                                            modifier = Modifier.fillMaxSize().padding(16.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = zoneIcon,
+                                                contentDescription = null,
+                                                tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(34.dp),
+                                            )
+                                            Text(
+                                                text = board.localizedLabel(currentAppLanguage()),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = if (isActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.65f))
+                                .padding(32.dp),
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(2.5.dp, MaterialTheme.colorScheme.primary),
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.padding(horizontal = 36.dp, vertical = 28.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.AddToPhotos,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(48.dp),
+                                    )
+                                    Text(
+                                        text = t("Rilascia la carta dal browser", "Drop card from browser"),
+                                        style = MaterialTheme.typography.titleLarge,
+                                    )
+                                    Text(
+                                        text = t(
+                                            "Scegli se aggiungerla a un Mazzo o alla Collezione.",
+                                            "Choose whether to add it to a Deck or Collection.",
+                                        ),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -596,6 +770,20 @@ fun MtgManagerApp(
                 },
                 onUpdateCollectionEntry = stateHolder::updateCollectionEntry,
                 onDismiss = stateHolder::closeCardInspector,
+            )
+        }
+
+        // Web Card Drag & Drop Destination Picker (when no deck is open)
+        uiState.pendingWebCardDrop?.let { pending ->
+            WebCardDropDestinationDialog(
+                pending = pending,
+                decks = uiState.deckSummaries,
+                selectedDeckId = uiState.selectedDeckId,
+                binders = uiState.collectionOverview.binders,
+                selectedBinderId = uiState.selectedBinderId,
+                onConfirmDeck = stateHolder::confirmPendingWebCardDropToDeck,
+                onConfirmCollection = stateHolder::confirmPendingWebCardDropToCollection,
+                onDismiss = stateHolder::dismissPendingWebCardDrop,
             )
         }
 

@@ -1,9 +1,13 @@
 package com.mtgmanager.core.network
 
+import com.mtgmanager.core.model.ParsedWebCardDrop
+import com.mtgmanager.core.network.dto.ScryfallCardDto
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpHeaders
 import io.ktor.http.isSuccess
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -68,6 +72,46 @@ class ScryfallLocalizedLookupClient(
         }
 
         return null
+    }
+
+    /**
+     * Online fallback for web card drag-and-drop when a card or specific printing
+     * isn't found in local `catalog.db`.
+     */
+    suspend fun fetchCardDtoForWebDrop(drop: ParsedWebCardDrop): ScryfallCardDto? {
+        return runCatching {
+            rateLimiter.throttle {
+                val response = when {
+                    !drop.scryfallId.isNullOrBlank() -> {
+                        httpClient.get("https://api.scryfall.com/cards/${drop.scryfallId!!.trim().lowercase()}") {
+                            header(HttpHeaders.UserAgent, NetworkConfig.USER_AGENT)
+                            header(HttpHeaders.Accept, NetworkConfig.ACCEPT_JSON)
+                        }
+                    }
+
+                    !drop.setCode.isNullOrBlank() && !drop.collectorNumber.isNullOrBlank() -> {
+                        httpClient.get("https://api.scryfall.com/cards/${drop.setCode!!.lowercase()}/${drop.collectorNumber!!.trim()}") {
+                            header(HttpHeaders.UserAgent, NetworkConfig.USER_AGENT)
+                            header(HttpHeaders.Accept, NetworkConfig.ACCEPT_JSON)
+                        }
+                    }
+
+                    !drop.cardName.isNullOrBlank() || !drop.edhrecSlug.isNullOrBlank() -> {
+                        val fuzzy = drop.cardName?.takeIf { it.isNotBlank() }
+                            ?: drop.edhrecSlug!!.replace('-', ' ')
+                        httpClient.get("https://api.scryfall.com/cards/named") {
+                            parameter("fuzzy", fuzzy)
+                            header(HttpHeaders.UserAgent, NetworkConfig.USER_AGENT)
+                            header(HttpHeaders.Accept, NetworkConfig.ACCEPT_JSON)
+                        }
+                    }
+
+                    else -> return@throttle null
+                }
+                if (!response.status.isSuccess()) return@throttle null
+                json.decodeFromString<ScryfallCardDto>(response.bodyAsText())
+            }
+        }.getOrNull()
     }
 
     private suspend fun queryScryfall(query: String): ScryfallMultilingualCardHit? {

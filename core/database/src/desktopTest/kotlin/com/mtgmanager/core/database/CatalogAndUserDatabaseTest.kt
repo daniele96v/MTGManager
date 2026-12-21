@@ -17,6 +17,7 @@ import com.mtgmanager.core.model.ColorMatchMode
 import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.ManaColor
 import com.mtgmanager.core.model.MtgFormat
+import com.mtgmanager.core.model.ParsedWebCardDrop
 import com.mtgmanager.core.model.PriceMetric
 import com.mtgmanager.core.model.PriceStore
 import com.mtgmanager.core.model.SetRecord
@@ -525,5 +526,116 @@ class CatalogAndUserDatabaseTest {
         val detail = repo.getCardDetail("sol-cmm-priced")
         assertNotNull(detail)
         assertEquals(2, detail.reprints.size)
+    }
+
+    @Test
+    fun resolveWebCardDropMatchesExactUuidSetCollectorAndEdhrecSlugs() = runTest {
+        val bundle = DesktopDatabaseDriverFactory.createInMemory()
+        val repo = CatalogRepository(bundle.catalogDatabase)
+
+        repo.upsertSets(
+            listOf(
+                SetRecord("cmm", "Commander Masters", "masters", "2023-08-04", 400, null, null, false),
+                SetRecord("cmr", "Commander Legends", "draft_innovation", "2020-11-20", 361, null, null, false),
+                SetRecord("znr", "Zendikar Rising", "expansion", "2020-09-25", 280, null, null, false),
+                SetRecord("dgm", "Dragon's Maze", "expansion", "2013-05-03", 156, null, null, false),
+            ),
+        )
+
+        fun cardItem(
+            id: String,
+            oracle: String,
+            name: String,
+            set: String,
+            num: String,
+            layout: String = "normal",
+        ) = CatalogCardImportItem(
+            scryfallId = id,
+            oracleId = oracle,
+            name = name,
+            printedName = null,
+            lang = "en",
+            setCode = set,
+            collectorNumber = num,
+            layout = layout,
+            manaCost = "{1}",
+            cmc = 1.0,
+            typeLine = "Artifact",
+            oracleText = "",
+            colorsMask = 0,
+            colorIdentityMask = 0,
+            keywordsCsv = "",
+            rarity = "rare",
+            finishesMask = CardFinish.NONFOIL.bit or CardFinish.FOIL.bit,
+            frameEffectsCsv = "",
+            borderColor = "black",
+            artist = "Artist",
+            releasedAt = "2023-08-04",
+            power = null,
+            toughness = null,
+            loyalty = null,
+            defense = null,
+            edhrecRank = 10,
+            isToken = false,
+            isReserved = false,
+            isPromo = false,
+            imageUriSmall = "https://img/$id.jpg",
+            imageUriNormal = "https://img/$id.jpg",
+            imageUriLarge = null,
+            imageUriArtCrop = null,
+            cardmarketId = null,
+            tcgplayerId = null,
+            faces = emptyList(),
+            parts = emptyList(),
+            legalities = mapOf("commander" to "legal"),
+            basePrices = emptyList(),
+        )
+
+        repo.upsertCardsBatch(
+            listOf(
+                cardItem("11111111-1111-1111-1111-111111111111", "ora-sol", "Sol Ring", "cmm", "410"),
+                cardItem("22222222-2222-2222-2222-222222222222", "ora-sol", "Sol Ring", "cmr", "332"),
+                cardItem("atraxa-id", "ora-atraxa", "Atraxa, Praetor's Voice", "cmm", "33"),
+                cardItem("limdul-id", "ora-limdul", "Lim-Dûl's Vault", "cmm", "345"),
+                cardItem("wear-tear-id", "ora-wear", "Wear // Tear", "dgm", "135", layout = "split"),
+                cardItem("balaged-id", "ora-balaged", "Bala Ged Recovery // Bala Ged Sanctuary", "znr", "180", layout = "modal_dfc"),
+            ),
+            updatedAtMillis = 1000L,
+        )
+
+        // 1. Exact UUID chooses the exact reprint
+        val exactPrinting = repo.resolveWebCardDrop(
+            ParsedWebCardDrop(
+                scryfallId = "22222222-2222-2222-2222-222222222222",
+                cardName = "Sol Ring",
+            ),
+        )
+        assertNotNull(exactPrinting)
+        assertEquals("22222222-2222-2222-2222-222222222222", exactPrinting.scryfallId)
+        assertEquals("CMR", exactPrinting.setCode)
+
+        // 2. Exact (setCode, collectorNumber)
+        val bySetCollector = repo.resolveWebCardDrop(
+            ParsedWebCardDrop(setCode = "cmm", collectorNumber = "410"),
+        )
+        assertNotNull(bySetCollector)
+        assertEquals("11111111-1111-1111-1111-111111111111", bySetCollector.scryfallId)
+
+        // 3. EDHREC slugs: apostrophe, diacritics, split, DFC
+        val atraxa = repo.resolveWebCardDrop(ParsedWebCardDrop(edhrecSlug = "atraxa-praetors-voice"))
+        assertNotNull(atraxa)
+        assertEquals("Atraxa, Praetor's Voice", atraxa.name)
+
+        val limdul = repo.resolveWebCardDrop(ParsedWebCardDrop(edhrecSlug = "lim-duls-vault"))
+        assertNotNull(limdul)
+        assertEquals("Lim-Dûl's Vault", limdul.name)
+
+        val wearTear = repo.resolveWebCardDrop(ParsedWebCardDrop(edhrecSlug = "wear-tear"))
+        assertNotNull(wearTear)
+        assertEquals("Wear // Tear", wearTear.name)
+
+        val balaGed = repo.resolveWebCardDrop(ParsedWebCardDrop(edhrecSlug = "bala-ged-recovery"))
+        assertNotNull(balaGed)
+        assertEquals("Bala Ged Recovery // Bala Ged Sanctuary", balaGed.name)
     }
 }

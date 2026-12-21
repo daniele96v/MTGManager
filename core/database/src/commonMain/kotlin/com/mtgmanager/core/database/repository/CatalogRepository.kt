@@ -25,11 +25,14 @@ import com.mtgmanager.core.model.ImportResolutionReport
 import com.mtgmanager.core.model.LegalityStatus
 import com.mtgmanager.core.model.MtgFormat
 import com.mtgmanager.core.model.ParsedCardLine
+import com.mtgmanager.core.model.ParsedWebCardDrop
 import com.mtgmanager.core.model.PriceConverter
 import com.mtgmanager.core.model.PriceMetric
 import com.mtgmanager.core.model.PriceStore
 import com.mtgmanager.core.model.ResolvedImportItem
+import com.mtgmanager.core.model.ResolvedWebCard
 import com.mtgmanager.core.model.SetRecord
+import com.mtgmanager.core.model.WebCardDropParser
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -1128,6 +1131,160 @@ class CatalogRepository(
         scryfallByNormName.mapNotNull { (norm, scryId) ->
             metadataById[scryId]?.let { norm to it }
         }.toMap()
+    }
+
+    /**
+     * Resolves a card dragged from EDHREC or another MTG web page against `catalog.db`:
+     * 1. Exact Scryfall UUID (preserves exact dragged printing)
+     * 2. Exact `(set_code, collector_number)`
+     * 3. Exact card name (including alias normalization and DFC front face)
+     * 4. EDHREC slug (exact name match, then possessive-safe FTS4 queries)
+     * 5. FTS4 fuzzy fallback on `cardName`
+     */
+    suspend fun resolveWebCardDrop(drop: ParsedWebCardDrop): ResolvedWebCard? = withContext(ioDispatcher) {
+        // 1. Exact Scryfall UUID
+        drop.scryfallId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }?.let { id ->
+            loadResolvedWebCard(id)?.let { return@withContext it }
+        }
+
+        val setLower = drop.setCode?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        val num = drop.collectorNumber?.trim()?.takeIf { it.isNotEmpty() }
+
+        // 2. Exact (set_code, collector_number)
+        if (setLower != null && num != null) {
+            queries.selectCardForImportBySetCollector(setLower, num).executeAsOneOrNull()?.let { r ->
+                loadResolvedWebCard(r.scryfall_id)?.let { return@withContext it }
+            }
+        }
+
+        // 3. Exact card name
+        val rawName = drop.cardName?.trim()?.takeIf { it.isNotEmpty() }
+        if (rawName != null) {
+            val normalizedName = normalizeCardNameAlias(rawName)
+            val candidates = buildList {
+                add(normalizedName)
+                if (normalizedName.contains(" // ")) {
+                    add(normalizedName.substringBefore(" // ").trim())
+                } else if (normalizedName.contains(" / ")) {
+                    add(normalizedName.substringBefore(" / ").trim())
+                }
+            }.map { it.lowercase() }.filter { it.isNotEmpty() }.distinct()
+
+            for (nameLower in candidates) {
+                val frontFaceLike = "$nameLower // %"
+                if (setLower != null) {
+                    queries.selectCardForImportByNameAndSet(setLower, nameLower, frontFaceLike)
+                        .executeAsOneOrNull()?.let { r ->
+                            loadResolvedWebCard(r.scryfall_id)?.let { return@withContext it }
+                        }
+                }
+                queries.selectCardForImportByName(nameLower, frontFaceLike)
+                    .executeAsOneOrNull()?.let { r ->
+                        loadResolvedWebCard(r.scryfall_id)?.let { return@withContext it }
+                    }
+            }
+        }
+
+        // 4. EDHREC slug resolution (apostrophe / diacritic / split / DFC safe)
+        val slug = drop.edhrecSlug?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        if (slug != null) {
+            val slugAsSpaces = slug.replace('-', ' ')
+            queries.selectCardForImportByName(slugAsSpaces, "$slugAsSpaces // %")
+                .executeAsOneOrNull()?.let { r ->
+                    loadResolvedWebCard(r.scryfall_id)?.let { return@withContext it }
+                }
+
+            val ftsReserved = setOf("AND", "OR", "NOT", "NEAR")
+            val rawTokens = slug.split('-')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && it.uppercase() !in ftsReserved }
+
+            if (rawTokens.isNotEmpty()) {
+                val possessiveTrimmed = rawTokens.map { tok ->
+                    if (tok.length >= 4 && tok.endsWith('s')) tok.dropLast(1) else tok
+                }
+                val ftsQueries = buildList {
+                    add(rawTokens.joinToString(" ") { "name:$it*" })
+                    if (possessiveTrimmed != rawTokens) {
+                        add(possessiveTrimmed.joinToString(" ") { "name:$it*" })
+                    }
+                    if (rawTokens.size > 3) {
+                        val distinctive = possessiveTrimmed
+                            .filter { it.length >= 4 }
+                            .sortedByDescending { it.length }
+                            .take(3)
+                        if (distinctive.isNotEmpty()) {
+                            add(distinctive.joinToString(" ") { "name:$it*" })
+                        }
+                    }
+                }.distinct()
+
+                var bestId: String? = null
+                var bestScore = 0.85
+                for (q in ftsQueries) {
+                    val hits = runCatching {
+                        queries.selectCardsForScannerByFts(q).executeAsList()
+                    }.getOrDefault(emptyList())
+                    for (row in hits) {
+                        if (WebCardDropParser.matchesEdhrecSlug(row.name, slug)) {
+                            loadResolvedWebCard(row.scryfall_id)?.let { return@withContext it }
+                        }
+                        val score = maxOf(
+                            CardScannerParser.similarityScore(slugAsSpaces, row.name),
+                            CardScannerParser.similarityScore(slugAsSpaces, row.name.substringBefore(" // ")),
+                        )
+                        if (score >= bestScore) {
+                            bestScore = score
+                            bestId = row.scryfall_id
+                        }
+                    }
+                }
+                if (bestId != null) {
+                    loadResolvedWebCard(bestId)?.let { return@withContext it }
+                }
+            }
+        }
+
+        // 5. FTS4 fuzzy fallback on cardName
+        if (rawName != null) {
+            val ftsQuery = buildFtsMatchQuery(rawName, CatalogSearchScope.NAME)
+            if (ftsQuery != null) {
+                val hits = runCatching {
+                    queries.selectCardsForScannerByFts(ftsQuery).executeAsList()
+                }.getOrDefault(emptyList())
+                var bestId: String? = null
+                var bestScore = 0.84
+                for (row in hits) {
+                    val nameScore = CardScannerParser.similarityScore(rawName, row.name)
+                    val frontScore = CardScannerParser.similarityScore(rawName, row.name.substringBefore(" // "))
+                    val printedScore = row.printed_name?.let { CardScannerParser.similarityScore(rawName, it) } ?: 0.0
+                    val score = maxOf(nameScore, frontScore, printedScore)
+                    if (score >= bestScore) {
+                        bestScore = score
+                        bestId = row.scryfall_id
+                    }
+                }
+                if (bestId != null) {
+                    loadResolvedWebCard(bestId)?.let { return@withContext it }
+                }
+            }
+        }
+
+        null
+    }
+
+    private fun loadResolvedWebCard(scryfallId: String): ResolvedWebCard? {
+        val row = queries.selectCardDetailRow(scryfallId).executeAsOneOrNull() ?: return null
+        return ResolvedWebCard(
+            scryfallId = row.scryfall_id,
+            oracleId = row.oracle_id,
+            name = row.name,
+            setCode = row.set_code.uppercase(),
+            collectorNumber = row.collector_number,
+            imageUriSmall = row.image_uri_small,
+            imageUriNormal = row.image_uri_normal,
+            availableFinishesMask = row.finishes_mask.toInt(),
+        )
     }
 
     private fun pickMetric(primary: Double?, low: Double?, avg: Double?, metric: PriceMetric): Double? = when (metric) {
