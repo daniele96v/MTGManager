@@ -15,6 +15,12 @@ CREATE TABLE user_settings (
     updated_by_device TEXT NOT NULL
 );
 
+-- Device-local UI preferences (never pushed to sync_outbox / Supabase)
+CREATE TABLE local_ui_prefs (
+    pref_key TEXT NOT NULL PRIMARY KEY,
+    pref_value TEXT NOT NULL
+);
+
 CREATE TABLE binders (
     id TEXT NOT NULL PRIMARY KEY,
     name TEXT NOT NULL,
@@ -629,3 +635,10 @@ DELETE FROM deck_legality_snapshots;
 
 deleteAllLegalityAlerts:
 DELETE FROM deck_legality_alerts;
+
+selectAllLocalUiPrefs:
+SELECT pref_key, pref_value FROM local_ui_prefs;
+
+upsertLocalUiPref:
+INSERT OR REPLACE INTO local_ui_prefs(pref_key, pref_value)
+VALUES (?, ?);

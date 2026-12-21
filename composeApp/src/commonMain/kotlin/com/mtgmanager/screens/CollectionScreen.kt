@@ -140,6 +140,10 @@ fun CollectionScreen(
     onAddToCollectionDetailed: (AddToCollectionRequest) -> Unit = {},
     hasCameraScanner: Boolean = false,
     onOpenScanner: () -> Unit = {},
+    isGridView: Boolean = true,
+    gridSize: CardGridSize = CardGridSize.MEDIUM,
+    onToggleGridView: (Boolean) -> Unit = {},
+    onGridSizeChange: (CardGridSize) -> Unit = {},
 ) {
     val widthClass = LocalWindowWidthClass.current
     val currency = if (activeStore == PriceStore.CARDHOARDER) Currency.TIX else displayCurrency
@@ -156,8 +160,6 @@ fun CollectionScreen(
     var editingEntry by remember { mutableStateOf<CollectionEntryView?>(null) }
     var detailedAddCard by remember { mutableStateOf<CatalogCardSummary?>(null) }
     var binderSearch by remember(effectiveBinder?.binder?.id) { mutableStateOf("") }
-    var isGridView by remember { mutableStateOf(true) }
-    var gridSize by remember { mutableStateOf(CardGridSize.MEDIUM) }
     var showBinderChart by remember { mutableStateOf(false) }
     var sortBy by remember { mutableStateOf(CardSortOption.DATE_ADDED) }
     var sortAscending by remember { mutableStateOf(CardSortOption.DATE_ADDED.defaultAscending) }
@@ -566,8 +568,8 @@ fun CollectionScreen(
                             displayMode = if (isGridView) CardDisplayMode.GRID else CardDisplayMode.LIST,
                             gridSize = gridSize,
                             showTableOption = false,
-                            onSelectDisplayMode = { mode -> isGridView = mode == CardDisplayMode.GRID },
-                            onSelectGridSize = { gridSize = it },
+                            onSelectDisplayMode = { mode -> onToggleGridView(mode == CardDisplayMode.GRID) },
+                            onSelectGridSize = onGridSizeChange,
                         )
                         CardSortSelector(
                             sortBy = sortBy,

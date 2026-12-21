@@ -20,6 +20,37 @@ data class UserSettingsModel(
         get() = AppLanguage.fromDbKey(preferredLanguage)
 }
 
+enum class SavedCardViewMode(val dbKey: String) {
+    GRID("grid"),
+    LIST("list"),
+    TABLE("table");
+
+    companion object {
+        fun fromDbKey(raw: String?, fallback: SavedCardViewMode): SavedCardViewMode =
+            entries.firstOrNull { it.dbKey.equals(raw, ignoreCase = true) } ?: fallback
+    }
+}
+
+enum class SavedGridSize(val dbKey: String) {
+    SMALL("small"),
+    MEDIUM("medium"),
+    LARGE("large");
+
+    companion object {
+        fun fromDbKey(raw: String?, fallback: SavedGridSize): SavedGridSize =
+            entries.firstOrNull { it.dbKey.equals(raw, ignoreCase = true) } ?: fallback
+    }
+}
+
+data class LocalUiViewPrefs(
+    val catalogViewMode: SavedCardViewMode = SavedCardViewMode.LIST,
+    val catalogGridSize: SavedGridSize = SavedGridSize.SMALL,
+    val collectionViewMode: SavedCardViewMode = SavedCardViewMode.GRID,
+    val collectionGridSize: SavedGridSize = SavedGridSize.MEDIUM,
+    val deckViewMode: SavedCardViewMode = SavedCardViewMode.GRID,
+    val deckGridSize: SavedGridSize = SavedGridSize.MEDIUM,
+)
+
 data class SetRecord(
     val code: String,
     val name: String,

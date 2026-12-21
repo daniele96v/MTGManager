@@ -52,6 +52,7 @@ import com.mtgmanager.core.model.LegalityStatus
 import com.mtgmanager.core.model.LocalBackupArchive
 import com.mtgmanager.core.model.LocalBackupCodec
 import com.mtgmanager.core.model.LocalMigrationChoice
+import com.mtgmanager.core.model.LocalUiViewPrefs
 import com.mtgmanager.core.model.ManaColor
 import com.mtgmanager.core.model.MtgFormat
 import com.mtgmanager.core.model.OfflineCommanderBracketEstimator
@@ -63,6 +64,8 @@ import com.mtgmanager.core.model.PriceMetric
 import com.mtgmanager.core.model.PriceStore
 import com.mtgmanager.core.model.ResolvedAppLanguage
 import com.mtgmanager.core.model.ResolvedEdhrecRecommendation
+import com.mtgmanager.core.model.SavedCardViewMode
+import com.mtgmanager.core.model.SavedGridSize
 import com.mtgmanager.core.model.ResolvedWebCard
 import com.mtgmanager.core.model.SetRecord
 import com.mtgmanager.core.model.SyncConnectionState
@@ -160,6 +163,7 @@ data class AppUiState(
     val legalityAlertCount: Int = 0,
     val catalogFilter: CatalogSearchFilter = CatalogSearchFilter(),
     val isDesktopTableView: Boolean = false,
+    val uiViewPrefs: LocalUiViewPrefs = LocalUiViewPrefs(),
     val availableSets: List<SetRecord> = emptyList(),
     val selectedCardId: String? = null,
     val selectedCardOwnedCount: Int = 0,
@@ -345,6 +349,17 @@ class AppStateHolder(
             scope.launch {
                 userSettingsRepository.observeUnreadLegalityAlertsCount().collectLatest { count ->
                     _uiState.update { it.copy(legalityAlertCount = count.toInt()) }
+                }
+            }
+
+            scope.launch {
+                userSettingsRepository.observeLocalUiViewPrefs().collectLatest { prefs ->
+                    _uiState.update {
+                        it.copy(
+                            uiViewPrefs = prefs,
+                            isDesktopTableView = prefs.catalogViewMode == SavedCardViewMode.TABLE,
+                        )
+                    }
                 }
             }
         }
@@ -808,7 +823,63 @@ class AppStateHolder(
     }
 
     fun toggleDesktopTableView(enabled: Boolean) {
-        _uiState.update { it.copy(isDesktopTableView = enabled) }
+        updateCatalogViewPrefs(
+            mode = if (enabled) SavedCardViewMode.TABLE else SavedCardViewMode.LIST,
+        )
+    }
+
+    fun updateCatalogViewPrefs(
+        mode: SavedCardViewMode? = null,
+        gridSize: SavedGridSize? = null,
+    ) {
+        updateLocalUiViewPrefs { current ->
+            current.copy(
+                catalogViewMode = mode ?: current.catalogViewMode,
+                catalogGridSize = gridSize ?: current.catalogGridSize,
+            )
+        }
+    }
+
+    fun updateCollectionViewPrefs(
+        mode: SavedCardViewMode? = null,
+        gridSize: SavedGridSize? = null,
+    ) {
+        updateLocalUiViewPrefs { current ->
+            current.copy(
+                collectionViewMode = mode ?: current.collectionViewMode,
+                collectionGridSize = gridSize ?: current.collectionGridSize,
+            )
+        }
+    }
+
+    fun updateDeckViewPrefs(
+        mode: SavedCardViewMode? = null,
+        gridSize: SavedGridSize? = null,
+    ) {
+        updateLocalUiViewPrefs { current ->
+            current.copy(
+                deckViewMode = mode ?: current.deckViewMode,
+                deckGridSize = gridSize ?: current.deckGridSize,
+            )
+        }
+    }
+
+    private fun updateLocalUiViewPrefs(transform: (LocalUiViewPrefs) -> LocalUiViewPrefs) {
+        var nextPrefs: LocalUiViewPrefs? = null
+        _uiState.update { state ->
+            val updated = transform(state.uiViewPrefs)
+            nextPrefs = updated
+            state.copy(
+                uiViewPrefs = updated,
+                isDesktopTableView = updated.catalogViewMode == SavedCardViewMode.TABLE,
+            )
+        }
+        val toSave = nextPrefs ?: return
+        if (userSettingsRepository != null) {
+            scope.launch(Dispatchers.IO) {
+                userSettingsRepository.saveLocalUiViewPrefs(toSave)
+            }
+        }
     }
 
     fun selectCard(cardId: String?) {

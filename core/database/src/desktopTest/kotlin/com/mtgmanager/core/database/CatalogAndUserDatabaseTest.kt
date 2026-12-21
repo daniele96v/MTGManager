@@ -15,11 +15,14 @@ import com.mtgmanager.core.model.CatalogSearchScope
 import com.mtgmanager.core.model.CatalogSortOption
 import com.mtgmanager.core.model.ColorMatchMode
 import com.mtgmanager.core.model.Currency
+import com.mtgmanager.core.model.LocalUiViewPrefs
 import com.mtgmanager.core.model.ManaColor
 import com.mtgmanager.core.model.MtgFormat
 import com.mtgmanager.core.model.ParsedWebCardDrop
 import com.mtgmanager.core.model.PriceMetric
 import com.mtgmanager.core.model.PriceStore
+import com.mtgmanager.core.model.SavedCardViewMode
+import com.mtgmanager.core.model.SavedGridSize
 import com.mtgmanager.core.model.SetRecord
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -637,5 +640,35 @@ class CatalogAndUserDatabaseTest {
         val balaGed = repo.resolveWebCardDrop(ParsedWebCardDrop(edhrecSlug = "bala-ged-recovery"))
         assertNotNull(balaGed)
         assertEquals("Bala Ged Recovery // Bala Ged Sanctuary", balaGed.name)
+    }
+
+    @Test
+    fun localUiViewPrefsPersistWithoutEnqueuingOutbox() = runTest {
+        val bundle = DesktopDatabaseDriverFactory.createInMemory()
+        val settingsRepo = UserSettingsRepository(bundle.userDatabase, deviceId = "test-device")
+        settingsRepo.ensureInitialized(seedStarterContent = false)
+
+        // Defaults match previous in-memory defaults
+        val defaults = settingsRepo.getLocalUiViewPrefs()
+        assertEquals(SavedCardViewMode.LIST, defaults.catalogViewMode)
+        assertEquals(SavedGridSize.SMALL, defaults.catalogGridSize)
+        assertEquals(SavedCardViewMode.GRID, defaults.collectionViewMode)
+        assertEquals(SavedGridSize.MEDIUM, defaults.collectionGridSize)
+        assertEquals(SavedCardViewMode.GRID, defaults.deckViewMode)
+        assertEquals(SavedGridSize.MEDIUM, defaults.deckGridSize)
+
+        val updated = LocalUiViewPrefs(
+            catalogViewMode = SavedCardViewMode.GRID,
+            catalogGridSize = SavedGridSize.LARGE,
+            collectionViewMode = SavedCardViewMode.LIST,
+            collectionGridSize = SavedGridSize.SMALL,
+            deckViewMode = SavedCardViewMode.LIST,
+            deckGridSize = SavedGridSize.LARGE,
+        )
+        settingsRepo.saveLocalUiViewPrefs(updated)
+
+        assertEquals(updated, settingsRepo.getLocalUiViewPrefs())
+        assertEquals(updated, settingsRepo.observeLocalUiViewPrefs().first())
+        assertEquals(0L, bundle.userDatabase.userDataQueries.countOutboxPending().executeAsOne())
     }
 }

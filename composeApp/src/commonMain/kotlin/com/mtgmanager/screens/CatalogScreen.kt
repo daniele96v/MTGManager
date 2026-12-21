@@ -148,12 +148,18 @@ fun CatalogScreen(
     onBrowseArtist: (String) -> Unit = {},
     hasCameraScanner: Boolean = false,
     onOpenScanner: () -> Unit = {},
+    displayMode: CardDisplayMode = if (isDesktopTableView) CardDisplayMode.TABLE else CardDisplayMode.LIST,
+    gridSize: CardGridSize = CardGridSize.SMALL,
+    onDisplayModeChange: (CardDisplayMode) -> Unit = { mode ->
+        onToggleTableView(mode == CardDisplayMode.TABLE)
+    },
+    onGridSizeChange: (CardGridSize) -> Unit = {},
 ) {
     val widthClass = LocalWindowWidthClass.current
     val hasRealCatalog = catalogStats.cardCount > 0L
     var showFiltersDialog by remember { mutableStateOf(false) }
-    var isVisualGrid by remember { mutableStateOf(false) }
-    var gridSize by remember { mutableStateOf(CardGridSize.SMALL) }
+    val isVisualGrid = displayMode == CardDisplayMode.GRID
+    val effectiveTableView = widthClass.supportsMasterDetail && (displayMode == CardDisplayMode.TABLE || (displayMode != CardDisplayMode.GRID && isDesktopTableView))
 
     // Android system Back gesture / button: return from Card Detail to Catalog list on mobile
     PlatformBackHandler(enabled = !widthClass.supportsMasterDetail && selectedCardId != null) {
@@ -207,7 +213,7 @@ fun CatalogScreen(
                             }
                             val currentDisplayMode = when {
                                 isVisualGrid -> CardDisplayMode.GRID
-                                widthClass.supportsMasterDetail && isDesktopTableView -> CardDisplayMode.TABLE
+                                effectiveTableView -> CardDisplayMode.TABLE
                                 else -> CardDisplayMode.LIST
                             }
                             CardViewOptionsMenu(
@@ -215,23 +221,10 @@ fun CatalogScreen(
                                 gridSize = gridSize,
                                 showTableOption = widthClass.supportsMasterDetail,
                                 onSelectDisplayMode = { mode ->
-                                    when (mode) {
-                                        CardDisplayMode.GRID -> {
-                                            isVisualGrid = true
-                                            onToggleTableView(false)
-                                        }
-                                        CardDisplayMode.LIST -> {
-                                            isVisualGrid = false
-                                            onToggleTableView(false)
-                                        }
-                                        CardDisplayMode.TABLE -> {
-                                            isVisualGrid = false
-                                            onToggleTableView(true)
-                                        }
-                                    }
+                                    onDisplayModeChange(mode)
                                 },
                                 onSelectGridSize = { size ->
-                                    gridSize = size
+                                    onGridSizeChange(size)
                                 },
                             )
                         }
@@ -372,7 +365,7 @@ fun CatalogScreen(
                                 )
                             }
                         }
-                    } else if (widthClass.supportsMasterDetail && isDesktopTableView) {
+                    } else if (effectiveTableView) {
                         DesktopCardTableHeader()
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         LazyColumn(

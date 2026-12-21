@@ -225,6 +225,10 @@ fun DecksScreen(
     onOpenLinkedDeckBinder: (binderId: String) -> Unit = {},
     hasCameraScanner: Boolean = false,
     onOpenScanner: () -> Unit = {},
+    isGridView: Boolean = true,
+    gridSize: CardGridSize = CardGridSize.MEDIUM,
+    onToggleGridView: (Boolean) -> Unit = {},
+    onGridSizeChange: (CardGridSize) -> Unit = {},
 ) {
     val widthClass = LocalWindowWidthClass.current
     val currency = if (activeStore == PriceStore.CARDHOARDER) Currency.TIX else displayCurrency
@@ -260,8 +264,6 @@ fun DecksScreen(
     }
 
     // Visual grid toggle, card size, grouping, sorting, and inline deck filter
-    var isGridView by remember { mutableStateOf(true) }
-    var gridSize by remember { mutableStateOf(CardGridSize.MEDIUM) }
     var groupBy by remember { mutableStateOf(DeckGroupByOption.TYPE) }
     var sortBy by remember { mutableStateOf(CardSortOption.NAME) }
     var sortAscending by remember { mutableStateOf(CardSortOption.NAME.defaultAscending) }
@@ -991,8 +993,8 @@ fun DecksScreen(
                             inDeckCountByOracleId = inDeckCountByOracleId,
                             deckSearchOnlyLegal = deckSearchOnlyLegal,
                             deckSearchMatchColorIdentity = deckSearchMatchColorIdentity,
-                            onToggleGridView = { isGridView = it },
-                            onGridSizeChange = { gridSize = it },
+                            onToggleGridView = onToggleGridView,
+                            onGridSizeChange = onGridSizeChange,
                             onGroupByChange = { groupBy = it },
                             onSortChange = { nextSort, nextAsc ->
                                 sortBy = nextSort

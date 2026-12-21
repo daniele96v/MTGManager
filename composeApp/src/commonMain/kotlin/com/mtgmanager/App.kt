@@ -62,7 +62,11 @@ import com.mtgmanager.core.model.LegalityStatus
 import com.mtgmanager.core.model.LocalMigrationChoice
 import com.mtgmanager.core.model.MoneyFormatter
 import com.mtgmanager.core.model.ResolvedAppLanguage
+import com.mtgmanager.core.model.SavedCardViewMode
+import com.mtgmanager.core.model.SavedGridSize
 import com.mtgmanager.core.model.WebCardDropZoneResolver
+import com.mtgmanager.core.ui.components.CardDisplayMode
+import com.mtgmanager.core.ui.components.CardGridSize
 import com.mtgmanager.core.ui.adaptive.AdaptiveAppScaffold
 import com.mtgmanager.core.ui.components.CardThumbnail
 import com.mtgmanager.core.ui.components.ColorIdentityRow
@@ -207,6 +211,10 @@ fun MtgManagerApp(
                         onBrowseArtist = stateHolder::browseArtist,
                         hasCameraScanner = platformInfo.hasCameraScanner,
                         onOpenScanner = { stateHolder.openCardScanner(ScannerTargetMode.COLLECTION) },
+                        displayMode = uiState.uiViewPrefs.catalogViewMode.toCardDisplayMode(),
+                        gridSize = uiState.uiViewPrefs.catalogGridSize.toCardGridSize(),
+                        onDisplayModeChange = { mode -> stateHolder.updateCatalogViewPrefs(mode = mode.toSavedCardViewMode()) },
+                        onGridSizeChange = { size -> stateHolder.updateCatalogViewPrefs(gridSize = size.toSavedGridSize()) },
                     )
 
                     AppDestination.COLLECTION -> CollectionScreen(
@@ -254,6 +262,16 @@ fun MtgManagerApp(
                         onAddToCollectionDetailed = stateHolder::addToCollection,
                         hasCameraScanner = platformInfo.hasCameraScanner,
                         onOpenScanner = { stateHolder.openCardScanner(ScannerTargetMode.COLLECTION) },
+                        isGridView = uiState.uiViewPrefs.collectionViewMode == SavedCardViewMode.GRID,
+                        gridSize = uiState.uiViewPrefs.collectionGridSize.toCardGridSize(),
+                        onToggleGridView = { isGrid ->
+                            stateHolder.updateCollectionViewPrefs(
+                                mode = if (isGrid) SavedCardViewMode.GRID else SavedCardViewMode.LIST,
+                            )
+                        },
+                        onGridSizeChange = { size ->
+                            stateHolder.updateCollectionViewPrefs(gridSize = size.toSavedGridSize())
+                        },
                     )
 
                     AppDestination.DECKS -> DecksScreen(
@@ -350,6 +368,16 @@ fun MtgManagerApp(
                         onOpenLinkedDeckBinder = stateHolder::openLinkedDeckBinder,
                         hasCameraScanner = platformInfo.hasCameraScanner,
                         onOpenScanner = { stateHolder.openCardScanner(ScannerTargetMode.DECK) },
+                        isGridView = uiState.uiViewPrefs.deckViewMode == SavedCardViewMode.GRID,
+                        gridSize = uiState.uiViewPrefs.deckGridSize.toCardGridSize(),
+                        onToggleGridView = { isGrid ->
+                            stateHolder.updateDeckViewPrefs(
+                                mode = if (isGrid) SavedCardViewMode.GRID else SavedCardViewMode.LIST,
+                            )
+                        },
+                        onGridSizeChange = { size ->
+                            stateHolder.updateDeckViewPrefs(gridSize = size.toSavedGridSize())
+                        },
                     )
 
                     AppDestination.SETTINGS -> SettingsSkeletonScreen(
@@ -1336,4 +1364,28 @@ private fun QuickSearchDialog(
             }
         },
     )
+}
+
+private fun SavedCardViewMode.toCardDisplayMode(): CardDisplayMode = when (this) {
+    SavedCardViewMode.GRID -> CardDisplayMode.GRID
+    SavedCardViewMode.LIST -> CardDisplayMode.LIST
+    SavedCardViewMode.TABLE -> CardDisplayMode.TABLE
+}
+
+private fun CardDisplayMode.toSavedCardViewMode(): SavedCardViewMode = when (this) {
+    CardDisplayMode.GRID -> SavedCardViewMode.GRID
+    CardDisplayMode.LIST -> SavedCardViewMode.LIST
+    CardDisplayMode.TABLE -> SavedCardViewMode.TABLE
+}
+
+private fun SavedGridSize.toCardGridSize(): CardGridSize = when (this) {
+    SavedGridSize.SMALL -> CardGridSize.SMALL
+    SavedGridSize.MEDIUM -> CardGridSize.MEDIUM
+    SavedGridSize.LARGE -> CardGridSize.LARGE
+}
+
+private fun CardGridSize.toSavedGridSize(): SavedGridSize = when (this) {
+    CardGridSize.SMALL -> SavedGridSize.SMALL
+    CardGridSize.MEDIUM -> SavedGridSize.MEDIUM
+    CardGridSize.LARGE -> SavedGridSize.LARGE
 }

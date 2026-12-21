@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS local_ui_prefs (
+    pref_key TEXT NOT NULL PRIMARY KEY,
+    pref_value TEXT NOT NULL
+);

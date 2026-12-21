@@ -1,6 +1,7 @@
 package com.mtgmanager.core.database.repository
 
 import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOne
 import app.cash.sqldelight.coroutines.mapToOneOrNull
 import com.mtgmanager.core.database.user.UserDatabase
@@ -8,8 +9,11 @@ import com.mtgmanager.core.model.AppAccentColor
 import com.mtgmanager.core.model.AppLanguage
 import com.mtgmanager.core.model.AppThemeMode
 import com.mtgmanager.core.model.Currency
+import com.mtgmanager.core.model.LocalUiViewPrefs
 import com.mtgmanager.core.model.PriceMetric
 import com.mtgmanager.core.model.PriceStore
+import com.mtgmanager.core.model.SavedCardViewMode
+import com.mtgmanager.core.model.SavedGridSize
 import com.mtgmanager.core.model.UserSettingsModel
 import com.mtgmanager.core.model.currentEpochMillis
 import com.mtgmanager.core.model.tr
@@ -256,5 +260,51 @@ class UserSettingsRepository(
                 created_at = now,
             )
         }
+    }
+
+    /**
+     * Device-local UI view preferences (intentionally NOT enqueued to sync_outbox).
+     */
+    fun observeLocalUiViewPrefs(): Flow<LocalUiViewPrefs> =
+        queries.selectAllLocalUiPrefs()
+            .asFlow()
+            .mapToList(ioDispatcher)
+            .map { rows -> rowsToLocalUiViewPrefs(rows.associate { it.pref_key to it.pref_value }) }
+
+    suspend fun getLocalUiViewPrefs(): LocalUiViewPrefs = withContext(ioDispatcher) {
+        val map = queries.selectAllLocalUiPrefs().executeAsList().associate { it.pref_key to it.pref_value }
+        rowsToLocalUiViewPrefs(map)
+    }
+
+    suspend fun saveLocalUiViewPrefs(prefs: LocalUiViewPrefs) = withContext(ioDispatcher) {
+        db.transaction {
+            queries.upsertLocalUiPref(KEY_CATALOG_VIEW_MODE, prefs.catalogViewMode.dbKey)
+            queries.upsertLocalUiPref(KEY_CATALOG_GRID_SIZE, prefs.catalogGridSize.dbKey)
+            queries.upsertLocalUiPref(KEY_COLLECTION_VIEW_MODE, prefs.collectionViewMode.dbKey)
+            queries.upsertLocalUiPref(KEY_COLLECTION_GRID_SIZE, prefs.collectionGridSize.dbKey)
+            queries.upsertLocalUiPref(KEY_DECK_VIEW_MODE, prefs.deckViewMode.dbKey)
+            queries.upsertLocalUiPref(KEY_DECK_GRID_SIZE, prefs.deckGridSize.dbKey)
+        }
+    }
+
+    private fun rowsToLocalUiViewPrefs(map: Map<String, String>): LocalUiViewPrefs {
+        val defaults = LocalUiViewPrefs()
+        return LocalUiViewPrefs(
+            catalogViewMode = SavedCardViewMode.fromDbKey(map[KEY_CATALOG_VIEW_MODE], defaults.catalogViewMode),
+            catalogGridSize = SavedGridSize.fromDbKey(map[KEY_CATALOG_GRID_SIZE], defaults.catalogGridSize),
+            collectionViewMode = SavedCardViewMode.fromDbKey(map[KEY_COLLECTION_VIEW_MODE], defaults.collectionViewMode),
+            collectionGridSize = SavedGridSize.fromDbKey(map[KEY_COLLECTION_GRID_SIZE], defaults.collectionGridSize),
+            deckViewMode = SavedCardViewMode.fromDbKey(map[KEY_DECK_VIEW_MODE], defaults.deckViewMode),
+            deckGridSize = SavedGridSize.fromDbKey(map[KEY_DECK_GRID_SIZE], defaults.deckGridSize),
+        )
+    }
+
+    companion object {
+        private const val KEY_CATALOG_VIEW_MODE = "catalog_view_mode"
+        private const val KEY_CATALOG_GRID_SIZE = "catalog_grid_size"
+        private const val KEY_COLLECTION_VIEW_MODE = "collection_view_mode"
+        private const val KEY_COLLECTION_GRID_SIZE = "collection_grid_size"
+        private const val KEY_DECK_VIEW_MODE = "deck_view_mode"
+        private const val KEY_DECK_GRID_SIZE = "deck_grid_size"
     }
 }
