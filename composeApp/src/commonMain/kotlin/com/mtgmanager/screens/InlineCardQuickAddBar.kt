@@ -64,6 +64,7 @@ fun CollectionInlineQuickAddBar(
     binderName: String,
     query: String,
     results: List<CatalogCardSummary>,
+    existingCountByOracleId: Map<String, Int> = emptyMap(),
     onQueryChange: (String) -> Unit,
     onQuickAdd: (CatalogCardSummary) -> Unit,
     onOpenDetailedAdd: (CatalogCardSummary) -> Unit,
@@ -165,6 +166,29 @@ fun CollectionInlineQuickAddBar(
                                         )
                                     }
                                 }
+                                val existingQty = existingCountByOracleId[card.oracleId] ?: 0
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (existingQty > 0) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant
+                                    },
+                                ) {
+                                    Text(
+                                        text = "${existingQty}x",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (existingQty > 0) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                    )
+                                }
                                 IconButton(
                                     onClick = { onOpenDetailedAdd(card) },
                                     modifier = Modifier.size(32.dp),
@@ -209,6 +233,7 @@ fun DeckInlineQuickAddBar(
     matchColorIdentity: Boolean,
     results: List<CatalogCardSummary>,
     hits: List<DeckCardSearchHit>,
+    existingCountByOracleId: Map<String, Int> = emptyMap(),
     onQueryChange: (String) -> Unit,
     onToggleOnlyLegal: () -> Unit,
     onToggleMatchColorIdentity: () -> Unit,
@@ -430,6 +455,29 @@ fun DeckInlineQuickAddBar(
                                                 }
                                             }
                                         }
+                                    }
+                                    val existingQty = existingCountByOracleId[card.oracleId] ?: 0
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (existingQty > 0) {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant
+                                        },
+                                    ) {
+                                        Text(
+                                            text = "${existingQty}x",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (existingQty > 0) {
+                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                        )
                                     }
                                     FilledTonalButton(
                                         onClick = { onAddCard(card, selectedBoard) },

@@ -693,16 +693,21 @@ class CloudSyncEngine(
             localStore.deleteOutboxSeqIds(pendingEntryItems.map { it.seq_id })
         }
 
-        // 6. valuation_snapshots
+        // 6. valuation_snapshots (deduplicated by daily unique key before upsert)
         byType[CloudSyncLocalStore.ENTITY_VALUATION_SNAPSHOTS]?.let { items ->
             val snaps = localStore.getValuationSnapshotsByIds(items.map { it.entity_id }.toSet())
+                .groupBy { listOf(it.scope_type, it.scope_id.orEmpty(), it.snapshot_date, it.provider) }
+                .values
+                .mapNotNull { group ->
+                    group.maxWithOrNull(compareBy<Valuation_snapshots>({ it.updated_at }, { it.updated_by_device }))
+                }
             snaps.chunked(200).forEach { batch ->
                 val dtos = batch.map { it.toRemoteDto(userId) }
                 supabaseClient.upsertJsonRows(
                     config = config,
                     accessToken = session.accessToken,
                     table = CloudSyncLocalStore.ENTITY_VALUATION_SNAPSHOTS,
-                    onConflict = "user_id,id",
+                    onConflict = "user_id,scope_type,scope_id,snapshot_date,provider",
                     payloadJson = supabaseClient.json.encodeToString(dtos),
                 )
                 totalPushed += dtos.size

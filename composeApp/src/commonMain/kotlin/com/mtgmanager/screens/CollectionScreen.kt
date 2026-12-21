@@ -538,11 +538,16 @@ fun CollectionScreen(
                         }
                     }
 
+                    val inBinderCountByOracleId = remember(binderEntries) {
+                        binderEntries.groupBy { it.entry.oracleId }
+                            .mapValues { (_, list) -> list.sumOf { it.entry.quantity } }
+                    }
                     if (!effectiveBinder.binder.isDeckBinder) {
                         CollectionInlineQuickAddBar(
                             binderName = effectiveBinder.binder.name,
                             query = quickAddQuery,
                             results = quickAddResults,
+                            existingCountByOracleId = inBinderCountByOracleId,
                             onQueryChange = onQuickAddQueryChange,
                             onQuickAdd = { card -> onQuickAddCard(effectiveBinder.binder.id, card) },
                             onOpenDetailedAdd = { card -> detailedAddCard = card },

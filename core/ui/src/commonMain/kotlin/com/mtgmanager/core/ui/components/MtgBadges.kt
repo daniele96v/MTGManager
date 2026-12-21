@@ -298,6 +298,8 @@ fun LegalityBadge(
             style = MaterialTheme.typography.labelMedium,
             color = fg,
             fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
         )
     }
@@ -391,6 +393,8 @@ fun ProxyBadge(
             style = MaterialTheme.typography.labelSmall,
             color = ext.restrictedFg,
             fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
         )
     }
@@ -413,6 +417,8 @@ fun CollectionDeckStatusBadge(
             style = MaterialTheme.typography.labelSmall,
             color = if (isSynced) ext.legalFg else ext.restrictedFg,
             fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
         )
     }

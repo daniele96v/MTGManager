@@ -180,9 +180,6 @@ fun CardInspectorOverlayDialog(
                                 )
                             }
                             ColorIdentityRow(colorIdentityMask = card.colorIdentityMask, pipSize = 18.dp)
-                            if (CommanderBracketKnowledge.isGameChanger(card.name)) {
-                                GameChangerBadge(cardName = card.name)
-                            }
                         }
                         IconButton(onClick = onDismiss) {
                             Icon(Icons.Outlined.Close, contentDescription = t("Chiudi", "Close"))
@@ -194,35 +191,8 @@ fun CardInspectorOverlayDialog(
                     BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         val twoColumn = maxWidth >= 700.dp
 
-                        val leftColumn: @Composable (Modifier) -> Unit = { mod ->
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = mod
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(18.dp),
-                            ) {
-                                FlippableCardArtwork(
-                                    frontImageUrl = frontImageUrl,
-                                    backImageUrl = backImageUrl,
-                                    isFlipped = faceIndex == 1 && hasDistinctBackImage,
-                                    contentDescription = displayedName,
-                                    onZoomClick = { if (!activeZoomUrl.isNullOrBlank()) zoomUrl = activeZoomUrl },
-                                    modifier = Modifier.widthIn(max = 260.dp).fillMaxWidth(),
-                                )
-
-                                if (card.faces.size > 1) {
-                                    FilledTonalButton(
-                                        onClick = { faceIndex = (faceIndex + 1) % card.faces.size },
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                    ) {
-                                        Icon(Icons.Outlined.Flip, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.size(6.dp))
-                                        Text(if (faceIndex == 0) t("Gira carta", "Flip card") else t("Mostra fronte", "Show front"))
-                                    }
-                                }
-
-                                // Context-specific quick controls (Deck or Collection)
+                        val contextControlsCard: @Composable () -> Unit = {
+                            if (deckCardEntry != null || collectionEntry != null) {
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
@@ -245,16 +215,16 @@ fun CardInspectorOverlayDialog(
                                                     style = MaterialTheme.typography.labelLarge,
                                                 )
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    IconButton(onClick = { onAdjustQuantity(-1) }, modifier = Modifier.size(30.dp)) {
+                                                    IconButton(onClick = { onAdjustQuantity(-1) }, modifier = Modifier.size(32.dp)) {
                                                         Icon(Icons.Outlined.Remove, contentDescription = t("Rimuovi 1", "Remove 1"))
                                                     }
                                                     Text(
                                                         text = currentQty.toString(),
                                                         style = MaterialTheme.typography.titleMedium,
                                                         fontWeight = FontWeight.Bold,
-                                                        modifier = Modifier.padding(horizontal = 6.dp),
+                                                        modifier = Modifier.padding(horizontal = 8.dp),
                                                     )
-                                                    IconButton(onClick = { onAdjustQuantity(+1) }, modifier = Modifier.size(30.dp)) {
+                                                    IconButton(onClick = { onAdjustQuantity(+1) }, modifier = Modifier.size(32.dp)) {
                                                         Icon(Icons.Outlined.Add, contentDescription = t("Aggiungi 1", "Add 1"))
                                                     }
                                                 }
@@ -272,7 +242,7 @@ fun CardInspectorOverlayDialog(
                                                     IconButton(
                                                         onClick = { onAdjustDeckProxyQuantity(-1) },
                                                         enabled = deckCardEntry.effectiveProxyQuantity > 0,
-                                                        modifier = Modifier.size(30.dp),
+                                                        modifier = Modifier.size(32.dp),
                                                     ) {
                                                         Icon(Icons.Outlined.Remove, contentDescription = t("Meno proxy", "Fewer proxies"))
                                                     }
@@ -280,11 +250,11 @@ fun CardInspectorOverlayDialog(
                                                         text = deckCardEntry.effectiveProxyQuantity.toString(),
                                                         style = MaterialTheme.typography.titleMedium,
                                                         fontWeight = FontWeight.Bold,
-                                                        modifier = Modifier.padding(horizontal = 6.dp),
+                                                        modifier = Modifier.padding(horizontal = 8.dp),
                                                     )
                                                     IconButton(
                                                         onClick = { onAdjustDeckProxyQuantity(+1) },
-                                                        modifier = Modifier.size(30.dp),
+                                                        modifier = Modifier.size(32.dp),
                                                     ) {
                                                         Icon(Icons.Outlined.Add, contentDescription = t("Più proxy", "More proxies"))
                                                     }
@@ -331,6 +301,42 @@ fun CardInspectorOverlayDialog(
                                         }
                                     }
                                 }
+                            }
+                        }
+
+                        val leftColumn: @Composable (Modifier) -> Unit = { mod ->
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = mod
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(18.dp),
+                            ) {
+                                FlippableCardArtwork(
+                                    frontImageUrl = frontImageUrl,
+                                    backImageUrl = backImageUrl,
+                                    isFlipped = faceIndex == 1 && hasDistinctBackImage,
+                                    contentDescription = displayedName,
+                                    onZoomClick = { if (!activeZoomUrl.isNullOrBlank()) zoomUrl = activeZoomUrl },
+                                    modifier = Modifier.widthIn(max = 260.dp).fillMaxWidth(),
+                                )
+
+                                if (card.faces.size > 1) {
+                                    FilledTonalButton(
+                                        onClick = { faceIndex = (faceIndex + 1) % card.faces.size },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    ) {
+                                        Icon(Icons.Outlined.Flip, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.size(6.dp))
+                                        Text(if (faceIndex == 0) t("Gira carta", "Flip card") else t("Mostra fronte", "Show front"))
+                                    }
+                                }
+
+                                if (CommanderBracketKnowledge.isGameChanger(card.name)) {
+                                    GameChangerBadge(cardName = card.name)
+                                }
+
+                                contextControlsCard()
                             }
                         }
 
@@ -585,7 +591,7 @@ fun CardInspectorOverlayDialog(
                                         isFlipped = faceIndex == 1 && hasDistinctBackImage,
                                         contentDescription = displayedName,
                                         onZoomClick = { if (!activeZoomUrl.isNullOrBlank()) zoomUrl = activeZoomUrl },
-                                        modifier = Modifier.widthIn(max = 220.dp).fillMaxWidth(0.7f),
+                                        modifier = Modifier.widthIn(max = 185.dp).fillMaxWidth(0.58f),
                                     )
                                     if (card.faces.size > 1) {
                                         FilledTonalButton(onClick = { faceIndex = (faceIndex + 1) % card.faces.size }) {
@@ -594,6 +600,10 @@ fun CardInspectorOverlayDialog(
                                             Text(if (faceIndex == 0) t("Gira carta", "Flip card") else t("Mostra fronte", "Show front"))
                                         }
                                     }
+                                    if (CommanderBracketKnowledge.isGameChanger(card.name)) {
+                                        GameChangerBadge(cardName = card.name)
+                                    }
+                                    contextControlsCard()
                                 }
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 // Show printings + oracle text inline

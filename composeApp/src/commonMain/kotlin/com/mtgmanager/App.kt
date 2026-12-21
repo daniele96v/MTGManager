@@ -773,8 +773,16 @@ fun MtgManagerApp(
                 onCopyCardName = copyCardName,
                 onAdjustQuantity = { delta ->
                     when (inspector.origin) {
-                        CardInspectorOrigin.DECK_CARD -> stateHolder.adjustDeckCardQuantity(inspector.entryId, delta)
-                        CardInspectorOrigin.COLLECTION_ENTRY -> stateHolder.adjustCollectionQuantity(inspector.entryId, delta)
+                        CardInspectorOrigin.DECK_CARD -> {
+                            val shouldClose = delta < 0 && (liveDeckEntry?.realQuantity ?: 0) <= 1 && (liveDeckEntry?.effectiveProxyQuantity ?: 0) == 0
+                            stateHolder.adjustDeckCardQuantity(inspector.entryId, delta)
+                            if (shouldClose) stateHolder.closeCardInspector()
+                        }
+                        CardInspectorOrigin.COLLECTION_ENTRY -> {
+                            val shouldClose = delta < 0 && (liveCollectionEntry?.quantity ?: 0) <= 1
+                            stateHolder.adjustCollectionQuantity(inspector.entryId, delta)
+                            if (shouldClose) stateHolder.closeCardInspector()
+                        }
                     }
                 },
                 onAdjustDeckProxyQuantity = { delta ->
@@ -1126,9 +1134,19 @@ fun MtgManagerApp(
         var quickSearchDeckPickerCard by remember { mutableStateOf<CatalogCardSummary?>(null) }
 
         if (uiState.isQuickSearchOpen) {
+            val binderCountByOracle = remember(uiState.selectedBinderEntries) {
+                uiState.selectedBinderEntries.groupBy { it.entry.oracleId }
+                    .mapValues { (_, list) -> list.sumOf { it.entry.quantity } }
+            }
+            val deckCountByOracle = remember(uiState.selectedDeckCards) {
+                uiState.selectedDeckCards.groupBy { it.entry.oracleId }
+                    .mapValues { (_, list) -> list.sumOf { it.entry.totalQuantity } }
+            }
             QuickSearchDialog(
                 query = uiState.globalQuickSearchQuery,
                 results = uiState.globalQuickSearchResults,
+                binderCountByOracleId = binderCountByOracle,
+                deckCountByOracleId = if (uiState.selectedDeckId != null) deckCountByOracle else emptyMap(),
                 onQueryChange = stateHolder::updateGlobalQuickSearchQuery,
                 onDismiss = { stateHolder.setQuickSearchOpen(false) },
                 onSubmitSearch = { query ->
@@ -1196,6 +1214,8 @@ fun MtgManagerApp(
 private fun QuickSearchDialog(
     query: String,
     results: List<CatalogCardSummary>,
+    binderCountByOracleId: Map<String, Int> = emptyMap(),
+    deckCountByOracleId: Map<String, Int> = emptyMap(),
     onQueryChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onSubmitSearch: (query: String) -> Unit,
@@ -1279,17 +1299,25 @@ private fun QuickSearchDialog(
                                         )
                                     }
                                 }
+                                val inBinder = binderCountByOracleId[card.oracleId] ?: 0
+                                val inDeck = deckCountByOracleId[card.oracleId] ?: 0
                                 FilledTonalButton(
                                     onClick = { onQuickAddToCollection(card) },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                 ) {
-                                    Text(t("+Coll", "+Coll"), style = MaterialTheme.typography.labelSmall)
+                                    Text(
+                                        text = if (inBinder > 0) "+Coll ($inBinder)" else "+Coll",
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
                                 }
                                 FilledTonalButton(
                                     onClick = { onQuickAddToDeck(card) },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                 ) {
-                                    Text(t("+Mazzo", "+Deck"), style = MaterialTheme.typography.labelSmall)
+                                    Text(
+                                        text = if (inDeck > 0) t("+Mazzo ($inDeck)", "+Deck ($inDeck)") else t("+Mazzo", "+Deck"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
                                 }
                             }
                         }

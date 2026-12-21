@@ -369,9 +369,28 @@ class CloudSyncLocalStore(
         var applied = 0
         userDb.transaction {
             rows.forEach { remote ->
-                val local = queries.selectValuationSnapshotById(remote.id).executeAsOneOrNull()
+                val local = queries.selectValuationSnapshotByKey(
+                    scope_type = remote.scope_type,
+                    scope_id = remote.scope_id,
+                    snapshot_date = remote.snapshot_date,
+                    provider = remote.provider,
+                ).executeAsOneOrNull()
+                    ?: queries.selectValuationSnapshotById(remote.id).executeAsOneOrNull()
                 if (LwwResolver.remoteWins(local?.updated_at, local?.updated_by_device, remote.updated_at, remote.updated_by_device)) {
                     runCatching {
+                        queries.deleteValuationSnapshotByKeyExceptId(
+                            scope_type = remote.scope_type,
+                            scope_id = remote.scope_id,
+                            snapshot_date = remote.snapshot_date,
+                            provider = remote.provider,
+                            keep_id = remote.id,
+                        )
+                        if (local != null && local.id != remote.id) {
+                            queries.deleteOutboxByEntity(
+                                entity_type = ENTITY_VALUATION_SNAPSHOTS,
+                                entity_id = local.id,
+                            )
+                        }
                         queries.upsertValuationSnapshotRaw(
                             id = remote.id,
                             scope_type = remote.scope_type,

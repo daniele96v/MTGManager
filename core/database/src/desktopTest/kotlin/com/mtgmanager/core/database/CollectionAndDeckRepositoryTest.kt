@@ -1,9 +1,11 @@
 package com.mtgmanager.core.database
 
 import com.mtgmanager.core.database.repository.CatalogRepository
+import com.mtgmanager.core.database.repository.CloudSyncLocalStore
 import com.mtgmanager.core.database.repository.CollectionRepository
 import com.mtgmanager.core.database.repository.DeckRepository
 import com.mtgmanager.core.database.repository.UserSettingsRepository
+import com.mtgmanager.core.database.user.Valuation_snapshots
 import com.mtgmanager.core.model.AddToCollectionRequest
 import com.mtgmanager.core.model.BinderType
 import com.mtgmanager.core.model.CardCondition
@@ -347,6 +349,87 @@ class CollectionAndDeckRepositoryTest {
         val overview = collectionRepo.observeCollectionOverview(PriceStore.CARDMARKET, PriceMetric.TREND, Currency.EUR).first()
         assertEquals(60.0, overview.totalValue) // 1 real copy * 60€, 2 proxies = 0€
         assertEquals(1, collectionRepo.getOwnedQuantityForOracle("ora-ring"))
+    }
+
+    @Test
+    fun valuationSnapshotsUseDeterministicDailyIdsAndResolveRemoteKeyConflicts() = runTest {
+        val bundle = DesktopDatabaseDriverFactory.createInMemory()
+        val catalogRepo = CatalogRepository(bundle.catalogDatabase)
+        val settingsRepo = UserSettingsRepository(bundle.userDatabase)
+        settingsRepo.ensureInitialized()
+        seedOneRing(catalogRepo, modernLegality = "legal", priceEur = 50.0)
+
+        val collectionRepo = CollectionRepository(bundle.userDatabase, catalogRepo, deviceId = "pc-a")
+        val localStore = CloudSyncLocalStore(bundle.userDatabase)
+        val mainBinder = collectionRepo.observeActiveBinders().first().first { it.type == BinderType.COLLECTION }
+
+        collectionRepo.addToCollection(AddToCollectionRequest(mainBinder.id, "scry-ring", "ora-ring", quantity = 1))
+        collectionRepo.recordDailyValuationSnapshots(PriceStore.CARDMARKET, PriceMetric.TREND, Currency.EUR)
+
+        val localSnaps = bundle.userDatabase.userDataQueries.selectAllValuationSnapshotsRaw().executeAsList()
+        val localBinderSnap = localSnaps.first { it.scope_type == "binder" && it.scope_id == mainBinder.id }
+        val localTotalSnap = localSnaps.first { it.scope_type == "total" && it.scope_id == null }
+
+        assertEquals(
+            "binder:${mainBinder.id}:${localBinderSnap.snapshot_date}:cardmarket",
+            localBinderSnap.id,
+        )
+        assertEquals(
+            "total:all:${localTotalSnap.snapshot_date}:cardmarket",
+            localTotalSnap.id,
+        )
+
+        // Simulate newer remote rows with different UUIDs on the exact same daily unique key
+        val remoteBinder = Valuation_snapshots(
+            id = "remote-uuid-binder",
+            scope_type = "binder",
+            scope_id = mainBinder.id,
+            snapshot_date = localBinderSnap.snapshot_date,
+            provider = localBinderSnap.provider,
+            currency = "EUR",
+            total_value = 99.0,
+            card_count = 2L,
+            priced_card_count = 2L,
+            created_at = localBinderSnap.created_at,
+            updated_at = localBinderSnap.updated_at + 10_000L,
+            deleted_at = null,
+            updated_by_device = "phone-b",
+        )
+        val remoteTotal = Valuation_snapshots(
+            id = "remote-uuid-total",
+            scope_type = "total",
+            scope_id = null,
+            snapshot_date = localTotalSnap.snapshot_date,
+            provider = localTotalSnap.provider,
+            currency = "EUR",
+            total_value = 123.0,
+            card_count = 3L,
+            priced_card_count = 3L,
+            created_at = localTotalSnap.created_at,
+            updated_at = localTotalSnap.updated_at + 10_000L,
+            deleted_at = null,
+            updated_by_device = "phone-b",
+        )
+
+        val applied = localStore.applyRemoteValuationSnapshots(listOf(remoteBinder, remoteTotal))
+        assertEquals(2, applied)
+
+        val afterSnaps = bundle.userDatabase.userDataQueries.selectAllValuationSnapshotsRaw().executeAsList()
+        val binderAfter = afterSnaps.filter { it.scope_type == "binder" && it.scope_id == mainBinder.id }
+        val totalAfter = afterSnaps.filter { it.scope_type == "total" && it.scope_id == null }
+
+        assertEquals(1, binderAfter.size)
+        assertEquals("remote-uuid-binder", binderAfter.first().id)
+        assertEquals(99.0, binderAfter.first().total_value)
+
+        assertEquals(1, totalAfter.size)
+        assertEquals("remote-uuid-total", totalAfter.first().id)
+        assertEquals(123.0, totalAfter.first().total_value)
+
+        // Replaced local snapshot outbox entries must be removed so stale UUIDs aren't re-pushed
+        val pendingOutbox = localStore.getPendingOutboxBatch()
+        assertTrue(pendingOutbox.none { it.entity_type == CloudSyncLocalStore.ENTITY_VALUATION_SNAPSHOTS && it.entity_id == localBinderSnap.id })
+        assertTrue(pendingOutbox.none { it.entity_type == CloudSyncLocalStore.ENTITY_VALUATION_SNAPSHOTS && it.entity_id == localTotalSnap.id })
     }
 
     @Test

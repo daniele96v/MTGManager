@@ -774,7 +774,7 @@ class CollectionRepository(
                 prevToday.currency != currency.code
             if (needsUpsert) {
                 snapshots += ValuationSnapshotRecord(
-                    id = exactToday?.id ?: generateUuidV7(),
+                    id = exactToday?.id ?: "binder:${binder.id}:$todayKey:${store.dbKey}",
                     scopeType = "binder",
                     scopeId = binder.id,
                     snapshotDate = todayKey,
@@ -801,7 +801,7 @@ class CollectionRepository(
             prevTodayTotal.currency != currency.code
         if (totalNeedsUpsert) {
             snapshots += ValuationSnapshotRecord(
-                id = exactTodayTotal?.id ?: generateUuidV7(),
+                id = exactTodayTotal?.id ?: "total:all:$todayKey:${store.dbKey}",
                 scopeType = "total",
                 scopeId = null,
                 snapshotDate = todayKey,

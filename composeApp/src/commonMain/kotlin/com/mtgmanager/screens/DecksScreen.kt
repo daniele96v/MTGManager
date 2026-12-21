@@ -602,6 +602,10 @@ fun DecksScreen(
                     selectedDeckCards.firstOrNull { it.entry.board == DeckBoard.COMMANDER }
                 }
                 val hasCommander = commanderCard != null
+                val inDeckCountByOracleId = remember(selectedDeckCards) {
+                    selectedDeckCards.groupBy { it.entry.oracleId }
+                        .mapValues { (_, list) -> list.sumOf { it.entry.totalQuantity } }
+                }
 
                 Column(modifier = Modifier.fillMaxSize()) {
                     // Responsive Deck Header (1 row on Desktop, 2 clean rows on Mobile so title never wraps vertically)
@@ -627,13 +631,39 @@ fun DecksScreen(
                                     }
                                     ColorIdentityRow(colorIdentityMask = effectiveDeck.deck.colorIdentityMask, pipSize = 16.dp)
                                 }
-                                Text(
-                                    text = t("${effectiveDeck.deck.format.displayName} · ${stats.mainCount + stats.commanderCount}/${effectiveDeck.deck.format.minDeckSize} carte · ${MoneyFormatter.format(stats.estimatedValue, currency)}", "${effectiveDeck.deck.format.displayName} · ${stats.mainCount + stats.commanderCount}/${effectiveDeck.deck.format.minDeckSize} cards · ${MoneyFormatter.format(stats.estimatedValue, currency)}"),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = t(
+                                            "${effectiveDeck.deck.format.displayName} · ${stats.mainCount + stats.commanderCount}/${effectiveDeck.deck.format.minDeckSize} carte · ${MoneyFormatter.format(stats.estimatedValue, currency)}",
+                                            "${effectiveDeck.deck.format.displayName} · ${stats.mainCount + stats.commanderCount}/${effectiveDeck.deck.format.minDeckSize} cards · ${MoneyFormatter.format(stats.estimatedValue, currency)}",
+                                        ) + if (validationIssues.isEmpty()) " · ✓" else "",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    if (!widthClass.supportsMasterDetail && displayedBracket != null) {
+                                        CommanderBracketBadge(
+                                            bracket = displayedBracket,
+                                            compact = true,
+                                            isLoading = isAnalysisLoading,
+                                            onClick = {
+                                                if (deckAnalysis != null) {
+                                                    showBracketBreakdownDialog = true
+                                                } else {
+                                                    activeTab = DeckDetailTab.COMBOS
+                                                }
+                                            },
+                                        )
+                                    }
+                                    if (!widthClass.supportsMasterDetail && effectiveDeck.isBuiltInCollection && effectiveDeck.collectionMismatchCount == 0) {
+                                        CollectionDeckStatusBadge(mismatchCount = 0)
+                                    }
+                                }
                             }
                         }
                     }
@@ -654,17 +684,19 @@ fun DecksScreen(
                                     )
                                 }
                             }
-                            FilledTonalButton(
-                                onClick = {
-                                    onDeckCardSearchChange("")
-                                    addCardPickerInitialBoard = DeckBoard.MAIN
-                                    showAddCardPicker = true
-                                },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            ) {
-                                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.size(4.dp))
-                                Text(t("Carta", "Card"))
+                            if (widthClass.supportsMasterDetail) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        onDeckCardSearchChange("")
+                                        addCardPickerInitialBoard = DeckBoard.MAIN
+                                        showAddCardPicker = true
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                ) {
+                                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.size(4.dp))
+                                    Text(t("Carta", "Card"))
+                                }
                             }
                             Box {
                                 IconButton(onClick = { showOverflowMenu = true }) {
@@ -674,6 +706,56 @@ fun DecksScreen(
                                     expanded = showOverflowMenu,
                                     onDismissRequest = { showOverflowMenu = false },
                                 ) {
+                                    DropdownMenuItem(
+                                        text = { Text(t("Ricerca avanzata carte", "Advanced card search")) },
+                                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            addCardPickerInitialBoard = DeckBoard.MAIN
+                                            showAddCardPicker = true
+                                        },
+                                    )
+                                    if (!effectiveDeck.isBuiltInCollection) {
+                                        DropdownMenuItem(
+                                            text = { Text(t("Monta in Collezione", "Build in Collection")) },
+                                            leadingIcon = { Icon(Icons.Outlined.CollectionsBookmark, contentDescription = null) },
+                                            enabled = selectedDeckCards.isNotEmpty(),
+                                            onClick = {
+                                                showOverflowMenu = false
+                                                onOpenBuildCollectionDeck(effectiveDeck.deck.id)
+                                            },
+                                        )
+                                    } else {
+                                        if (effectiveDeck.collectionMismatchCount > 0) {
+                                            DropdownMenuItem(
+                                                text = { Text(t("Riconcilia Collezione", "Reconcile Collection")) },
+                                                leadingIcon = { Icon(Icons.Outlined.Sync, contentDescription = null) },
+                                                onClick = {
+                                                    showOverflowMenu = false
+                                                    onOpenReconcileCollectionDeck(effectiveDeck.deck.id)
+                                                },
+                                            )
+                                        }
+                                        effectiveDeck.linkedBinderId?.let { binderId ->
+                                            DropdownMenuItem(
+                                                text = { Text(t("Apri in Collezione", "Open in Collection")) },
+                                                leadingIcon = { Icon(Icons.Outlined.CollectionsBookmark, contentDescription = null) },
+                                                onClick = {
+                                                    showOverflowMenu = false
+                                                    onOpenLinkedDeckBinder(binderId)
+                                                },
+                                            )
+                                        }
+                                        DropdownMenuItem(
+                                            text = { Text(t("Smonta dalla Collezione", "Disassemble from Collection")) },
+                                            leadingIcon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null) },
+                                            onClick = {
+                                                showOverflowMenu = false
+                                                onOpenDisassembleCollectionDeck(effectiveDeck.deck.id)
+                                            },
+                                        )
+                                    }
+                                    HorizontalDivider()
                                     DropdownMenuItem(
                                         text = { Text(t("Importa TXT/CSV", "Import TXT/CSV")) },
                                         leadingIcon = { Icon(Icons.Outlined.UploadFile, contentDescription = null) },
@@ -757,12 +839,13 @@ fun DecksScreen(
                         }
                     }
 
-                    // Collection Deck Strip (Build / Sync / Reconcile / Disassemble)
-                    Surface(
+                    // Collection Deck Strip: always visible on Desktop; on Mobile only shown if there's a collection mismatch to resolve
+                    val showCollectionStrip = widthClass.supportsMasterDetail || effectiveDeck.collectionMismatchCount > 0
+                    if (showCollectionStrip) Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 4.dp),
+                            .padding(horizontal = 14.dp, vertical = if (widthClass.supportsMasterDetail) 4.dp else 2.dp),
                         shape = RoundedCornerShape(12.dp),
                     ) {
                         Row(
@@ -771,7 +854,7 @@ fun DecksScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .padding(horizontal = 12.dp, vertical = if (widthClass.supportsMasterDetail) 4.dp else 6.dp),
                         ) {
                             if (displayedBracket != null) {
                                 CommanderBracketBadge(
@@ -905,6 +988,7 @@ fun DecksScreen(
                             deckCardSearchQuery = deckCardSearchQuery,
                             deckCardSearchResults = deckCardSearchResults,
                             deckCardSearchHits = deckCardSearchHits,
+                            inDeckCountByOracleId = inDeckCountByOracleId,
                             deckSearchOnlyLegal = deckSearchOnlyLegal,
                             deckSearchMatchColorIdentity = deckSearchMatchColorIdentity,
                             onToggleGridView = { isGridView = it },
@@ -1024,6 +1108,10 @@ fun DecksScreen(
 
     if (showAddCardPicker && effectiveDeck != null) {
         val hasCmdInDeck = selectedDeckCards.any { it.entry.board == DeckBoard.COMMANDER }
+        val inDeckCountByOracleId = remember(selectedDeckCards) {
+            selectedDeckCards.groupBy { it.entry.oracleId }
+                .mapValues { (_, list) -> list.sumOf { it.entry.totalQuantity } }
+        }
         QuickAddDeckCardDialog(
             deckName = effectiveDeck.deck.name,
             deckFormat = effectiveDeck.deck.format,
@@ -1036,6 +1124,7 @@ fun DecksScreen(
             matchColorIdentity = deckSearchMatchColorIdentity,
             results = deckCardSearchResults,
             hits = deckCardSearchHits,
+            existingCountByOracleId = inDeckCountByOracleId,
             onQueryChange = onDeckCardSearchChange,
             onSearchScopeChange = onDeckCardSearchScopeChange,
             onToggleOnlyLegal = onToggleDeckSearchOnlyLegal,
@@ -1107,6 +1196,7 @@ private fun DeckCardListTab(
     deckCardSearchQuery: String,
     deckCardSearchResults: List<CatalogCardSummary>,
     deckCardSearchHits: List<DeckCardSearchHit>,
+    inDeckCountByOracleId: Map<String, Int> = emptyMap(),
     deckSearchOnlyLegal: Boolean,
     deckSearchMatchColorIdentity: Boolean,
     onToggleGridView: (Boolean) -> Unit,
@@ -1165,12 +1255,13 @@ private fun DeckCardListTab(
                     matchColorIdentity = deckSearchMatchColorIdentity,
                     results = deckCardSearchResults,
                     hits = deckCardSearchHits,
+                    existingCountByOracleId = inDeckCountByOracleId,
                     onQueryChange = onDeckCardSearchChange,
                     onToggleOnlyLegal = onToggleDeckSearchOnlyLegal,
                     onToggleMatchColorIdentity = onToggleDeckSearchMatchColorIdentity,
                     onAddCard = onAddCardFromInline,
                     onOpenFullSearch = onOpenAddCard,
-                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 2.dp),
+                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 2.dp),
                 )
 
                 // Compact Deck toolbar: unified View Options Menu + Sort + GroupBy + Filter in deck
@@ -1180,7 +1271,7 @@ private fun DeckCardListTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
                 ) {
                     CardViewOptionsMenu(
                         displayMode = if (isGridView) CardDisplayMode.GRID else CardDisplayMode.LIST,
@@ -1242,12 +1333,13 @@ private fun DeckCardListTab(
             return
         }
 
-        // EDHREC-style quick-jump rail: header index = 1 (validation banner) + cumulative section sizes.
+        // EDHREC-style quick-jump rail: show validation banner only when there are actual issues.
+        val hasValidationBanner = issues.isNotEmpty()
         val gridState = rememberLazyGridState()
         val listState = rememberLazyListState()
         val coroutineScope = rememberCoroutineScope()
-        val headerIndices = remember(sections) {
-            var idx = 1
+        val headerIndices = remember(sections, hasValidationBanner) {
+            var idx = if (hasValidationBanner) 1 else 0
             sections.map { (_, list) -> idx.also { idx += 1 + list.size } }
         }
         val jumpTargets = remember(sections) {
@@ -1288,8 +1380,10 @@ private fun DeckCardListTab(
                 verticalArrangement = Arrangement.spacedBy(gridSize.gridVerticalSpacing(widthClass)),
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    DeckValidationBanner(deck = deck, issues = issues)
+                if (hasValidationBanner) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        DeckValidationBanner(deck = deck, issues = issues)
+                    }
                 }
 
                 sections.forEach { (sectionTitle, list) ->
@@ -1374,8 +1468,10 @@ private fun DeckCardListTab(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             ) {
-                item {
-                    DeckValidationBanner(deck = deck, issues = issues)
+                if (hasValidationBanner) {
+                    item {
+                        DeckValidationBanner(deck = deck, issues = issues)
+                    }
                 }
 
                 sections.forEach { (sectionTitle, list) ->
@@ -2088,9 +2184,12 @@ private fun DeckCardRow(
                     .width(36.dp)
                     .clickable(onClick = onOpenCard),
             )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SelectionContainer {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    SelectionContainer(modifier = Modifier.weight(1f, fill = false)) {
                         Text(
                             text = item.cardName,
                             style = MaterialTheme.typography.titleSmall,
@@ -2099,29 +2198,12 @@ private fun DeckCardRow(
                             modifier = Modifier.clickable(onClick = onOpenCard),
                         )
                     }
-                    if (item.entry.hasProxies) {
-                        ProxyBadge(proxyCount = item.entry.effectiveProxyQuantity)
-                    }
-                    if (format.usesCommanderBrackets && CommanderBracketKnowledge.isGameChanger(item.cardName)) {
-                        GameChangerBadge(cardName = item.cardName)
-                    }
                     IconButton(onClick = onCopyCardName, modifier = Modifier.size(22.dp)) {
                         Icon(
                             Icons.Outlined.ContentCopy,
                             contentDescription = t("Copia nome carta", "Copy card name"),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(13.dp),
-                        )
-                    }
-                    val isBannedAsDuelCmd = format == MtgFormat.DUEL_COMMANDER &&
-                        item.entry.board == DeckBoard.COMMANDER &&
-                        DeckRuleValidator.isBannedAsDuelCommander(item)
-                    if (item.legalityStatus == LegalityStatus.BANNED || item.legalityStatus == LegalityStatus.NOT_LEGAL) {
-                        LegalityBadge(status = item.legalityStatus)
-                    } else if (isBannedAsDuelCmd) {
-                        LegalityBadge(
-                            status = LegalityStatus.BANNED,
-                            statusLabelOverride = t("Bandita come Comandante", "Banned as Commander"),
                         )
                     }
                 }
@@ -2143,6 +2225,34 @@ private fun DeckCardRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
+                }
+                val isGameChanger = format.usesCommanderBrackets && CommanderBracketKnowledge.isGameChanger(item.cardName)
+                val isBannedAsDuelCmd = format == MtgFormat.DUEL_COMMANDER &&
+                    item.entry.board == DeckBoard.COMMANDER &&
+                    DeckRuleValidator.isBannedAsDuelCommander(item)
+                val hasLegalityBadge = item.legalityStatus == LegalityStatus.BANNED ||
+                    item.legalityStatus == LegalityStatus.NOT_LEGAL ||
+                    isBannedAsDuelCmd
+                if (item.entry.hasProxies || isGameChanger || hasLegalityBadge) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (item.entry.hasProxies) {
+                            ProxyBadge(proxyCount = item.entry.effectiveProxyQuantity)
+                        }
+                        if (isGameChanger) {
+                            GameChangerBadge(cardName = item.cardName)
+                        }
+                        if (item.legalityStatus == LegalityStatus.BANNED || item.legalityStatus == LegalityStatus.NOT_LEGAL) {
+                            LegalityBadge(status = item.legalityStatus)
+                        } else if (isBannedAsDuelCmd) {
+                            LegalityBadge(
+                                status = LegalityStatus.BANNED,
+                                statusLabelOverride = t("Bandita come Comandante", "Banned as Commander"),
+                            )
+                        }
+                    }
                 }
             }
 
@@ -2632,6 +2742,7 @@ private fun QuickAddDeckCardDialog(
     matchColorIdentity: Boolean,
     results: List<CatalogCardSummary>,
     hits: List<DeckCardSearchHit>,
+    existingCountByOracleId: Map<String, Int> = emptyMap(),
     onQueryChange: (String) -> Unit,
     onSearchScopeChange: (CatalogSearchScope) -> Unit,
     onToggleOnlyLegal: () -> Unit,
@@ -2805,6 +2916,29 @@ private fun QuickAddDeckCardDialog(
                                         }
                                     }
                                 }
+                            }
+                            val existingQty = existingCountByOracleId[card.oracleId] ?: 0
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (existingQty > 0) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                            ) {
+                                Text(
+                                    text = "${existingQty}x",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (existingQty > 0) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                )
                             }
                             FilledTonalButton(
                                 onClick = { onAddCard(card, selectedBoard) },
