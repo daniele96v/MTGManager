@@ -102,6 +102,7 @@ import com.mtgmanager.core.ui.components.CardThumbnail
 import com.mtgmanager.core.ui.components.CardViewOptionsMenu
 import com.mtgmanager.core.ui.components.CardVisualGridTile
 import com.mtgmanager.core.ui.components.CollectionDeckStatusBadge
+import com.mtgmanager.core.ui.components.ManaCostRow
 import com.mtgmanager.core.ui.components.ProxyBadge
 import com.mtgmanager.core.ui.components.ValueHistoryChart
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
@@ -922,13 +923,22 @@ private fun CollectionEntryRow(
                     if (item.entry.isAltered) add("Altered")
                     if (item.entry.isMisprint) add("Misprint")
                 }
-                Text(
-                    text = badges.joinToString(" · "),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    item.manaCost?.takeIf { it.isNotBlank() }?.let { mc ->
+                        ManaCostRow(manaCost = mc, symbolSize = 14.dp, spacing = 2.dp)
+                    }
+                    Text(
+                        text = badges.joinToString(" · "),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
                 Text(
                     text = if (item.entry.isProxy) {
                         t("Proxy · valore ${MoneyFormatter.format(0.0, item.priceCurrency)}", "Proxy · value ${MoneyFormatter.format(0.0, item.priceCurrency)}")
