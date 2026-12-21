@@ -83,8 +83,8 @@ android {
         applicationId = "com.mtgmanager"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 46
-        versionName = "1.23.0"
+        versionCode = 47
+        versionName = "1.23.1"
     }
 
     val releaseKeystoreFile = System.getenv("ANDROID_KEYSTORE_FILE")
@@ -140,7 +140,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "MTGManager"
-            packageVersion = "1.23.0"
+            packageVersion = "1.23.1"
             vendor = "MTGManager"
             description = "Cross-platform Magic: The Gathering Collection & Deck Manager"
             includeAllModules = true

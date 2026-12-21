@@ -1,7 +1,17 @@
 package com.mtgmanager
 
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.awtTransferable
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.key.Key
@@ -10,6 +20,8 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -27,16 +39,12 @@ import org.jetbrains.skia.Image as SkiaImage
 import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
 import java.awt.Dimension
-import java.awt.Point
-import java.awt.Window
-import java.awt.dnd.DnDConstants
-import java.awt.dnd.DropTarget
-import java.awt.dnd.DropTargetAdapter
+import java.awt.datatransfer.DataFlavor
 import java.awt.dnd.DropTargetDragEvent
 import java.awt.dnd.DropTargetDropEvent
-import java.awt.dnd.DropTargetEvent
 import java.nio.charset.StandardCharsets
 
+@OptIn(ExperimentalComposeUiApi::class)
 fun main() {
     FileKit.init(appId = "MTGManager")
     val koin = GlobalContext.getOrNull() ?: startKoin {
@@ -77,121 +85,106 @@ fun main() {
         ) {
             window.minimumSize = Dimension(900, 600)
 
-            // Native OS Drag & Drop for .txt / .csv files and cards dragged from EDHREC / web pages
-            LaunchedEffect(window) {
-                fun pickAcceptedAction(sourceActions: Int): Int = when {
-                    (sourceActions and DnDConstants.ACTION_COPY) != 0 -> DnDConstants.ACTION_COPY
-                    (sourceActions and DnDConstants.ACTION_LINK) != 0 -> DnDConstants.ACTION_LINK
-                    (sourceActions and DnDConstants.ACTION_MOVE) != 0 -> DnDConstants.ACTION_MOVE
-                    else -> DnDConstants.ACTION_COPY
+            var rootSize by remember { mutableStateOf(IntSize.Zero) }
+
+            val dropTarget = remember(stateHolder) {
+                fun extractFlavors(event: DragAndDropEvent): Array<DataFlavor> {
+                    val native = event.nativeEvent
+                    return (native as? DropTargetDragEvent)?.currentDataFlavors
+                        ?: (native as? DropTargetDropEvent)?.currentDataFlavors
+                        ?: runCatching { event.awtTransferable.transferDataFlavors }.getOrNull()
+                        ?: emptyArray()
                 }
 
-                fun computeNormalizedPoint(targetWindow: Window, location: Point): Pair<Float, Float> {
-                    val insets = targetWindow.insets
-                    val contentW = (targetWindow.width - insets.left - insets.right).coerceAtLeast(1)
-                    val contentH = (targetWindow.height - insets.top - insets.bottom).coerceAtLeast(1)
-                    val normX = ((location.x - insets.left).toFloat() / contentW.toFloat()).coerceIn(0f, 1f)
-                    val normY = ((location.y - insets.top).toFloat() / contentH.toFloat()).coerceIn(0f, 1f)
-                    return normX to normY
+                fun resolveHoveredBoard(event: DragAndDropEvent): DeckBoard {
+                    if (!stateHolder.isDeckDetailCurrentlyOpen()) {
+                        return DeckBoard.MAIN
+                    }
+                    val native = event.nativeEvent
+                    val location = (native as? DropTargetDragEvent)?.location
+                        ?: (native as? DropTargetDropEvent)?.location
+                        ?: return DeckBoard.MAIN
+                    val comp = (native as? DropTargetDragEvent)?.dropTargetContext?.component
+                        ?: (native as? DropTargetDropEvent)?.dropTargetContext?.component
+                    val w = (comp?.width?.takeIf { it > 0 } ?: window.contentPane.width.takeIf { it > 0 } ?: rootSize.width).coerceAtLeast(1)
+                    val h = (comp?.height?.takeIf { it > 0 } ?: window.contentPane.height.takeIf { it > 0 } ?: rootSize.height).coerceAtLeast(1)
+                    val normX = (location.x.toFloat() / w.toFloat()).coerceIn(0f, 1f)
+                    val normY = (location.y.toFloat() / h.toFloat()).coerceIn(0f, 1f)
+                    return WebCardDropZoneResolver.resolveDeckDropBoard(
+                        normX = normX,
+                        normY = normY,
+                        supportsCommander = stateHolder.currentOpenDeckSupportsCommander(),
+                    )
                 }
 
-                fun handleDragUpdate(dtde: DropTargetDragEvent) {
-                    when (DesktopDropExtractor.classifyDragFlavors(dtde.currentDataFlavors)) {
-                        DragFlavorClassification.NONE -> {
-                            dtde.rejectDrag()
-                            stateHolder.clearDesktopDragState()
-                        }
-
-                        DragFlavorClassification.FILE_IMPORT -> {
-                            dtde.acceptDrag(pickAcceptedAction(dtde.sourceActions))
+                fun updateHover(event: DragAndDropEvent) {
+                    when (DesktopDropExtractor.classifyDragFlavors(extractFlavors(event))) {
+                        DragFlavorClassification.NONE -> stateHolder.clearDesktopDragState()
+                        DragFlavorClassification.FILE_IMPORT ->
                             stateHolder.updateDesktopDragState(DesktopDragMode.FILE_IMPORT, DeckBoard.MAIN)
-                        }
-
-                        DragFlavorClassification.WEB_CARD -> {
-                            dtde.acceptDrag(pickAcceptedAction(dtde.sourceActions))
-                            val board = if (stateHolder.isDeckDetailCurrentlyOpen()) {
-                                val (nx, ny) = computeNormalizedPoint(window, dtde.location)
-                                WebCardDropZoneResolver.resolveDeckDropBoard(
-                                    normX = nx,
-                                    normY = ny,
-                                    supportsCommander = stateHolder.currentOpenDeckSupportsCommander(),
-                                )
-                            } else {
-                                DeckBoard.MAIN
-                            }
-                            stateHolder.updateDesktopDragState(DesktopDragMode.WEB_CARD, board)
-                        }
+                        DragFlavorClassification.WEB_CARD ->
+                            stateHolder.updateDesktopDragState(DesktopDragMode.WEB_CARD, resolveHoveredBoard(event))
                     }
                 }
 
-                window.dropTarget = DropTarget(
-                    window,
-                    DnDConstants.ACTION_COPY_OR_MOVE or DnDConstants.ACTION_LINK,
-                    object : DropTargetAdapter() {
-                        override fun dragEnter(dtde: DropTargetDragEvent) {
-                            handleDragUpdate(dtde)
+                object : DragAndDropTarget {
+                    override fun onEntered(event: DragAndDropEvent) = updateHover(event)
+
+                    override fun onMoved(event: DragAndDropEvent) = updateHover(event)
+
+                    override fun onExited(event: DragAndDropEvent) {
+                        stateHolder.clearDesktopDragState()
+                    }
+
+                    override fun onEnded(event: DragAndDropEvent) {
+                        stateHolder.clearDesktopDragState()
+                    }
+
+                    override fun onDrop(event: DragAndDropEvent): Boolean {
+                        val openDeck = stateHolder.isDeckDetailCurrentlyOpen()
+                        val targetBoard = if (openDeck) resolveHoveredBoard(event) else DeckBoard.MAIN
+                        stateHolder.clearDesktopDragState()
+
+                        val transferable = runCatching { event.awtTransferable }.getOrNull() ?: return false
+
+                        val droppedFile = DesktopDropExtractor.extractDroppedTextFile(transferable)
+                        if (droppedFile != null) {
+                            val content = runCatching {
+                                droppedFile.readText(StandardCharsets.UTF_8)
+                            }.getOrNull() ?: return false
+                            stateHolder.prepareImportFromText(droppedFile.name, content)
+                            return true
                         }
 
-                        override fun dragOver(dtde: DropTargetDragEvent) {
-                            handleDragUpdate(dtde)
+                        val webPayload = DesktopDropExtractor.extractWebCardDropPayload(transferable)
+                        if (webPayload != null) {
+                            stateHolder.handleDroppedWebContent(webPayload, targetBoard)
+                            return true
                         }
 
-                        override fun dragExit(dte: DropTargetEvent) {
-                            stateHolder.clearDesktopDragState()
-                        }
-
-                        override fun drop(dtde: DropTargetDropEvent) {
-                            val openDeck = stateHolder.isDeckDetailCurrentlyOpen()
-                            val supportsCmd = stateHolder.currentOpenDeckSupportsCommander()
-                            val (nx, ny) = computeNormalizedPoint(window, dtde.location)
-                            stateHolder.clearDesktopDragState()
-
-                            val classification = DesktopDropExtractor.classifyDragFlavors(dtde.currentDataFlavors)
-                            if (classification == DragFlavorClassification.NONE) {
-                                dtde.rejectDrop()
-                                return
-                            }
-
-                            dtde.acceptDrop(pickAcceptedAction(dtde.sourceActions))
-                            val transferable = dtde.transferable
-
-                            // Read everything synchronously on the EDT before dropComplete
-                            val droppedFile = DesktopDropExtractor.extractDroppedTextFile(transferable)
-                            if (droppedFile != null) {
-                                val content = runCatching {
-                                    droppedFile.readText(StandardCharsets.UTF_8)
-                                }.getOrNull()
-                                dtde.dropComplete(content != null)
-                                if (content != null) {
-                                    stateHolder.prepareImportFromText(droppedFile.name, content)
-                                }
-                                return
-                            }
-
-                            val webPayload = DesktopDropExtractor.extractWebCardDropPayload(transferable)
-                            if (webPayload != null) {
-                                val targetBoard = if (openDeck) {
-                                    WebCardDropZoneResolver.resolveDeckDropBoard(
-                                        normX = nx,
-                                        normY = ny,
-                                        supportsCommander = supportsCmd,
-                                    )
-                                } else {
-                                    DeckBoard.MAIN
-                                }
-                                dtde.dropComplete(true)
-                                stateHolder.handleDroppedWebContent(webPayload, targetBoard)
-                                return
-                            }
-
-                            dtde.dropComplete(false)
-                        }
-                    },
-                    true,
-                )
+                        return false
+                    }
+                }
             }
 
-            MtgManagerApp(stateHolder = stateHolder)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onSizeChanged { rootSize = it }
+                    .dragAndDropTarget(
+                        shouldStartDragAndDrop = { event ->
+                            val native = event.nativeEvent
+                            val flavors = (native as? DropTargetDragEvent)?.currentDataFlavors
+                                ?: (native as? DropTargetDropEvent)?.currentDataFlavors
+                                ?: runCatching { event.awtTransferable.transferDataFlavors }.getOrNull()
+                                ?: emptyArray()
+                            DesktopDropExtractor.classifyDragFlavors(flavors) != DragFlavorClassification.NONE
+                        },
+                        target = dropTarget,
+                    ),
+            ) {
+                MtgManagerApp(stateHolder = stateHolder)
+            }
         }
     }
 }
