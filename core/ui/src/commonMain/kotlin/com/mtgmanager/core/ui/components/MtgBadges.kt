@@ -167,9 +167,21 @@ fun ManaColorFilterRow(
 
 private val ManaSymbolTokenRegex = Regex("""\{([^}]+)\}""")
 
+fun parseManaCostFaces(manaCost: String): List<List<String>> {
+    val rawFaces = if (manaCost.contains(" // ")) {
+        manaCost.split(" // ").map { it.trim() }.filter { it.isNotEmpty() }
+    } else {
+        listOf(manaCost.trim()).filter { it.isNotEmpty() }
+    }
+    return rawFaces.mapNotNull { face ->
+        val tokens = ManaSymbolTokenRegex.findAll(face).map { it.groupValues[1].uppercase() }.toList()
+        tokens.takeIf { it.isNotEmpty() }
+    }
+}
+
 /**
- * Renders an MTG mana cost string such as `{2}{W}{U}` using authentic vector symbols for W/U/B/R/G/C
- * and crisp circular badges for generic/hybrid/X tokens.
+ * Renders an MTG mana cost string such as `{2}{W}{U}` (or split/DFC `{1}{R} // {1}{W}`)
+ * using authentic vector symbols for W/U/B/R/G/C and crisp circular badges for generic/hybrid/X tokens.
  */
 @Composable
 fun ManaCostRow(
@@ -178,8 +190,8 @@ fun ManaCostRow(
     spacing: Dp = 3.dp,
     modifier: Modifier = Modifier,
 ) {
-    val tokens = ManaSymbolTokenRegex.findAll(manaCost).map { it.groupValues[1].uppercase() }.toList()
-    if (tokens.isEmpty()) {
+    val faces = parseManaCostFaces(manaCost)
+    if (faces.isEmpty()) {
         Text(text = manaCost, style = MaterialTheme.typography.labelMedium, modifier = modifier)
         return
     }
@@ -188,33 +200,47 @@ fun ManaCostRow(
         horizontalArrangement = Arrangement.spacedBy(spacing),
         modifier = modifier,
     ) {
-        tokens.forEach { token ->
-            when (token) {
-                "W" -> ManaPip(color = ManaColor.WHITE, size = symbolSize)
-                "U" -> ManaPip(color = ManaColor.BLUE, size = symbolSize)
-                "B" -> ManaPip(color = ManaColor.BLACK, size = symbolSize)
-                "R" -> ManaPip(color = ManaColor.RED, size = symbolSize)
-                "G" -> ManaPip(color = ManaColor.GREEN, size = symbolSize)
-                "C" -> ManaPip(color = null, size = symbolSize)
-                else -> {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(symbolSize)
-                            .clip(CircleShape)
-                            .background(Color(0xFFCAC5C0))
-                            .border(0.75.dp, Color.Black.copy(alpha = 0.30f), CircleShape),
-                    ) {
-                        Text(
-                            text = token,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = if (token.length > 1) 8.sp else 10.sp,
-                                lineHeight = 10.sp,
-                            ),
-                            color = Color(0xFF0D0F0F),
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                        )
+        faces.forEachIndexed { faceIndex, tokens ->
+            if (faceIndex > 0) {
+                Text(
+                    text = "/",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = (symbolSize.value * 0.78f).sp,
+                        lineHeight = (symbolSize.value * 0.85f).sp,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
+            tokens.forEach { token ->
+                when (token) {
+                    "W" -> ManaPip(color = ManaColor.WHITE, size = symbolSize)
+                    "U" -> ManaPip(color = ManaColor.BLUE, size = symbolSize)
+                    "B" -> ManaPip(color = ManaColor.BLACK, size = symbolSize)
+                    "R" -> ManaPip(color = ManaColor.RED, size = symbolSize)
+                    "G" -> ManaPip(color = ManaColor.GREEN, size = symbolSize)
+                    "C" -> ManaPip(color = null, size = symbolSize)
+                    else -> {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(symbolSize)
+                                .clip(CircleShape)
+                                .background(Color(0xFFCAC5C0))
+                                .border(0.75.dp, Color.Black.copy(alpha = 0.30f), CircleShape),
+                        ) {
+                            Text(
+                                text = token,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = if (token.length > 1) 8.sp else 10.sp,
+                                    lineHeight = 10.sp,
+                                ),
+                                color = Color(0xFF0D0F0F),
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }

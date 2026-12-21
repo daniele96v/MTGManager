@@ -141,16 +141,18 @@ import com.mtgmanager.core.model.ResolvedEdhrecRecommendation
 import com.mtgmanager.core.model.ValidationSeverity
 import com.mtgmanager.core.ui.adaptive.LocalWindowWidthClass
 import com.mtgmanager.core.ui.adaptive.MasterDetailLayout
+import com.mtgmanager.core.ui.components.CardDisplayMode
 import com.mtgmanager.core.ui.components.CardGridSize
 import com.mtgmanager.core.ui.components.CardGroupBySelector
 import com.mtgmanager.core.ui.components.CardSortSelector
 import com.mtgmanager.core.ui.components.CardThumbnail
+import com.mtgmanager.core.ui.components.CardViewOptionsMenu
 import com.mtgmanager.core.ui.components.CardVisualGridTile
 import com.mtgmanager.core.ui.components.CollectionDeckStatusBadge
 import com.mtgmanager.core.ui.components.ColorDistributionComparison
 import com.mtgmanager.core.ui.components.ColorIdentityRow
-import com.mtgmanager.core.ui.components.GridSizeSelector
 import com.mtgmanager.core.ui.components.LegalityBadge
+import com.mtgmanager.core.ui.components.ManaCostRow
 import com.mtgmanager.core.ui.components.ManaCurveChart
 import com.mtgmanager.core.ui.components.ProxyBadge
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
@@ -899,6 +901,12 @@ fun DecksScreen(
                             sortBy = sortBy,
                             sortAscending = sortAscending,
                             inDeckFilter = inDeckFilter,
+                            hasCommander = hasCommander,
+                            deckCardSearchQuery = deckCardSearchQuery,
+                            deckCardSearchResults = deckCardSearchResults,
+                            deckCardSearchHits = deckCardSearchHits,
+                            deckSearchOnlyLegal = deckSearchOnlyLegal,
+                            deckSearchMatchColorIdentity = deckSearchMatchColorIdentity,
                             onToggleGridView = { isGridView = it },
                             onGridSizeChange = { gridSize = it },
                             onGroupByChange = { groupBy = it },
@@ -907,13 +915,18 @@ fun DecksScreen(
                                 sortAscending = nextAsc
                             },
                             onInDeckFilterChange = { inDeckFilter = it },
+                            onDeckCardSearchChange = onDeckCardSearchChange,
+                            onToggleDeckSearchOnlyLegal = onToggleDeckSearchOnlyLegal,
+                            onToggleDeckSearchMatchColorIdentity = onToggleDeckSearchMatchColorIdentity,
+                            onAddCardFromInline = { card, board ->
+                                onAddCardToDeck(effectiveDeck.deck.id, card.scryfallId, card.oracleId, board)
+                            },
                             onIncrement = { id -> onAdjustDeckCardQty(id, +1) },
                             onDecrement = { id -> onAdjustDeckCardQty(id, -1) },
                             onMoveBoard = onMoveDeckCardBoard,
                             onInspectDeckCard = onInspectDeckCard,
                             onCopyCardName = onCopyCardName,
                             onOpenAddCard = {
-                                onDeckCardSearchChange("")
                                 addCardPickerInitialBoard = DeckBoard.MAIN
                                 showAddCardPicker = true
                             },
@@ -1090,11 +1103,21 @@ private fun DeckCardListTab(
     sortBy: CardSortOption,
     sortAscending: Boolean,
     inDeckFilter: String,
+    hasCommander: Boolean,
+    deckCardSearchQuery: String,
+    deckCardSearchResults: List<CatalogCardSummary>,
+    deckCardSearchHits: List<DeckCardSearchHit>,
+    deckSearchOnlyLegal: Boolean,
+    deckSearchMatchColorIdentity: Boolean,
     onToggleGridView: (Boolean) -> Unit,
     onGridSizeChange: (CardGridSize) -> Unit,
     onGroupByChange: (DeckGroupByOption) -> Unit,
     onSortChange: (CardSortOption, Boolean) -> Unit,
     onInDeckFilterChange: (String) -> Unit,
+    onDeckCardSearchChange: (String) -> Unit,
+    onToggleDeckSearchOnlyLegal: () -> Unit,
+    onToggleDeckSearchMatchColorIdentity: () -> Unit,
+    onAddCardFromInline: (CatalogCardSummary, DeckBoard) -> Unit,
     onIncrement: (String) -> Unit,
     onDecrement: (String) -> Unit,
     onMoveBoard: (String, DeckBoard) -> Unit,
@@ -1103,6 +1126,7 @@ private fun DeckCardListTab(
     onCopyRule0Summary: (String) -> Unit = onCopyCardName,
     onOpenAddCard: () -> Unit,
 ) {
+    val widthClass = LocalWindowWidthClass.current
     val lang = currentAppLanguage()
     val ext = MtgTheme.extendedColors
     val filteredCards = remember(cards, inDeckFilter) {
@@ -1125,68 +1149,78 @@ private fun DeckCardListTab(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Deck toolbar: View (Grid/List) + Size (S/M/L) + Sort + GroupBy + Search in deck
+        // Deck inline quick-add bar (always visible so users can add cards without leaving the deck)
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-            ) {
-                FilterChip(
-                    selected = isGridView,
-                    onClick = { onToggleGridView(true) },
-                    leadingIcon = { Icon(Icons.Outlined.GridView, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    label = { Text(t("Griglia", "Grid")) },
-                )
-                FilterChip(
-                    selected = !isGridView,
-                    onClick = { onToggleGridView(false) },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ViewList, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    label = { Text(t("Lista", "List")) },
+            Column(modifier = Modifier.fillMaxWidth()) {
+                DeckInlineQuickAddBar(
+                    deckName = deck.name,
+                    deckFormat = deck.format,
+                    hasCommander = hasCommander,
+                    usesCommander = deck.format.usesCommander,
+                    query = deckCardSearchQuery,
+                    onlyLegal = deckSearchOnlyLegal,
+                    matchColorIdentity = deckSearchMatchColorIdentity,
+                    results = deckCardSearchResults,
+                    hits = deckCardSearchHits,
+                    onQueryChange = onDeckCardSearchChange,
+                    onToggleOnlyLegal = onToggleDeckSearchOnlyLegal,
+                    onToggleMatchColorIdentity = onToggleDeckSearchMatchColorIdentity,
+                    onAddCard = onAddCardFromInline,
+                    onOpenFullSearch = onOpenAddCard,
+                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 2.dp),
                 )
 
-                if (isGridView) {
-                    GridSizeSelector(selectedSize = gridSize, onSizeSelected = onGridSizeChange)
-                }
+                // Compact Deck toolbar: unified View Options Menu + Sort + GroupBy + Filter in deck
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                ) {
+                    CardViewOptionsMenu(
+                        displayMode = if (isGridView) CardDisplayMode.GRID else CardDisplayMode.LIST,
+                        gridSize = gridSize,
+                        showTableOption = false,
+                        onSelectDisplayMode = { mode -> onToggleGridView(mode == CardDisplayMode.GRID) },
+                        onSelectGridSize = onGridSizeChange,
+                    )
 
-                Spacer(modifier = Modifier.width(2.dp))
+                    CardSortSelector(
+                        sortBy = sortBy,
+                        ascending = sortAscending,
+                        onSortChange = onSortChange,
+                    )
 
-                CardSortSelector(
-                    sortBy = sortBy,
-                    ascending = sortAscending,
-                    onSortChange = onSortChange,
-                )
+                    CardGroupBySelector(
+                        selected = groupBy,
+                        options = DeckGroupByOption.entries,
+                        labelFor = { it.localizedLabel(lang) },
+                        isHighlighted = groupBy != DeckGroupByOption.NONE,
+                        onSelect = onGroupByChange,
+                    )
 
-                CardGroupBySelector(
-                    selected = groupBy,
-                    options = DeckGroupByOption.entries,
-                    labelFor = { it.localizedLabel(lang) },
-                    isHighlighted = groupBy != DeckGroupByOption.NONE,
-                    onSelect = onGroupByChange,
-                )
-
-                OutlinedTextField(
-                    value = inDeckFilter,
-                    onValueChange = onInDeckFilterChange,
-                    placeholder = { Text(t("Filtra nel mazzo…", "Filter in deck…"), style = MaterialTheme.typography.bodyMedium) },
-                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    trailingIcon = if (inDeckFilter.isNotEmpty()) {
-                        {
-                            IconButton(onClick = { onInDeckFilterChange("") }, modifier = Modifier.size(20.dp)) {
-                                Icon(Icons.Outlined.Close, contentDescription = t("Pulisci", "Clear"), modifier = Modifier.size(14.dp))
+                    OutlinedTextField(
+                        value = inDeckFilter,
+                        onValueChange = onInDeckFilterChange,
+                        placeholder = { Text(t("Filtra nel mazzo…", "Filter in deck…"), style = MaterialTheme.typography.bodyMedium) },
+                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        trailingIcon = if (inDeckFilter.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { onInDeckFilterChange("") }, modifier = Modifier.size(20.dp)) {
+                                    Icon(Icons.Outlined.Close, contentDescription = t("Pulisci", "Clear"), modifier = Modifier.size(14.dp))
+                                }
                             }
-                        }
-                    } else null,
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.width(210.dp),
-                )
+                        } else null,
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.width(200.dp),
+                    )
+                }
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -1245,12 +1279,13 @@ private fun DeckCardListTab(
             )
         }
         if (isGridView) {
+            val isCompactTile = gridSize.isCompactTile(widthClass)
             LazyVerticalGrid(
                 state = gridState,
-                columns = GridCells.Adaptive(minSize = gridSize.minCellWidth),
-                contentPadding = PaddingValues(14.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                columns = gridSize.toGridCells(widthClass),
+                contentPadding = PaddingValues(if (isCompactTile) 8.dp else 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(gridSize.gridHorizontalSpacing(widthClass)),
+                verticalArrangement = Arrangement.spacedBy(gridSize.gridVerticalSpacing(widthClass)),
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
@@ -1327,6 +1362,7 @@ private fun DeckCardListTab(
                             onCopyName = { onCopyCardName(item.cardName) },
                             onIncrement = { onIncrement(item.entry.id) },
                             onDecrement = { onDecrement(item.entry.id) },
+                            compactTile = isCompactTile,
                         )
                     }
                 }
@@ -2089,17 +2125,25 @@ private fun DeckCardRow(
                         )
                     }
                 }
-                Text(
-                    text = listOfNotNull(
-                        item.manaCost?.takeIf { it.isNotBlank() },
-                        item.typeLine,
-                        if (item.ownedQuantity > 0) t("Possedute: ${item.ownedQuantity}x", "Owned: ${item.ownedQuantity}x") else null,
-                    ).joinToString(" · "),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    item.manaCost?.takeIf { it.isNotBlank() }?.let { mc ->
+                        ManaCostRow(manaCost = mc, symbolSize = 14.dp, spacing = 2.dp)
+                    }
+                    Text(
+                        text = listOfNotNull(
+                            item.typeLine.takeIf { it.isNotBlank() },
+                            if (item.ownedQuantity > 0) t("Possedute: ${item.ownedQuantity}x", "Owned: ${item.ownedQuantity}x") else null,
+                        ).joinToString(" · "),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
             }
 
             if (usesCommander && item.typeLine.contains("Legendary", ignoreCase = true) &&
@@ -2699,13 +2743,22 @@ private fun QuickAddDeckCardDialog(
                             )
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(card.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    text = "${card.setCode} · ${card.typeLine}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    card.manaCost?.takeIf { it.isNotBlank() }?.let { mc ->
+                                        ManaCostRow(manaCost = mc, symbolSize = 13.dp, spacing = 1.5.dp)
+                                    }
+                                    Text(
+                                        text = "${card.setCode} · ${card.typeLine}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                }
                                 if (
                                     hit.formatLegality == LegalityStatus.BANNED ||
                                     hit.formatLegality == LegalityStatus.NOT_LEGAL ||

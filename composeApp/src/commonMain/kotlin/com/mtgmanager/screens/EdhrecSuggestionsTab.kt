@@ -55,6 +55,7 @@ import com.mtgmanager.core.model.EdhrecCommanderProfile
 import com.mtgmanager.core.model.MoneyFormatter
 import com.mtgmanager.core.model.ResolvedEdhrecRecommendation
 import com.mtgmanager.core.ui.components.CardThumbnail
+import com.mtgmanager.core.ui.components.ManaCostRow
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
 import kotlin.math.roundToInt
@@ -374,13 +375,22 @@ private fun EdhrecRecommendationRow(
                 }
 
                 item.typeLine?.takeIf { it.isNotBlank() }?.let { tl ->
-                    Text(
-                        text = listOfNotNull(item.manaCost?.takeIf { it.isNotBlank() }, tl).joinToString(" · "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        item.manaCost?.takeIf { it.isNotBlank() }?.let { mc ->
+                            ManaCostRow(manaCost = mc, symbolSize = 13.dp, spacing = 1.5.dp)
+                        }
+                        Text(
+                            text = tl,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
                 }
 
                 FlowRow(

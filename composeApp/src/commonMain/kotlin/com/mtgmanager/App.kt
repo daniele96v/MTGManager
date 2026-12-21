@@ -6,12 +6,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddToPhotos
@@ -25,6 +30,7 @@ import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -49,13 +55,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import coil3.compose.setSingletonImageLoaderFactory
 import com.mtgmanager.core.model.AppDestination
+import com.mtgmanager.core.model.CatalogCardSummary
 import com.mtgmanager.core.model.DeckBoard
 import com.mtgmanager.core.model.DesktopDragMode
 import com.mtgmanager.core.model.LegalityStatus
 import com.mtgmanager.core.model.LocalMigrationChoice
+import com.mtgmanager.core.model.MoneyFormatter
+import com.mtgmanager.core.model.ResolvedAppLanguage
 import com.mtgmanager.core.model.WebCardDropZoneResolver
 import com.mtgmanager.core.ui.adaptive.AdaptiveAppScaffold
+import com.mtgmanager.core.ui.components.CardThumbnail
 import com.mtgmanager.core.ui.components.ColorIdentityRow
+import com.mtgmanager.core.ui.components.ManaCostRow
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
 import com.mtgmanager.core.ui.theme.MtgManagerTheme
@@ -66,6 +77,7 @@ import com.mtgmanager.platform.rememberClipboardCopier
 import com.mtgmanager.platform.rememberNotificationPermissionRequester
 import com.mtgmanager.platform.saveExportTextFile
 import com.mtgmanager.preview.Fase1PreviewCards
+import com.mtgmanager.screens.AddToDeckDialog
 import com.mtgmanager.screens.BuildCollectionDeckDialog
 import com.mtgmanager.screens.CardInspectorOverlayDialog
 import com.mtgmanager.screens.CardScannerOverlay
@@ -235,6 +247,11 @@ fun MtgManagerApp(
                         onNavigateToCatalog = { stateHolder.selectDestination(AppDestination.CATALOG) },
                         onInspectCollectionCard = stateHolder::openCollectionCardInspector,
                         onCopyCardName = copyCardName,
+                        quickAddQuery = uiState.collectionQuickAddQuery,
+                        quickAddResults = uiState.collectionQuickAddResults,
+                        onQuickAddQueryChange = stateHolder::updateCollectionQuickAddQuery,
+                        onQuickAddCard = stateHolder::quickAddCardToBinder,
+                        onAddToCollectionDetailed = stateHolder::addToCollection,
                         hasCameraScanner = platformInfo.hasCameraScanner,
                         onOpenScanner = { stateHolder.openCardScanner(ScannerTargetMode.COLLECTION) },
                     )
@@ -1106,21 +1123,70 @@ fun MtgManagerApp(
             )
         }
 
+        var quickSearchDeckPickerCard by remember { mutableStateOf<CatalogCardSummary?>(null) }
+
         if (uiState.isQuickSearchOpen) {
             QuickSearchDialog(
-                initialQuery = uiState.searchQuery,
+                query = uiState.globalQuickSearchQuery,
+                results = uiState.globalQuickSearchResults,
+                onQueryChange = stateHolder::updateGlobalQuickSearchQuery,
                 onDismiss = { stateHolder.setQuickSearchOpen(false) },
                 onSubmitSearch = { query ->
                     stateHolder.updateSearchQuery(query)
                     stateHolder.selectDestination(AppDestination.CATALOG)
                     stateHolder.setQuickSearchOpen(false)
                 },
-                onSelectPreviewCard = { cardId, query ->
-                    stateHolder.updateSearchQuery(query)
+                onSelectCard = { cardId ->
                     stateHolder.selectDestination(AppDestination.CATALOG)
                     stateHolder.selectCard(cardId)
                     stateHolder.setQuickSearchOpen(false)
                 },
+                onQuickAddToCollection = stateHolder::addCardToPrimaryCollectionQuick,
+                onQuickAddToDeck = { card ->
+                    val openDeckId = uiState.selectedDeckId
+                    if (uiState.currentDestination == AppDestination.DECKS && openDeckId != null) {
+                        val deckName = uiState.deckSummaries.firstOrNull { it.deck.id == openDeckId }?.deck?.name.orEmpty()
+                        val banner = if (uiState.appLanguage.resolve() == ResolvedAppLanguage.EN) {
+                            "+1 ${card.name} (${card.setCode}) → $deckName · Main Deck"
+                        } else {
+                            "+1 ${card.name} (${card.setCode}) → $deckName · Mazzo Principale"
+                        }
+                        stateHolder.addCardToDeck(
+                            deckId = openDeckId,
+                            scryfallId = card.scryfallId,
+                            oracleId = card.oracleId,
+                            board = DeckBoard.MAIN,
+                            quantity = 1,
+                            confirmationBanner = banner,
+                        )
+                    } else {
+                        quickSearchDeckPickerCard = card
+                    }
+                },
+            )
+        }
+
+        quickSearchDeckPickerCard?.let { card ->
+            AddToDeckDialog(
+                cardName = card.name,
+                decks = uiState.deckSummaries,
+                initialDeckId = uiState.selectedDeckId,
+                onConfirm = { deckId, board, qty, tag ->
+                    val deckName = uiState.deckSummaries.firstOrNull { it.deck.id == deckId }?.deck?.name.orEmpty()
+                    val lang = uiState.appLanguage.resolve()
+                    val banner = "+$qty ${card.name} (${card.setCode}) → $deckName · ${board.localizedLabel(lang)}"
+                    stateHolder.addCardToDeck(
+                        deckId = deckId,
+                        scryfallId = card.scryfallId,
+                        oracleId = card.oracleId,
+                        board = board,
+                        quantity = qty,
+                        categoryTag = tag,
+                        confirmationBanner = banner,
+                    )
+                    quickSearchDeckPickerCard = null
+                },
+                onDismiss = { quickSearchDeckPickerCard = null },
             )
         }
     }
@@ -1128,61 +1194,111 @@ fun MtgManagerApp(
 
 @Composable
 private fun QuickSearchDialog(
-    initialQuery: String,
+    query: String,
+    results: List<CatalogCardSummary>,
+    onQueryChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onSubmitSearch: (query: String) -> Unit,
-    onSelectPreviewCard: (cardId: String, query: String) -> Unit,
+    onSelectCard: (cardId: String) -> Unit,
+    onQuickAddToCollection: (CatalogCardSummary) -> Unit,
+    onQuickAddToDeck: (CatalogCardSummary) -> Unit,
 ) {
-    var localQuery by remember { mutableStateOf(initialQuery) }
-    val matches = remember(localQuery) {
-        if (localQuery.isBlank()) {
-            Fase1PreviewCards
-        } else {
-            val q = localQuery.trim().lowercase()
-            Fase1PreviewCards.filter {
-                it.name.lowercase().contains(q) || it.setCode.lowercase().contains(q)
-            }
-        }
-    }
-
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(t("Ricerca Rapida", "Quick Search")) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 500.dp),
+            ) {
                 OutlinedTextField(
-                    value = localQuery,
-                    onValueChange = { localQuery = it },
+                    value = query,
+                    onValueChange = onQueryChange,
                     placeholder = { Text(t("Digita nome carta, testo Oracle o set…", "Type card name, Oracle text, or set…")) },
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { onQueryChange("") }) {
+                                Icon(Icons.Outlined.Close, contentDescription = t("Pulisci", "Clear"))
+                            }
+                        }
+                    } else {
+                        null
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                matches.forEach { card ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelectPreviewCard(card.id, localQuery) }
-                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                if (results.isEmpty()) {
+                    Text(
+                        text = t("Nessuna carta trovata nel catalogo locale.", "No cards found in local catalog."),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f, fill = false),
                     ) {
-                        ColorIdentityRow(colorIdentityMask = card.colorIdentityMask, pipSize = 16.dp)
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(card.name, style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                text = "${card.setCode} · ${card.typeLine}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        items(results, key = { "global-qs-${it.scryfallId}" }) { card ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelectCard(card.scryfallId) }
+                                    .padding(vertical = 4.dp, horizontal = 2.dp),
+                            ) {
+                                CardThumbnail(
+                                    imageUrl = card.imageUriSmall ?: card.imageUriNormal,
+                                    contentDescription = card.name,
+                                    cornerRadius = 4.dp,
+                                    modifier = Modifier.width(32.dp),
+                                )
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(
+                                        text = card.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        card.manaCost?.takeIf { it.isNotBlank() }?.let { mc ->
+                                            ManaCostRow(manaCost = mc, symbolSize = 13.dp, spacing = 1.5.dp)
+                                        }
+                                        Text(
+                                            text = "${card.setCode} · ${MoneyFormatter.format(card.primaryPrice, card.priceCurrency)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                                FilledTonalButton(
+                                    onClick = { onQuickAddToCollection(card) },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                ) {
+                                    Text(t("+Coll", "+Coll"), style = MaterialTheme.typography.labelSmall)
+                                }
+                                FilledTonalButton(
+                                    onClick = { onQuickAddToDeck(card) },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                ) {
+                                    Text(t("+Mazzo", "+Deck"), style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
                         }
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSubmitSearch(localQuery) }) {
+            TextButton(onClick = { onSubmitSearch(query) }) {
                 Text(t("Cerca nel catalogo", "Search catalog"))
             }
         },

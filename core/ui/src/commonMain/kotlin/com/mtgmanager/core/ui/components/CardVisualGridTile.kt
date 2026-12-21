@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -44,14 +45,33 @@ import androidx.compose.ui.unit.dp
 import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.LegalityStatus
 import com.mtgmanager.core.model.MoneyFormatter
+import com.mtgmanager.core.ui.adaptive.WindowWidthClass
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
 import com.mtgmanager.core.ui.theme.MtgTheme
 
-enum class CardGridSize(val label: String, val minCellWidth: Dp) {
-    SMALL("S", 136.dp),
-    MEDIUM("M", 174.dp),
-    LARGE("L", 216.dp),
+enum class CardGridSize(
+    val label: String,
+    val minCellWidth: Dp,
+    val compactColumnCount: Int,
+) {
+    SMALL("S", 130.dp, 4),
+    MEDIUM("M", 185.dp, 2),
+    LARGE("L", 255.dp, 1);
+
+    fun toGridCells(widthClass: WindowWidthClass): GridCells = when (widthClass) {
+        WindowWidthClass.COMPACT -> GridCells.Fixed(compactColumnCount)
+        WindowWidthClass.MEDIUM, WindowWidthClass.EXPANDED -> GridCells.Adaptive(minSize = minCellWidth)
+    }
+
+    fun gridHorizontalSpacing(widthClass: WindowWidthClass): Dp =
+        if (widthClass == WindowWidthClass.COMPACT && this == SMALL) 5.dp else 10.dp
+
+    fun gridVerticalSpacing(widthClass: WindowWidthClass): Dp =
+        if (widthClass == WindowWidthClass.COMPACT && this == SMALL) 6.dp else 12.dp
+
+    fun isCompactTile(widthClass: WindowWidthClass): Boolean =
+        widthClass == WindowWidthClass.COMPACT && this == SMALL
 }
 
 /**
@@ -76,6 +96,7 @@ fun CardVisualGridTile(
     onCopyName: () -> Unit,
     onIncrement: (() -> Unit)? = null,
     onDecrement: (() -> Unit)? = null,
+    compactTile: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val ext = MtgTheme.extendedColors
@@ -85,6 +106,101 @@ fun CardVisualGridTile(
         legalityWarning == LegalityStatus.BANNED || legalityWarning == LegalityStatus.NOT_LEGAL ->
             BorderStroke(1.5.dp, ext.bannedFg.copy(alpha = 0.7f))
         else -> null
+    }
+
+    if (compactTile) {
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = border,
+            modifier = modifier
+                .fillMaxWidth()
+                .clickable(onClick = onCardClick),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    CardThumbnail(
+                        imageUrl = imageUrl,
+                        contentDescription = cardName,
+                        cornerRadius = 6.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(2.dp),
+                    )
+                    if (quantity != null || proxyCount > 0) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(4.dp),
+                        ) {
+                            if (quantity != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(5.dp),
+                                    color = Color.Black.copy(alpha = 0.80f),
+                                ) {
+                                    Text(
+                                        text = "${quantity}x",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                                    )
+                                }
+                            }
+                            if (proxyCount > 0) {
+                                Surface(
+                                    shape = RoundedCornerShape(5.dp),
+                                    color = ext.restrictedBg.copy(alpha = 0.94f),
+                                ) {
+                                    Text(
+                                        text = "${proxyCount}P",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ext.restrictedFg,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (onToggleCommander != null) {
+                        CommanderCrownButton(
+                            isCommander = isCommander,
+                            onClick = onToggleCommander,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(4.dp)
+                                .size(22.dp),
+                        )
+                    }
+                }
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = cardName,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = MoneyFormatter.format(priceAmount, priceCurrency),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        return
     }
 
     Surface(

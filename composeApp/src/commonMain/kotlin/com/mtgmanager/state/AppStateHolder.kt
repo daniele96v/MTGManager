@@ -16,6 +16,7 @@ import com.mtgmanager.core.model.AppUpdateUiState
 import com.mtgmanager.core.model.AppVersionComparator
 import com.mtgmanager.core.model.BinderType
 import com.mtgmanager.core.model.BuildCollectionDeckPlan
+import com.mtgmanager.core.model.CardCondition
 import com.mtgmanager.core.model.CardFinish
 import com.mtgmanager.core.model.CardListExporter
 import com.mtgmanager.core.model.CardListImportParser
@@ -191,6 +192,11 @@ data class AppUiState(
     val deckCardSearchResults: List<CatalogCardSummary> = emptyList(),
     val deckCardSearchHits: List<DeckCardSearchHit> = emptyList(),
     val pendingDeckCardAddWarning: PendingDeckCardAddWarning? = null,
+    // Inline Quick-Add Search (Collection & Global Quick Search)
+    val collectionQuickAddQuery: String = "",
+    val collectionQuickAddResults: List<CatalogCardSummary> = emptyList(),
+    val globalQuickSearchQuery: String = "",
+    val globalQuickSearchResults: List<CatalogCardSummary> = emptyList(),
     // Drag & Drop / Import & Export
     val desktopDragMode: DesktopDragMode = DesktopDragMode.NONE,
     val hoveredDropBoard: DeckBoard = DeckBoard.MAIN,
@@ -273,6 +279,8 @@ class AppStateHolder(
     private var decksOverviewJob: Job? = null
     private var deckCardsJob: Job? = null
     private var deckSearchJob: Job? = null
+    private var collectionQuickAddJob: Job? = null
+    private var globalQuickSearchJob: Job? = null
     private var lastDeckSearchForCommanderPicker: Boolean = false
     private var homeHighlightsJob: Job? = null
     private var deckAnalysisJob: Job? = null
@@ -814,6 +822,125 @@ class AppStateHolder(
 
     fun setQuickSearchOpen(open: Boolean) {
         _uiState.update { it.copy(isQuickSearchOpen = open) }
+        if (open && _uiState.value.globalQuickSearchResults.isEmpty()) {
+            updateGlobalQuickSearchQuery(_uiState.value.globalQuickSearchQuery)
+        }
+    }
+
+    fun updateCollectionQuickAddQuery(query: String) {
+        _uiState.update { it.copy(collectionQuickAddQuery = query) }
+        collectionQuickAddJob?.cancel()
+        if (query.isBlank()) {
+            _uiState.update { it.copy(collectionQuickAddResults = emptyList()) }
+            return
+        }
+        val repo = catalogRepository ?: return
+        collectionQuickAddJob = scope.launch(Dispatchers.IO) {
+            delay(120)
+            val s = _uiState.value
+            val filter = CatalogSearchFilter(
+                query = query,
+                searchScope = CatalogSearchScope.NAME,
+            )
+            var results = repo.searchCards(
+                filter = filter,
+                store = s.priceStore,
+                metric = s.priceMetric,
+                displayCurrency = s.displayCurrency,
+                limit = 25L,
+            )
+            if (results.isEmpty() && query.trim().length >= 3 && scryfallLocalizedLookupClient != null) {
+                val localizedHit = scryfallLocalizedLookupClient.findByLocalizedTitle(query.trim())
+                if (localizedHit != null) {
+                    results = repo.searchCards(
+                        filter = filter.copy(query = localizedHit.name),
+                        store = s.priceStore,
+                        metric = s.priceMetric,
+                        displayCurrency = s.displayCurrency,
+                        limit = 25L,
+                    )
+                }
+            }
+            _uiState.update { it.copy(collectionQuickAddResults = results) }
+        }
+    }
+
+    fun quickAddCardToBinder(binderId: String, card: CatalogCardSummary) {
+        val binderName = _uiState.value.collectionOverview.binders
+            .firstOrNull { it.binder.id == binderId }?.binder?.name.orEmpty()
+        addToCollection(
+            AddToCollectionRequest(
+                binderId = binderId,
+                scryfallId = card.scryfallId,
+                oracleId = card.oracleId,
+                quantity = 1,
+                finish = CardFinish.NONFOIL,
+                condition = CardCondition.NEAR_MINT,
+                language = "en",
+            ),
+        )
+        _uiState.update {
+            it.copy(
+                importStatusBanner = tr(
+                    "+1 ${card.name} (${card.setCode}) → $binderName",
+                    "+1 ${card.name} (${card.setCode}) → $binderName",
+                ),
+            )
+        }
+    }
+
+    fun addCardToPrimaryCollectionQuick(card: CatalogCardSummary) {
+        val binders = _uiState.value.collectionOverview.binders
+        val selectedId = _uiState.value.selectedBinderId
+        val target = binders.firstOrNull { it.binder.id == selectedId && !it.binder.isDeckBinder }
+            ?: binders.firstOrNull { it.binder.type == BinderType.COLLECTION }
+            ?: binders.firstOrNull { !it.binder.isDeckBinder }
+            ?: return
+        quickAddCardToBinder(target.binder.id, card)
+    }
+
+    fun updateGlobalQuickSearchQuery(query: String) {
+        _uiState.update { it.copy(globalQuickSearchQuery = query) }
+        globalQuickSearchJob?.cancel()
+        val repo = catalogRepository ?: return
+        globalQuickSearchJob = scope.launch(Dispatchers.IO) {
+            if (query.isNotBlank()) delay(120)
+            val s = _uiState.value
+            val limit = if (query.isBlank()) 12L else 25L
+            val filter = CatalogSearchFilter(
+                query = query,
+                searchScope = if (query.isBlank()) CatalogSearchScope.ALL else CatalogSearchScope.NAME,
+            )
+            var results = repo.searchCards(
+                filter = filter,
+                store = s.priceStore,
+                metric = s.priceMetric,
+                displayCurrency = s.displayCurrency,
+                limit = limit,
+            )
+            if (results.isEmpty() && query.isNotBlank()) {
+                results = repo.searchCards(
+                    filter = filter.copy(searchScope = CatalogSearchScope.ALL),
+                    store = s.priceStore,
+                    metric = s.priceMetric,
+                    displayCurrency = s.displayCurrency,
+                    limit = limit,
+                )
+            }
+            if (results.isEmpty() && query.trim().length >= 3 && scryfallLocalizedLookupClient != null) {
+                val localizedHit = scryfallLocalizedLookupClient.findByLocalizedTitle(query.trim())
+                if (localizedHit != null) {
+                    results = repo.searchCards(
+                        filter = filter.copy(query = localizedHit.name, searchScope = CatalogSearchScope.NAME),
+                        store = s.priceStore,
+                        metric = s.priceMetric,
+                        displayCurrency = s.displayCurrency,
+                        limit = limit,
+                    )
+                }
+            }
+            _uiState.update { it.copy(globalQuickSearchResults = results) }
+        }
     }
 
     fun toggleWifiOnly(enabled: Boolean) {

@@ -6,14 +6,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.TableRows
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,8 +31,171 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mtgmanager.core.model.CardSortOption
+import com.mtgmanager.core.ui.adaptive.LocalWindowWidthClass
+import com.mtgmanager.core.ui.adaptive.WindowWidthClass
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
+
+/**
+ * Unified display-mode selector (Grid / List / optional Table) + S / M / L grid size options.
+ */
+enum class CardDisplayMode {
+    GRID,
+    LIST,
+    TABLE,
+}
+
+@Composable
+fun CardViewOptionsMenu(
+    displayMode: CardDisplayMode,
+    gridSize: CardGridSize,
+    showTableOption: Boolean = false,
+    onSelectDisplayMode: (CardDisplayMode) -> Unit,
+    onSelectGridSize: (CardGridSize) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val widthClass = LocalWindowWidthClass.current
+    val isCompact = widthClass == WindowWidthClass.COMPACT
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    val leadingVector = when (displayMode) {
+        CardDisplayMode.GRID -> Icons.Outlined.GridView
+        CardDisplayMode.LIST -> Icons.AutoMirrored.Outlined.ViewList
+        CardDisplayMode.TABLE -> Icons.Outlined.TableRows
+    }
+    val chipLabel = when (displayMode) {
+        CardDisplayMode.GRID -> "${t("Griglia", "Grid")} · ${gridSize.label}"
+        CardDisplayMode.LIST -> t("Lista", "List")
+        CardDisplayMode.TABLE -> t("Tabella", "Table")
+    }
+
+    Box(modifier = modifier) {
+        FilterChip(
+            selected = displayMode == CardDisplayMode.GRID || displayMode == CardDisplayMode.TABLE,
+            onClick = { menuExpanded = true },
+            leadingIcon = {
+                Icon(
+                    imageVector = leadingVector,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+            },
+            label = { Text(chipLabel) },
+            trailingIcon = {
+                Icon(
+                    imageVector = Icons.Outlined.ArrowDropDown,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+        )
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+        ) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = t("Griglia", "Grid"),
+                        fontWeight = if (displayMode == CardDisplayMode.GRID) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (displayMode == CardDisplayMode.GRID) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    )
+                },
+                leadingIcon = { Icon(Icons.Outlined.GridView, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                trailingIcon = if (displayMode == CardDisplayMode.GRID) {
+                    { Icon(Icons.Outlined.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp)) }
+                } else null,
+                onClick = {
+                    menuExpanded = false
+                    onSelectDisplayMode(CardDisplayMode.GRID)
+                },
+            )
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = t("Lista", "List"),
+                        fontWeight = if (displayMode == CardDisplayMode.LIST) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (displayMode == CardDisplayMode.LIST) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    )
+                },
+                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ViewList, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                trailingIcon = if (displayMode == CardDisplayMode.LIST) {
+                    { Icon(Icons.Outlined.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp)) }
+                } else null,
+                onClick = {
+                    menuExpanded = false
+                    onSelectDisplayMode(CardDisplayMode.LIST)
+                },
+            )
+            if (showTableOption) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = t("Tabella", "Table"),
+                            fontWeight = if (displayMode == CardDisplayMode.TABLE) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (displayMode == CardDisplayMode.TABLE) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.Outlined.TableRows, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = if (displayMode == CardDisplayMode.TABLE) {
+                        { Icon(Icons.Outlined.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp)) }
+                    } else null,
+                    onClick = {
+                        menuExpanded = false
+                        onSelectDisplayMode(CardDisplayMode.TABLE)
+                    },
+                )
+            }
+
+            HorizontalDivider()
+
+            DropdownMenuItem(
+                enabled = false,
+                text = {
+                    Text(
+                        text = t("Dimensione griglia", "Grid size"),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                onClick = {},
+            )
+
+            CardGridSize.entries.forEach { size ->
+                val isSelected = displayMode == CardDisplayMode.GRID && gridSize == size
+                val desc = if (isCompact) {
+                    "${size.label} · ${size.compactColumnCount} ${t("per riga", "per row")}"
+                } else {
+                    when (size) {
+                        CardGridSize.SMALL -> "S · ${t("Compatta", "Compact")}"
+                        CardGridSize.MEDIUM -> "M · ${t("Media", "Medium")}"
+                        CardGridSize.LARGE -> "L · ${t("Grande", "Large")}"
+                    }
+                }
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = desc,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        )
+                    },
+                    trailingIcon = if (isSelected) {
+                        { Icon(Icons.Outlined.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp)) }
+                    } else null,
+                    onClick = {
+                        menuExpanded = false
+                        onSelectGridSize(size)
+                        if (displayMode != CardDisplayMode.GRID) {
+                            onSelectDisplayMode(CardDisplayMode.GRID)
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
 
 /**
  * Sort criterion dropdown + Asc/Desc direction toggle.

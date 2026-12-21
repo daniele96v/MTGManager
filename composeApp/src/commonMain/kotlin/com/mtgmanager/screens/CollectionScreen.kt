@@ -77,11 +77,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mtgmanager.core.model.BinderRecord
 import com.mtgmanager.core.model.BinderSummary
+import com.mtgmanager.core.model.AddToCollectionRequest
 import com.mtgmanager.core.model.BinderType
 import com.mtgmanager.core.model.CardCondition
 import com.mtgmanager.core.model.CardFinish
 import com.mtgmanager.core.model.CardSortAndGroupEngine
 import com.mtgmanager.core.model.CardSortOption
+import com.mtgmanager.core.model.CatalogCardSummary
 import com.mtgmanager.core.model.CollectionEntryRecord
 import com.mtgmanager.core.model.CollectionEntryView
 import com.mtgmanager.core.model.CollectionGroupBy
@@ -92,13 +94,14 @@ import com.mtgmanager.core.model.PriceStore
 import com.mtgmanager.core.model.ValuationSnapshotRecord
 import com.mtgmanager.core.ui.adaptive.LocalWindowWidthClass
 import com.mtgmanager.core.ui.adaptive.MasterDetailLayout
+import com.mtgmanager.core.ui.components.CardDisplayMode
 import com.mtgmanager.core.ui.components.CardGridSize
 import com.mtgmanager.core.ui.components.CardGroupBySelector
 import com.mtgmanager.core.ui.components.CardSortSelector
 import com.mtgmanager.core.ui.components.CardThumbnail
+import com.mtgmanager.core.ui.components.CardViewOptionsMenu
 import com.mtgmanager.core.ui.components.CardVisualGridTile
 import com.mtgmanager.core.ui.components.CollectionDeckStatusBadge
-import com.mtgmanager.core.ui.components.GridSizeSelector
 import com.mtgmanager.core.ui.components.ProxyBadge
 import com.mtgmanager.core.ui.components.ValueHistoryChart
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
@@ -129,6 +132,11 @@ fun CollectionScreen(
     onNavigateToCatalog: () -> Unit,
     onInspectCollectionCard: (entryId: String, scryfallId: String) -> Unit,
     onCopyCardName: (String) -> Unit,
+    quickAddQuery: String = "",
+    quickAddResults: List<CatalogCardSummary> = emptyList(),
+    onQuickAddQueryChange: (String) -> Unit = {},
+    onQuickAddCard: (binderId: String, card: CatalogCardSummary) -> Unit = { _, _ -> },
+    onAddToCollectionDetailed: (AddToCollectionRequest) -> Unit = {},
     hasCameraScanner: Boolean = false,
     onOpenScanner: () -> Unit = {},
 ) {
@@ -145,6 +153,7 @@ fun CollectionScreen(
     var editingBinder by remember { mutableStateOf<BinderRecord?>(null) }
     var showCreateBinderDialog by remember { mutableStateOf(false) }
     var editingEntry by remember { mutableStateOf<CollectionEntryView?>(null) }
+    var detailedAddCard by remember { mutableStateOf<CatalogCardSummary?>(null) }
     var binderSearch by remember(effectiveBinder?.binder?.id) { mutableStateOf("") }
     var isGridView by remember { mutableStateOf(true) }
     var gridSize by remember { mutableStateOf(CardGridSize.MEDIUM) }
@@ -528,35 +537,15 @@ fun CollectionScreen(
                         }
                     }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        OutlinedTextField(
-                            value = binderSearch,
-                            onValueChange = { binderSearch = it },
-                            placeholder = { Text(t("Filtra carte in ${effectiveBinder.binder.name}…", "Filter cards in ${effectiveBinder.binder.name}…")) },
-                            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f),
+                    if (!effectiveBinder.binder.isDeckBinder) {
+                        CollectionInlineQuickAddBar(
+                            binderName = effectiveBinder.binder.name,
+                            query = quickAddQuery,
+                            results = quickAddResults,
+                            onQueryChange = onQuickAddQueryChange,
+                            onQuickAdd = { card -> onQuickAddCard(effectiveBinder.binder.id, card) },
+                            onOpenDetailedAdd = { card -> detailedAddCard = card },
                         )
-                        FilterChip(
-                            selected = isGridView,
-                            onClick = { isGridView = !isGridView },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = if (isGridView) Icons.Outlined.GridView else Icons.AutoMirrored.Outlined.ViewList,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            },
-                            label = { Text(if (isGridView) t("Griglia", "Grid") else t("Lista", "List")) },
-                        )
-                        if (isGridView) {
-                            GridSizeSelector(selectedSize = gridSize, onSizeSelected = { gridSize = it })
-                        }
                     }
 
                     Row(
@@ -567,6 +556,13 @@ fun CollectionScreen(
                             .horizontalScroll(rememberScrollState()),
                     ) {
                         val lang = currentAppLanguage()
+                        CardViewOptionsMenu(
+                            displayMode = if (isGridView) CardDisplayMode.GRID else CardDisplayMode.LIST,
+                            gridSize = gridSize,
+                            showTableOption = false,
+                            onSelectDisplayMode = { mode -> isGridView = mode == CardDisplayMode.GRID },
+                            onSelectGridSize = { gridSize = it },
+                        )
                         CardSortSelector(
                             sortBy = sortBy,
                             ascending = sortAscending,
@@ -582,6 +578,15 @@ fun CollectionScreen(
                             isHighlighted = groupBy != CollectionGroupBy.NONE,
                             onSelect = { groupBy = it },
                         )
+                        OutlinedTextField(
+                            value = binderSearch,
+                            onValueChange = { binderSearch = it },
+                            placeholder = { Text(t("Filtra nel raccoglitore…", "Filter in binder…")) },
+                            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.width(200.dp),
+                        )
                     }
 
                     if (filteredEntries.isEmpty()) {
@@ -595,24 +600,30 @@ fun CollectionScreen(
                             ) {
                                 Text(
                                     text = if (binderEntries.isEmpty()) {
-                                        t("Questo raccoglitore è vuoto.", "This binder is empty.")
+                                        if (!effectiveBinder.binder.isDeckBinder) {
+                                            t(
+                                                "Questo raccoglitore è vuoto. Cerca una carta qui sopra per aggiungerla subito!",
+                                                "This binder is empty. Search for a card above to add it right away!",
+                                            )
+                                        } else {
+                                            t("Questo raccoglitore è vuoto.", "This binder is empty.")
+                                        }
                                     } else {
                                         t("Nessuna carta corrisponde al filtro.", "No cards match the filter.")
                                     },
                                     style = MaterialTheme.typography.titleSmall,
                                 )
-                                Button(onClick = onNavigateToCatalog) {
-                                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.size(6.dp))
-                                    Text(t("Cerca carte nel Catalogo", "Browse Cards in Catalog"))
+                                TextButton(onClick = onNavigateToCatalog) {
+                                    Text(t("Sfoglia il Catalogo completo", "Browse full Catalog"))
                                 }
                             }
                         }
                     } else if (isGridView) {
+                        val isCompactTile = gridSize.isCompactTile(widthClass)
                         LazyVerticalGrid(
-                            columns = GridCells.Adaptive(minSize = gridSize.minCellWidth),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            columns = gridSize.toGridCells(widthClass),
+                            horizontalArrangement = Arrangement.spacedBy(gridSize.gridHorizontalSpacing(widthClass)),
+                            verticalArrangement = Arrangement.spacedBy(gridSize.gridVerticalSpacing(widthClass)),
                             contentPadding = PaddingValues(bottom = 24.dp),
                             modifier = Modifier.weight(1f),
                         ) {
@@ -658,6 +669,7 @@ fun CollectionScreen(
                                         onCopyName = { onCopyCardName(item.cardName) },
                                         onIncrement = { onAdjustQuantity(item.entry.id, +1) },
                                         onDecrement = { onAdjustQuantity(item.entry.id, -1) },
+                                        compactTile = isCompactTile,
                                     )
                                 }
                             }
@@ -747,6 +759,20 @@ fun CollectionScreen(
                 editingEntry = null
             },
             onDismiss = { editingEntry = null },
+        )
+    }
+
+    detailedAddCard?.let { card ->
+        AddToCollectionDialog(
+            cardName = card.name,
+            scryfallId = card.scryfallId,
+            oracleId = card.oracleId,
+            availableFinishesMask = CardFinish.NONFOIL.bit or CardFinish.FOIL.bit or CardFinish.ETCHED.bit,
+            binders = overview.binders,
+            displayCurrency = currency,
+            initialBinderId = effectiveBinder?.binder?.id,
+            onConfirm = onAddToCollectionDetailed,
+            onDismiss = { detailedAddCard = null },
         )
     }
 }

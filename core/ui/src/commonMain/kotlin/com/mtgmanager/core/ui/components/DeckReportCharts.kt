@@ -620,13 +620,22 @@ private fun ColorScrewRiskRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = "${risk.card.manaCost.orEmpty()} · ${t("Turno", "Turn")} ${risk.targetTurn} · ${t("Consigliato", "Suggested")}: $hint",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    risk.card.manaCost?.takeIf { it.isNotBlank() }?.let { mc ->
+                        ManaCostRow(manaCost = mc, symbolSize = 13.dp, spacing = 1.5.dp)
+                    }
+                    Text(
+                        text = "${t("Turno", "Turn")} ${risk.targetTurn} · ${t("Consigliato", "Suggested")}: $hint",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
             }
             Text(
                 text = "$pct%",

@@ -61,11 +61,15 @@ fun AddToCollectionDialog(
     availableFinishesMask: Int,
     binders: List<BinderSummary>,
     displayCurrency: Currency,
+    initialBinderId: String? = null,
     onConfirm: (AddToCollectionRequest) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val selectableBinders = remember(binders) { binders.filter { !it.binder.isDeckBinder }.ifEmpty { binders } }
-    var selectedBinderId by remember(selectableBinders) { mutableStateOf(selectableBinders.firstOrNull()?.binder?.id.orEmpty()) }
+    var selectedBinderId by remember(selectableBinders, initialBinderId) {
+        val preferred = selectableBinders.firstOrNull { it.binder.id == initialBinderId }?.binder?.id
+        mutableStateOf(preferred ?: selectableBinders.firstOrNull()?.binder?.id.orEmpty())
+    }
     var quantity by remember { mutableStateOf(1) }
     var finish by remember { mutableStateOf(CardFinish.NONFOIL) }
     var condition by remember { mutableStateOf(CardCondition.NEAR_MINT) }
@@ -231,10 +235,14 @@ fun AddToCollectionDialog(
 fun AddToDeckDialog(
     cardName: String,
     decks: List<DeckSummary>,
+    initialDeckId: String? = null,
     onConfirm: (deckId: String, board: DeckBoard, quantity: Int, categoryTag: String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var selectedDeckId by remember(decks) { mutableStateOf(decks.firstOrNull()?.deck?.id.orEmpty()) }
+    var selectedDeckId by remember(decks, initialDeckId) {
+        val preferred = decks.firstOrNull { it.deck.id == initialDeckId }?.deck?.id
+        mutableStateOf(preferred ?: decks.firstOrNull()?.deck?.id.orEmpty())
+    }
     var board by remember { mutableStateOf(DeckBoard.MAIN) }
     var quantity by remember { mutableStateOf(1) }
     var categoryTag by remember { mutableStateOf("") }

@@ -101,13 +101,14 @@ import com.mtgmanager.core.model.PriceStore
 import com.mtgmanager.core.model.SetRecord
 import com.mtgmanager.core.ui.adaptive.LocalWindowWidthClass
 import com.mtgmanager.core.ui.adaptive.MasterDetailLayout
+import com.mtgmanager.core.ui.components.CardDisplayMode
 import com.mtgmanager.core.ui.components.CardGridSize
 import com.mtgmanager.core.ui.components.CardThumbnail
+import com.mtgmanager.core.ui.components.CardViewOptionsMenu
 import com.mtgmanager.core.ui.components.CardVisualGridTile
 import com.mtgmanager.core.ui.components.CardZoomLightbox
 import com.mtgmanager.core.ui.components.ColorIdentityRow
 import com.mtgmanager.core.ui.components.FlippableCardArtwork
-import com.mtgmanager.core.ui.components.GridSizeSelector
 import com.mtgmanager.core.ui.components.LegalityBadge
 import com.mtgmanager.core.ui.components.ManaCostRow
 import com.mtgmanager.core.ui.components.ManaSymbolToggle
@@ -204,35 +205,35 @@ fun CatalogScreen(
                                     Text(t("Scansiona", "Scan"))
                                 }
                             }
-                            if (isVisualGrid) {
-                                GridSizeSelector(selectedSize = gridSize, onSizeSelected = { gridSize = it })
+                            val currentDisplayMode = when {
+                                isVisualGrid -> CardDisplayMode.GRID
+                                widthClass.supportsMasterDetail && isDesktopTableView -> CardDisplayMode.TABLE
+                                else -> CardDisplayMode.LIST
                             }
-                            IconButton(
-                                onClick = {
-                                    isVisualGrid = !isVisualGrid
-                                    if (isVisualGrid) onToggleTableView(false)
+                            CardViewOptionsMenu(
+                                displayMode = currentDisplayMode,
+                                gridSize = gridSize,
+                                showTableOption = widthClass.supportsMasterDetail,
+                                onSelectDisplayMode = { mode ->
+                                    when (mode) {
+                                        CardDisplayMode.GRID -> {
+                                            isVisualGrid = true
+                                            onToggleTableView(false)
+                                        }
+                                        CardDisplayMode.LIST -> {
+                                            isVisualGrid = false
+                                            onToggleTableView(false)
+                                        }
+                                        CardDisplayMode.TABLE -> {
+                                            isVisualGrid = false
+                                            onToggleTableView(true)
+                                        }
+                                    }
                                 },
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.GridView,
-                                    contentDescription = t("Griglia immagini", "Image grid"),
-                                    tint = if (isVisualGrid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            if (widthClass.supportsMasterDetail) {
-                                IconButton(
-                                    onClick = {
-                                        isVisualGrid = false
-                                        onToggleTableView(!isDesktopTableView)
-                                    },
-                                ) {
-                                    Icon(
-                                        imageVector = if (isDesktopTableView) Icons.Outlined.ViewAgenda else Icons.Outlined.TableRows,
-                                        contentDescription = if (isDesktopTableView) t("Vista schede", "Card view") else t("Vista tabellare", "Table view"),
-                                        tint = if (isDesktopTableView && !isVisualGrid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
+                                onSelectGridSize = { size ->
+                                    gridSize = size
+                                },
+                            )
                         }
                     }
 
@@ -349,10 +350,11 @@ fun CatalogScreen(
                             }
                         }
                     } else if (isVisualGrid) {
+                        val isCompactTile = gridSize.isCompactTile(widthClass)
                         LazyVerticalGrid(
-                            columns = GridCells.Adaptive(minSize = gridSize.minCellWidth),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            columns = gridSize.toGridCells(widthClass),
+                            horizontalArrangement = Arrangement.spacedBy(gridSize.gridHorizontalSpacing(widthClass)),
+                            verticalArrangement = Arrangement.spacedBy(gridSize.gridVerticalSpacing(widthClass)),
                             contentPadding = PaddingValues(bottom = 24.dp),
                             modifier = Modifier.weight(1f),
                         ) {
@@ -366,6 +368,7 @@ fun CatalogScreen(
                                     selected = card.scryfallId == effectiveSelectedId && widthClass.supportsMasterDetail,
                                     onCardClick = { onCardSelected(card.scryfallId) },
                                     onCopyName = { onCopyCardName(card.name) },
+                                    compactTile = isCompactTile,
                                 )
                             }
                         }
