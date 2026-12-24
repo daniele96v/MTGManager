@@ -509,4 +509,39 @@ class CollectionAndDeckRepositoryTest {
         assertTrue(shoppingAfter.missingItems.isEmpty())
         assertTrue(shoppingAfter.extraSharedItems.isEmpty())
     }
+
+    @Test
+    fun customDeckCoverPersistsAcrossCardEditsAndResetsToDefault() = runTest {
+        val bundle = DesktopDatabaseDriverFactory.createInMemory()
+        val catalogRepo = CatalogRepository(bundle.catalogDatabase)
+        val settingsRepo = UserSettingsRepository(bundle.userDatabase)
+        settingsRepo.ensureInitialized()
+        seedOneRing(catalogRepo, modernLegality = "legal", priceEur = 60.0)
+        seedBoltPrintings(catalogRepo)
+
+        val collectionRepo = CollectionRepository(bundle.userDatabase, catalogRepo, deviceId = "test-pc")
+        val deckRepo = DeckRepository(bundle.userDatabase, catalogRepo, collectionRepo, deviceId = "test-pc")
+
+        val deck = deckRepo.createOrUpdateDeck(name = "Custom Cover Test", format = MtgFormat.COMMANDER, description = null)
+        deckRepo.addCardToDeck(deck.id, "scry-ring", "ora-ring", DeckBoard.COMMANDER, quantity = 1)
+        deckRepo.addCardToDeck(deck.id, "scry-bolt-2x2", "ora-bolt", DeckBoard.MAIN, quantity = 1)
+
+        // Default cover is the commander
+        val initial = deckRepo.observeDeckSummaries(PriceStore.CARDMARKET, PriceMetric.TREND, Currency.EUR).first()
+            .first { it.deck.id == deck.id }
+        assertEquals("scry-ring", initial.deck.coverScryfallId)
+
+        // Set custom cover to Lightning Bolt (M11) and add another card -> custom cover MUST stay intact
+        deckRepo.updateDeckCover(deck.id, "scry-bolt-m11")
+        deckRepo.addCardToDeck(deck.id, "scry-bolt-m11", "ora-bolt", DeckBoard.MAYBEBOARD, quantity = 1)
+        val afterCustom = deckRepo.observeDeckSummaries(PriceStore.CARDMARKET, PriceMetric.TREND, Currency.EUR).first()
+            .first { it.deck.id == deck.id }
+        assertEquals("scry-bolt-m11", afterCustom.deck.coverScryfallId)
+
+        // Reset to automatic -> returns to commander
+        deckRepo.updateDeckCover(deck.id, null)
+        val afterReset = deckRepo.observeDeckSummaries(PriceStore.CARDMARKET, PriceMetric.TREND, Currency.EUR).first()
+            .first { it.deck.id == deck.id }
+        assertEquals("scry-ring", afterReset.deck.coverScryfallId)
+    }
 }

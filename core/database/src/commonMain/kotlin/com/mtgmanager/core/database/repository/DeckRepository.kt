@@ -115,6 +115,7 @@ class DeckRepository(
                     rarity = meta?.rarity ?: CardRarity.COMMON,
                     imageUriSmall = meta?.imageUriSmall,
                     imageUriNormal = meta?.imageUriNormal,
+                    imageUriArtCrop = meta?.imageUriArtCrop,
                     unitPrice = meta?.priceForFinish(card.finish),
                     priceCurrency = meta?.priceCurrency ?: currency,
                     legalityStatus = if (deck.format == MtgFormat.CASUAL) {
@@ -250,6 +251,7 @@ class DeckRepository(
                 rarity = meta?.rarity ?: CardRarity.COMMON,
                 imageUriSmall = meta?.imageUriSmall,
                 imageUriNormal = meta?.imageUriNormal,
+                imageUriArtCrop = meta?.imageUriArtCrop,
                 unitPrice = meta?.priceForFinish(entry.finish),
                 priceCurrency = meta?.priceCurrency ?: currency,
                 legalityStatus = if (format == MtgFormat.CASUAL) {
@@ -300,6 +302,7 @@ class DeckRepository(
                 rarity = meta?.rarity ?: CardRarity.COMMON,
                 imageUriSmall = meta?.imageUriSmall,
                 imageUriNormal = meta?.imageUriNormal,
+                imageUriArtCrop = meta?.imageUriArtCrop,
                 unitPrice = meta?.priceForFinish(entry.finish),
                 priceCurrency = meta?.priceCurrency ?: currency,
                 legalityStatus = LegalityStatus.LEGAL,
@@ -814,6 +817,35 @@ class DeckRepository(
         )
     }
 
+    suspend fun updateDeckCover(deckId: String, coverScryfallId: String?) = withContext(ioDispatcher) {
+        val deck = queries.selectDeckById(deckId).executeAsOneOrNull()?.toModel() ?: return@withContext
+        val now = clockMillis()
+        if (coverScryfallId == null) {
+            userDb.transaction {
+                persistDeck(
+                    deck.copy(
+                        coverScryfallId = null,
+                        updatedAt = now,
+                        updatedByDevice = deviceId,
+                    ),
+                    now,
+                )
+            }
+            refreshDeckDerivedMetadata(deckId)
+        } else {
+            userDb.transaction {
+                persistDeck(
+                    deck.copy(
+                        coverScryfallId = coverScryfallId,
+                        updatedAt = now,
+                        updatedByDevice = deviceId,
+                    ),
+                    now,
+                )
+            }
+        }
+    }
+
     private suspend fun refreshDeckDerivedMetadata(deckId: String) {
         val deck = queries.selectDeckById(deckId).executeAsOneOrNull()?.toModel() ?: return
         val cards = queries.selectActiveDeckCards(deckId).executeAsList().map { it.toModel() }
@@ -826,7 +858,9 @@ class DeckRepository(
         val commanders = cards.filter { it.board == DeckBoard.COMMANDER }
         val identitySource = if (commanders.isNotEmpty()) commanders else cards.filter { it.board.countsTowardPlayableDeck }
         val identityMask = identitySource.fold(0) { acc, c -> acc or (lookups[c.scryfallId]?.colorIdentityMask ?: 0) }
-        val coverId = commanders.firstOrNull()?.scryfallId ?: cards.firstOrNull()?.scryfallId
+        val coverId = deck.coverScryfallId
+            ?: commanders.firstOrNull()?.scryfallId
+            ?: cards.firstOrNull()?.scryfallId
 
         if (identityMask != deck.colorIdentityMask || coverId != deck.coverScryfallId) {
             val now = clockMillis()

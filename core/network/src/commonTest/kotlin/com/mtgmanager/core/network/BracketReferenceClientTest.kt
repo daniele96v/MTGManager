@@ -20,7 +20,11 @@ class BracketReferenceClientTest {
                   "name": "Ancient Tomb",
                   "mana_cost": "",
                   "type_line": "Land",
-                  "image_uris": {"small": "https://img/ancient.jpg"}
+                  "image_uris": {
+                    "small": "https://img/ancient.jpg",
+                    "normal": "https://img/ancient-normal.jpg",
+                    "art_crop": "https://img/ancient-art.jpg"
+                  }
                 },
                 {
                   "id": "gc-2",
@@ -30,7 +34,11 @@ class BracketReferenceClientTest {
                     {
                       "mana_cost": "{3}{B}{B}",
                       "type_line": "Legendary Creature — God",
-                      "image_uris": {"small": "https://img/tergrid.jpg"}
+                      "image_uris": {
+                        "small": "https://img/tergrid.jpg",
+                        "normal": "https://img/tergrid-normal.jpg",
+                        "art_crop": "https://img/tergrid-art.jpg"
+                      }
                     }
                   ]
                 }
@@ -45,12 +53,16 @@ class BracketReferenceClientTest {
         val tomb = parsed[0]
         assertEquals("Ancient Tomb", tomb.name)
         assertEquals("https://img/ancient.jpg", tomb.imageUriSmall)
+        assertEquals("https://img/ancient-normal.jpg", tomb.imageUriNormal)
+        assertEquals("https://img/ancient-art.jpg", tomb.imageUriArtCrop)
         assertEquals(GameChangerPillar.PERMANENT_FAST_MANA, tomb.pillar)
         assertTrue(tomb.isPermanentFastMana)
 
         val tergrid = parsed[1]
         assertEquals("{3}{B}{B}", tergrid.manaCost)
         assertEquals("https://img/tergrid.jpg", tergrid.imageUriSmall)
+        assertEquals("https://img/tergrid-normal.jpg", tergrid.imageUriNormal)
+        assertEquals("https://img/tergrid-art.jpg", tergrid.imageUriArtCrop)
         assertEquals(GameChangerPillar.DISRUPTION, tergrid.pillar)
     }
 

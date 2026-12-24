@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -39,8 +41,110 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import coil3.compose.AsyncImage
 import coil3.compose.SubcomposeAsyncImage
 import com.mtgmanager.core.ui.i18n.t
+
+/**
+ * Full-bleed landscape art-crop backdrop with a crisp dark scrim so white foreground
+ * text, mana symbols, badges, and price/quantity controls remain highly legible.
+ * Mirrors the Android deck-preview art style across Windows deck lists and card list rows.
+ */
+@Composable
+fun ArtCropBackdrop(
+    artCropUrl: String?,
+    fallbackUrl: String?,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+) {
+    val resolvedUrl = artCropUrl?.takeIf { it.isNotBlank() } ?: fallbackUrl?.takeIf { it.isNotBlank() }
+    val isArtCrop = !artCropUrl.isNullOrBlank()
+    val fallbackBrush = Brush.linearGradient(
+        listOf(
+            MaterialTheme.colorScheme.surfaceContainerHigh,
+            MaterialTheme.colorScheme.surfaceContainerLowest,
+        ),
+    )
+
+    Box(modifier = modifier.background(fallbackBrush)) {
+        if (resolvedUrl != null) {
+            AsyncImage(
+                model = resolvedUrl,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                alignment = if (isArtCrop) Alignment.Center else Alignment.TopCenter,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        // Horizontal scrim: dark left for text/symbols, lighter center for vivid art, dark right for price/controls
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.horizontalGradient(
+                        0.0f to Color.Black.copy(alpha = 0.86f),
+                        0.42f to Color.Black.copy(alpha = 0.62f),
+                        0.68f to Color.Black.copy(alpha = 0.42f),
+                        1.0f to Color.Black.copy(alpha = 0.80f),
+                    ),
+                ),
+        )
+        // Subtle vertical vignette for crisp edge contrast
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Black.copy(alpha = 0.26f),
+                        0.5f to Color.Transparent,
+                        1.0f to Color.Black.copy(alpha = 0.34f),
+                    ),
+                ),
+        )
+    }
+}
+
+/**
+ * Compact landscape art-crop thumbnail for card list rows.
+ * Uses [AsyncImage] directly (never `SubcomposeAsyncImage`) so it works safely in all layouts.
+ */
+@Composable
+fun CardArtThumbnail(
+    artCropUrl: String?,
+    fallbackUrl: String?,
+    contentDescription: String,
+    cornerRadius: Dp = 8.dp,
+    modifier: Modifier = Modifier,
+) {
+    val resolvedUrl = artCropUrl?.takeIf { it.isNotBlank() } ?: fallbackUrl?.takeIf { it.isNotBlank() }
+    val isArtCrop = !artCropUrl.isNullOrBlank()
+    val shape = RoundedCornerShape(cornerRadius)
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), shape),
+    ) {
+        if (resolvedUrl != null) {
+            AsyncImage(
+                model = resolvedUrl,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                alignment = if (isArtCrop) Alignment.Center else Alignment.TopCenter,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Outlined.Style,
+                contentDescription = contentDescription,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
 
 /** Authentic Magic: The Gathering physical card ratio (63mm x 88mm). */
 const val MTG_CARD_ASPECT_RATIO = 63f / 88f

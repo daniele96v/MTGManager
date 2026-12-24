@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -64,10 +65,12 @@ import com.mtgmanager.core.model.CommanderBracketKnowledge
 import com.mtgmanager.core.model.CommanderDeckAnalysis
 import com.mtgmanager.core.model.DeckComboModel
 import com.mtgmanager.core.model.MtgFormat
-import com.mtgmanager.core.ui.components.CardThumbnail
+import com.mtgmanager.core.ui.components.CardArtThumbnail
 import com.mtgmanager.core.ui.components.CardZoomLightbox
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
+import com.mtgmanager.state.CardInspectorNavItem
+import com.mtgmanager.state.CardInspectorOrigin
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.math.roundToInt
@@ -653,15 +656,30 @@ fun DeckCombosTab(
     onOpenBracketDetails: () -> Unit,
     onCopyCardName: (String) -> Unit,
     onInspectCard: (cardName: String, onNotFound: () -> Unit) -> Unit = { _, _ -> },
+    onInspectCardList: ((items: List<CardInspectorNavItem>, index: Int, onNotFound: () -> Unit) -> Unit)? = null,
 ) {
     var showAlmostIncluded by remember { mutableStateOf(false) }
     var fallbackZoomCard by remember { mutableStateOf<Pair<String, String>?>(null) }
 
-    val handleInspectComboCard: (String, String?) -> Unit = { cardName, imageUrl ->
-        onInspectCard(cardName) {
+    val handleInspectComboCard: (DeckComboModel, String, String?) -> Unit = { combo, cardName, imageUrl ->
+        val onFallback: () -> Unit = {
             if (!imageUrl.isNullOrBlank()) {
                 fallbackZoomCard = imageUrl to cardName
             }
+        }
+        if (onInspectCardList != null && combo.cardNames.size > 1) {
+            val navItems = combo.cardNames.map { n ->
+                CardInspectorNavItem(
+                    origin = CardInspectorOrigin.PREVIEW,
+                    entryId = "combo-${combo.id}-$n",
+                    scryfallId = null,
+                    cardName = n,
+                )
+            }
+            val idx = combo.cardNames.indexOf(cardName).coerceAtLeast(0)
+            onInspectCardList(navItems, idx, onFallback)
+        } else {
+            onInspectCard(cardName, onFallback)
         }
     }
 
@@ -866,7 +884,7 @@ fun DeckCombosTab(
                     items(combosWithCommander, key = { "inc-cmdr-${it.id}" }) { combo ->
                         ComboCardItem(
                             combo = combo,
-                            onInspectCard = handleInspectComboCard,
+                            onInspectCard = { name, url -> handleInspectComboCard(combo, name, url) },
                         )
                     }
                     if (otherIncludedCombos.isNotEmpty()) {
@@ -884,7 +902,7 @@ fun DeckCombosTab(
                         items(otherIncludedCombos, key = { "inc-other-${it.id}" }) { combo ->
                             ComboCardItem(
                                 combo = combo,
-                                onInspectCard = handleInspectComboCard,
+                                onInspectCard = { name, url -> handleInspectComboCard(combo, name, url) },
                             )
                         }
                     }
@@ -901,7 +919,7 @@ fun DeckCombosTab(
                     items(analysis.includedCombos, key = { "inc-${it.id}" }) { combo ->
                         ComboCardItem(
                             combo = combo,
-                            onInspectCard = handleInspectComboCard,
+                            onInspectCard = { name, url -> handleInspectComboCard(combo, name, url) },
                         )
                     }
                 }
@@ -946,7 +964,7 @@ fun DeckCombosTab(
                     items(analysis.almostIncludedCombos, key = { "alm-${it.id}" }) { combo ->
                         ComboCardItem(
                             combo = combo,
-                            onInspectCard = handleInspectComboCard,
+                            onInspectCard = { name, url -> handleInspectComboCard(combo, name, url) },
                         )
                     }
                 }
@@ -1109,6 +1127,7 @@ private fun ComboCardItem(
                 combo.cardNames.forEach { cardName ->
                     val isMissing = cardName in combo.missingCardNames
                     val imgUrl = combo.cardImageUrls[cardName]
+                    val artCropUrl = combo.cardArtCropUrls[cardName]
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = if (isMissing) {
@@ -1124,17 +1143,18 @@ private fun ComboCardItem(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                         ) {
-                            if (!imgUrl.isNullOrBlank()) {
-                                CardThumbnail(
-                                    imageUrl = imgUrl,
-                                    contentDescription = cardName,
-                                    cornerRadius = 4.dp,
-                                    modifier = Modifier.width(26.dp),
-                                )
-                            }
+                            CardArtThumbnail(
+                                artCropUrl = artCropUrl,
+                                fallbackUrl = imgUrl,
+                                contentDescription = cardName,
+                                cornerRadius = 6.dp,
+                                modifier = Modifier
+                                    .width(64.dp)
+                                    .height(46.dp),
+                            )
                             Column {
                                 if (isMissing) {
                                     Text(

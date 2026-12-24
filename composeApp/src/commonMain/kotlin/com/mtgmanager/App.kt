@@ -99,6 +99,7 @@ import com.mtgmanager.screens.ManualImportInputDialog
 import com.mtgmanager.screens.SettingsSkeletonScreen
 import com.mtgmanager.screens.WebCardDropDestinationDialog
 import com.mtgmanager.state.AppStateHolder
+import com.mtgmanager.state.CardInspectorNavItem
 import com.mtgmanager.state.CardInspectorOrigin
 import com.mtgmanager.state.ScannerTargetMode
 
@@ -289,6 +290,7 @@ fun MtgManagerApp(
                         },
                         onNavigateToCatalog = { stateHolder.selectDestination(AppDestination.CATALOG) },
                         onInspectCollectionCard = stateHolder::openCollectionCardInspector,
+                        onInspectCardList = stateHolder::openCardInspectorFromList,
                         onCopyCardName = copyCardName,
                         quickAddQuery = uiState.collectionQuickAddQuery,
                         quickAddResults = uiState.collectionQuickAddResults,
@@ -339,6 +341,7 @@ fun MtgManagerApp(
                         onSelectDeck = stateHolder::selectDeck,
                         onSaveDeck = stateHolder::createOrUpdateDeck,
                         onDuplicateDeck = stateHolder::duplicateDeck,
+                        onUpdateDeckCover = stateHolder::updateDeckCover,
                         onCopyDeckListTxt = { deckId ->
                             uiScope.launch {
                                 val exported = stateHolder.buildDeckTxtForClipboard(deckId)
@@ -390,6 +393,7 @@ fun MtgManagerApp(
                         onInspectDeckCard = stateHolder::openDeckCardInspector,
                         onInspectPreviewCard = stateHolder::openPreviewCardInspector,
                         onInspectPreviewCardByName = stateHolder::openPreviewCardInspectorByName,
+                        onInspectCardList = stateHolder::openCardInspectorFromList,
                         onCopyCardName = copyCardName,
                         onCopyRule0Summary = { summary ->
                             copyToClipboard(summary)
@@ -402,7 +406,8 @@ fun MtgManagerApp(
                         },
                         onOpenBuildCollectionDeck = stateHolder::openBuildCollectionDeckPlan,
                         onOpenReconcileCollectionDeck = stateHolder::openCollectionDeckDiff,
-                        onOpenDisassembleCollectionDeck = stateHolder::openDisassembleCollectionDeck,
+                        onOpenDisassembleCollectionDeck = { stateHolder.openDisassembleCollectionDeck(it, deleteDeckAfter = false) },
+                        onOpenDisassembleAndDeleteDeck = { stateHolder.openDisassembleCollectionDeck(it, deleteDeckAfter = true) },
                         onOpenLinkedDeckBinder = stateHolder::openLinkedDeckBinder,
                         regularBinders = uiState.collectionOverview.binders.filter { it.binder.isRegularBinder },
                         onAddMissingDeckCardsToCollection = stateHolder::addMissingDeckCardsToCollection,
@@ -429,7 +434,8 @@ fun MtgManagerApp(
                         onRefreshLegality = {
                             requestNotificationsThenRun { stateHolder.syncLegalitiesOnly(forceRefresh = true) }
                         },
-                        onOpenCardInCatalog = stateHolder::searchFromHome,
+                        onInspectCard = stateHolder::openPreviewCardInspectorByName,
+                        onInspectCardList = stateHolder::openCardInspectorFromList,
                         onCopyCardName = copyCardName,
                     )
 
@@ -855,6 +861,14 @@ fun MtgManagerApp(
                 isLoading = inspector.isLoading,
                 deckCardEntry = liveDeckEntry,
                 deckCardView = liveDeckView,
+                isCurrentDeckCover = liveDeckView != null && uiState.deckSummaries
+                    .firstOrNull { it.deck.id == liveDeckView.entry.deckId }
+                    ?.deck?.coverScryfallId == inspector.detail?.scryfallId,
+                onSetAsDeckCover = if (liveDeckView != null && inspector.detail != null) {
+                    { stateHolder.updateDeckCover(liveDeckView.entry.deckId, inspector.detail.scryfallId) }
+                } else {
+                    null
+                },
                 onQuickAddDeckCardToCollection = liveDeckView?.let { dv ->
                     {
                         val targetBinder = uiState.collectionOverview.binders
@@ -908,6 +922,15 @@ fun MtgManagerApp(
                     stateHolder.moveDeckCardBoard(inspector.entryId, board)
                 },
                 onUpdateCollectionEntry = stateHolder::updateCollectionEntry,
+                hasPrevious = inspector.hasPrevious,
+                hasNext = inspector.hasNext,
+                positionLabel = if (inspector.siblingItems.size > 1 && inspector.currentIndex >= 0) {
+                    "${inspector.currentIndex + 1} / ${inspector.siblingItems.size}"
+                } else {
+                    null
+                },
+                onNavigatePrevious = { stateHolder.stepCardInspector(-1) },
+                onNavigateNext = { stateHolder.stepCardInspector(+1) },
                 onDismiss = stateHolder::closeCardInspector,
             )
         }
@@ -1015,11 +1038,13 @@ fun MtgManagerApp(
             DisassembleCollectionDeckDialog(
                 deckName = deckName,
                 regularBinders = uiState.collectionOverview.binders.filter { it.binder.isRegularBinder },
-                onConfirm = { mode, targetBinderId ->
+                initialDeleteDeckAfter = uiState.pendingDisassembleDeleteAfter,
+                onConfirm = { mode, targetBinderId, deleteDeckAfter ->
                     stateHolder.confirmDisassembleCollectionDeck(
                         deckId = deckId,
                         mode = mode,
                         targetBinderId = targetBinderId,
+                        deleteDeckAfter = deleteDeckAfter,
                     )
                 },
                 onDismiss = stateHolder::dismissDisassembleCollectionDeck,

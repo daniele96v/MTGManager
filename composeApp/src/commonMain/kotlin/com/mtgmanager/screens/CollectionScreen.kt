@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -76,6 +77,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -93,6 +95,7 @@ import com.mtgmanager.core.model.CollectionEntryView
 import com.mtgmanager.core.model.CollectionGroupBy
 import com.mtgmanager.core.model.CollectionOverview
 import com.mtgmanager.core.model.Currency
+import com.mtgmanager.core.model.DeckCardOwnershipStatus
 import com.mtgmanager.core.model.MoneyFormatter
 import com.mtgmanager.core.model.PriceStore
 import com.mtgmanager.core.model.SmartShoppingBinderType
@@ -102,6 +105,7 @@ import com.mtgmanager.core.model.ValuationSnapshotRecord
 import com.mtgmanager.core.ui.theme.MtgTheme
 import com.mtgmanager.core.ui.adaptive.LocalWindowWidthClass
 import com.mtgmanager.core.ui.adaptive.MasterDetailLayout
+import com.mtgmanager.core.ui.components.CardArtThumbnail
 import com.mtgmanager.core.ui.components.CardDisplayMode
 import com.mtgmanager.core.ui.components.CardGridSize
 import com.mtgmanager.core.ui.components.CardGroupBySelector
@@ -110,12 +114,15 @@ import com.mtgmanager.core.ui.components.CardThumbnail
 import com.mtgmanager.core.ui.components.CardViewOptionsMenu
 import com.mtgmanager.core.ui.components.CardVisualGridTile
 import com.mtgmanager.core.ui.components.CollectionDeckStatusBadge
+import com.mtgmanager.core.ui.components.CompactToolbarSearchField
 import com.mtgmanager.core.ui.components.ManaCostRow
 import com.mtgmanager.core.ui.components.ProxyBadge
 import com.mtgmanager.core.ui.components.ValueHistoryChart
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
 import com.mtgmanager.platform.PlatformBackHandler
+import com.mtgmanager.state.CardInspectorNavItem
+import com.mtgmanager.state.CardInspectorOrigin
 
 @Composable
 fun CollectionScreen(
@@ -147,6 +154,7 @@ fun CollectionScreen(
     onExportSelectedBinder: () -> Unit,
     onNavigateToCatalog: () -> Unit,
     onInspectCollectionCard: (entryId: String, scryfallId: String) -> Unit,
+    onInspectCardList: ((items: List<CardInspectorNavItem>, index: Int, onNotFound: () -> Unit) -> Unit)? = null,
     onCopyCardName: (String) -> Unit,
     quickAddQuery: String = "",
     quickAddResults: List<CatalogCardSummary> = emptyList(),
@@ -220,7 +228,10 @@ fun CollectionScreen(
 
     MasterDetailLayout(
         hasSelection = selectedSmartBinder != null || (selectedBinderId != null && effectiveBinder != null),
-        masterWeight = 0.42f,
+        masterWeight = 0.20f,
+        minMasterWeight = 0.16f,
+        maxMasterWeight = 0.55f,
+        splitKey = "collection",
         masterPane = {
             LazyColumn(
                 contentPadding = PaddingValues(16.dp),
@@ -421,12 +432,17 @@ fun CollectionScreen(
                     estimatedCost = smartShoppingOverview.estimatedCostFor(selectedSmartBinder),
                     currency = smartShoppingOverview.currency,
                     regularBinders = regularBinders,
+                    isGridView = isGridView,
+                    gridSize = gridSize,
+                    onToggleGridView = onToggleGridView,
+                    onGridSizeChange = onGridSizeChange,
                     showBackButton = !widthClass.supportsMasterDetail,
                     onBack = { onSelectSmartBinder(null) },
                     onQuickAddToCollection = onQuickAddShoppingItem,
                     onCopyTxt = { deckFilterId -> onCopySmartShoppingTxt(selectedSmartBinder, deckFilterId) },
                     onExportTxt = { deckFilterId -> onExportSmartShoppingTxt(selectedSmartBinder, deckFilterId) },
                     onInspectCard = onInspectPreviewCard,
+                    onInspectCardList = onInspectCardList,
                     onCopyCardName = onCopyCardName,
                 )
             } else if (effectiveBinder != null) {
@@ -649,17 +665,25 @@ fun CollectionScreen(
                             isHighlighted = groupBy != CollectionGroupBy.NONE,
                             onSelect = { groupBy = it },
                         )
-                        OutlinedTextField(
+                        CompactToolbarSearchField(
                             value = binderSearch,
                             onValueChange = { binderSearch = it },
-                            placeholder = { Text(t("Filtra nel raccoglitore…", "Filter in binder…")) },
-                            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.width(200.dp),
+                            placeholder = t("Filtra nel raccoglitore…", "Filter in binder…"),
+                            modifier = Modifier.width(190.dp),
                         )
                     }
 
+                    val flatBinderEntries = remember(groupedEntries) { groupedEntries.flatMap { it.second } }
+                    val binderNavItems = remember(flatBinderEntries) {
+                        flatBinderEntries.map { e ->
+                            CardInspectorNavItem(
+                                origin = CardInspectorOrigin.COLLECTION_ENTRY,
+                                entryId = e.entry.id,
+                                scryfallId = e.entry.scryfallId,
+                                cardName = e.cardName,
+                            )
+                        }
+                    }
                     if (filteredEntries.isEmpty()) {
                         Box(
                             contentAlignment = Alignment.Center,
@@ -736,7 +760,14 @@ fun CollectionScreen(
                                         priceCurrency = item.priceCurrency,
                                         quantity = item.entry.quantity,
                                         proxyCount = if (item.entry.isProxy) item.entry.quantity else 0,
-                                        onCardClick = { onInspectCollectionCard(item.entry.id, item.entry.scryfallId) },
+                                        onCardClick = {
+                                            val idx = flatBinderEntries.indexOfFirst { it.entry.id == item.entry.id }.coerceAtLeast(0)
+                                            if (onInspectCardList != null) {
+                                                onInspectCardList(binderNavItems, idx) {}
+                                            } else {
+                                                onInspectCollectionCard(item.entry.id, item.entry.scryfallId)
+                                            }
+                                        },
                                         onCopyName = { onCopyCardName(item.cardName) },
                                         onIncrement = { onAdjustQuantity(item.entry.id, +1) },
                                         onDecrement = { onAdjustQuantity(item.entry.id, -1) },
@@ -778,7 +809,14 @@ fun CollectionScreen(
                                         onIncrement = { onAdjustQuantity(item.entry.id, +1) },
                                         onDecrement = { onAdjustQuantity(item.entry.id, -1) },
                                         onEdit = { editingEntry = item },
-                                        onOpenInCatalog = { onInspectCollectionCard(item.entry.id, item.entry.scryfallId) },
+                                        onOpenInCatalog = {
+                                            val idx = flatBinderEntries.indexOfFirst { it.entry.id == item.entry.id }.coerceAtLeast(0)
+                                            if (onInspectCardList != null) {
+                                                onInspectCardList(binderNavItems, idx) {}
+                                            } else {
+                                                onInspectCollectionCard(item.entry.id, item.entry.scryfallId)
+                                            }
+                                        },
                                         onCopyName = { onCopyCardName(item.cardName) },
                                     )
                                 }
@@ -952,24 +990,34 @@ private fun CollectionEntryRow(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onEdit),
+            .clickable(onClick = onOpenInCatalog),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
-            CardThumbnail(
-                imageUrl = item.imageUriSmall ?: item.imageUriNormal,
+            CardArtThumbnail(
+                artCropUrl = item.imageUriArtCrop,
+                fallbackUrl = item.imageUriNormal ?: item.imageUriSmall,
                 contentDescription = item.cardName,
                 modifier = Modifier
-                    .width(42.dp)
-                    .clickable(onClick = onOpenInCatalog),
+                    .width(84.dp)
+                    .height(60.dp),
             )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     SelectionContainer(modifier = Modifier.weight(1f, fill = false)) {
-                        Text(item.cardName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = item.cardName,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     if (item.entry.isProxy) {
                         ProxyBadge()
@@ -1024,16 +1072,25 @@ private fun CollectionEntryRow(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onDecrement, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Outlined.Remove, contentDescription = t("Rimuovi una copia", "Remove 1 copy"), modifier = Modifier.size(18.dp))
+                    Icon(Icons.Outlined.Remove, contentDescription = t("Rimuovi una copia", "Remove 1 copy"), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
                 }
                 Text(
                     text = item.entry.quantity.toString(),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
                 IconButton(onClick = onIncrement, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Outlined.Add, contentDescription = t("Aggiungi una copia", "Add 1 copy"), modifier = Modifier.size(18.dp))
+                    Icon(Icons.Outlined.Add, contentDescription = t("Aggiungi una copia", "Add 1 copy"), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
+                }
+                IconButton(onClick = onEdit, modifier = Modifier.size(30.dp)) {
+                    Icon(
+                        Icons.Outlined.Edit,
+                        contentDescription = t("Modifica copia / sposta", "Edit copy / move"),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
                 }
             }
         }
@@ -1307,15 +1364,21 @@ private fun SmartShoppingDetailPane(
     estimatedCost: Double,
     currency: Currency,
     regularBinders: List<BinderSummary>,
+    isGridView: Boolean,
+    gridSize: CardGridSize,
+    onToggleGridView: (Boolean) -> Unit,
+    onGridSizeChange: (CardGridSize) -> Unit,
     showBackButton: Boolean,
     onBack: () -> Unit,
     onQuickAddToCollection: (item: SmartShoppingItem, quantity: Int, targetBinderId: String?) -> Unit,
     onCopyTxt: (deckFilterId: String?) -> Unit,
     onExportTxt: (deckFilterId: String?) -> Unit,
     onInspectCard: (scryfallId: String) -> Unit,
+    onInspectCardList: ((items: List<CardInspectorNavItem>, index: Int, onNotFound: () -> Unit) -> Unit)? = null,
     onCopyCardName: (String) -> Unit,
 ) {
     val lang = currentAppLanguage()
+    val widthClass = LocalWindowWidthClass.current
     val ext = MtgTheme.extendedColors
     var search by remember(type) { mutableStateOf("") }
     var deckFilterId by remember(type) { mutableStateOf<String?>(null) }
@@ -1349,6 +1412,16 @@ private fun SmartShoppingDetailPane(
             SmartShoppingSort.NAME -> filtered.sortedBy { it.cardName.lowercase() }
             SmartShoppingSort.PRICE -> filtered.sortedByDescending { it.estimatedCost ?: -1.0 }
             SmartShoppingSort.QTY -> filtered.sortedByDescending { it.shortfallQuantity }
+        }
+    }
+    val shoppingNavItems = remember(filteredItems) {
+        filteredItems.map { it ->
+            CardInspectorNavItem(
+                origin = CardInspectorOrigin.PREVIEW,
+                entryId = "shop-${it.oracleId}",
+                scryfallId = it.representativeScryfallId,
+                cardName = it.cardName,
+            )
         }
     }
 
@@ -1453,21 +1526,18 @@ private fun SmartShoppingDetailPane(
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
         ) {
-            OutlinedTextField(
+            CardViewOptionsMenu(
+                displayMode = if (isGridView) CardDisplayMode.GRID else CardDisplayMode.LIST,
+                gridSize = gridSize,
+                showTableOption = false,
+                onSelectDisplayMode = { mode -> onToggleGridView(mode == CardDisplayMode.GRID) },
+                onSelectGridSize = onGridSizeChange,
+            )
+            CompactToolbarSearchField(
                 value = search,
                 onValueChange = { search = it },
-                placeholder = { Text(t("Filtra carte…", "Filter cards…")) },
-                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                trailingIcon = if (search.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { search = "" }, modifier = Modifier.size(20.dp)) {
-                            Icon(Icons.Outlined.Close, contentDescription = t("Pulisci", "Clear"), modifier = Modifier.size(14.dp))
-                        }
-                    }
-                } else null,
-                singleLine = true,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.width(200.dp),
+                placeholder = t("Filtra carte…", "Filter cards…"),
+                modifier = Modifier.width(190.dp),
             )
             SmartShoppingSort.entries.forEach { opt ->
                 FilterChip(
@@ -1535,6 +1605,52 @@ private fun SmartShoppingDetailPane(
                     )
                 }
             }
+        } else if (isGridView) {
+            val isCompactTile = gridSize.isCompactTile(widthClass)
+            LazyVerticalGrid(
+                columns = gridSize.toGridCells(widthClass),
+                horizontalArrangement = Arrangement.spacedBy(gridSize.gridHorizontalSpacing(widthClass)),
+                verticalArrangement = Arrangement.spacedBy(gridSize.gridVerticalSpacing(widthClass)),
+                contentPadding = PaddingValues(bottom = 24.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                items(filteredItems, key = { it.oracleId }) { item ->
+                    val deckPreview = item.usedInDecks.take(2).joinToString(", ") { it.deckName }
+                    val extraDecks = (item.usedInDecks.size - 2).coerceAtLeast(0)
+                    val subtitle = buildString {
+                        append(item.setCode)
+                        if (deckPreview.isNotEmpty()) {
+                            append(" · ")
+                            append(deckPreview)
+                            if (extraDecks > 0) append(" +$extraDecks")
+                        }
+                    }
+                    CardVisualGridTile(
+                        cardName = item.cardName,
+                        imageUrl = item.imageUriNormal ?: item.imageUriSmall,
+                        subtitle = subtitle,
+                        priceAmount = item.estimatedCost,
+                        priceCurrency = item.priceCurrency,
+                        quantity = item.shortfallQuantity,
+                        ownershipStatus = if (type == SmartShoppingBinderType.MISSING_COMPLETELY) {
+                            DeckCardOwnershipStatus.MISSING
+                        } else {
+                            DeckCardOwnershipStatus.SHARED
+                        },
+                        onCardClick = {
+                            val idx = filteredItems.indexOfFirst { it.oracleId == item.oracleId }.coerceAtLeast(0)
+                            if (onInspectCardList != null) {
+                                onInspectCardList(shoppingNavItems, idx) {}
+                            } else {
+                                onInspectCard(item.representativeScryfallId)
+                            }
+                        },
+                        onCopyName = { onCopyCardName(item.cardName) },
+                        onIncrement = { onQuickAddToCollection(item, 1, targetBinderId) },
+                        compactTile = isCompactTile,
+                    )
+                }
+            }
         } else {
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1544,7 +1660,14 @@ private fun SmartShoppingDetailPane(
                 items(filteredItems, key = { it.oracleId }) { item ->
                     SmartShoppingItemRow(
                         item = item,
-                        onInspect = { onInspectCard(item.representativeScryfallId) },
+                        onInspect = {
+                            val idx = filteredItems.indexOfFirst { it.oracleId == item.oracleId }.coerceAtLeast(0)
+                            if (onInspectCardList != null) {
+                                onInspectCardList(shoppingNavItems, idx) {}
+                            } else {
+                                onInspectCard(item.representativeScryfallId)
+                            }
+                        },
                         onCopyName = { onCopyCardName(item.cardName) },
                         onQuickAddOne = { onQuickAddToCollection(item, 1, targetBinderId) },
                         onQuickAddAll = { onQuickAddToCollection(item, item.shortfallQuantity, targetBinderId) },
@@ -1581,14 +1704,18 @@ private fun SmartShoppingItemRow(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
-            CardThumbnail(
-                imageUrl = item.imageUriSmall ?: item.imageUriNormal,
+            CardArtThumbnail(
+                artCropUrl = item.imageUriArtCrop,
+                fallbackUrl = item.imageUriNormal ?: item.imageUriSmall,
                 contentDescription = item.cardName,
-                cornerRadius = 5.dp,
-                modifier = Modifier.width(42.dp),
+                modifier = Modifier
+                    .width(84.dp)
+                    .height(60.dp),
             )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(
@@ -1599,6 +1726,8 @@ private fun SmartShoppingItemRow(
                         Text(
                             text = item.cardName,
                             style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1659,7 +1788,7 @@ private fun SmartShoppingItemRow(
                         text = MoneyFormatter.format(item.estimatedCost, item.priceCurrency),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
             }

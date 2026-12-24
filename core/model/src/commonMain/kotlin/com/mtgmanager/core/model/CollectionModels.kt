@@ -110,6 +110,7 @@ data class CollectionEntryView(
     val rarity: CardRarity,
     val imageUriSmall: String?,
     val imageUriNormal: String?,
+    val imageUriArtCrop: String? = null,
     val unitPrice: Double?,
     val priceCurrency: Currency,
     val sourceBinderName: String? = null,

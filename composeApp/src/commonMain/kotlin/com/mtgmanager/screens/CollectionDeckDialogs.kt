@@ -290,24 +290,44 @@ fun CollectionDeckReconcileDialog(
 fun DisassembleCollectionDeckDialog(
     deckName: String,
     regularBinders: List<BinderSummary>,
-    onConfirm: (mode: DisassembleDeckMode, targetBinderId: String?) -> Unit,
+    initialDeleteDeckAfter: Boolean = false,
+    onConfirm: (mode: DisassembleDeckMode, targetBinderId: String?, deleteDeckAfter: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var mode by remember { mutableStateOf(DisassembleDeckMode.RETURN_TO_SOURCE_BINDERS) }
+    var deleteDeckAfter by remember(deckName, initialDeleteDeckAfter) { mutableStateOf(initialDeleteDeckAfter) }
     var targetBinderId by remember(regularBinders) {
         mutableStateOf(regularBinders.firstOrNull()?.binder?.id)
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(t("Smonta Mazzo dalla Collezione", "Disassemble Deck from Collection")) },
+        title = {
+            Text(
+                if (deleteDeckAfter) {
+                    t("Smonta ed elimina mazzo", "Disassemble & delete deck")
+                } else {
+                    t("Smonta Mazzo dalla Collezione", "Disassemble Deck from Collection")
+                },
+            )
+        },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = t("Smontando \"$deckName\" la decklist rimarrà intatta nella scheda Mazzi, mentre le carte fisiche usciranno dal contenitore del mazzo.", "Disassembling \"$deckName\" keeps your decklist intact in the Decks tab while returning physical cards out of the deck container."),
+                    text = if (deleteDeckAfter) {
+                        t(
+                            "\"$deckName\" è ancora montato in collezione. Scegli dove spostare le carte fisiche prima di eliminare definitivamente la decklist.",
+                            "\"$deckName\" is still built in your collection. Choose what to do with the physical cards before permanently deleting the decklist.",
+                        )
+                    } else {
+                        t(
+                            "Smontando \"$deckName\" la decklist rimarrà intatta nella scheda Mazzi, mentre le carte fisiche usciranno dal contenitore del mazzo.",
+                            "Disassembling \"$deckName\" keeps your decklist intact in the Decks tab while returning physical cards out of the deck container.",
+                        )
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -350,6 +370,22 @@ fun DisassembleCollectionDeckDialog(
                         }
                     }
                 }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = t("Elimina anche la decklist dopo lo smontaggio", "Also delete the decklist after disassembling"),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = deleteDeckAfter,
+                        onCheckedChange = { deleteDeckAfter = it },
+                    )
+                }
             }
         },
         dismissButton = {
@@ -357,14 +393,20 @@ fun DisassembleCollectionDeckDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onConfirm(mode, targetBinderId) },
-                colors = if (mode == DisassembleDeckMode.DELETE_FROM_COLLECTION) {
+                onClick = { onConfirm(mode, targetBinderId, deleteDeckAfter) },
+                colors = if (deleteDeckAfter || mode == DisassembleDeckMode.DELETE_FROM_COLLECTION) {
                     ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 } else {
                     ButtonDefaults.buttonColors()
                 },
             ) {
-                Text(t("Smonta Mazzo", "Disassemble Deck"))
+                Text(
+                    if (deleteDeckAfter) {
+                        t("Smonta ed elimina", "Disassemble & delete")
+                    } else {
+                        t("Smonta Mazzo", "Disassemble Deck")
+                    },
+                )
             }
         },
     )

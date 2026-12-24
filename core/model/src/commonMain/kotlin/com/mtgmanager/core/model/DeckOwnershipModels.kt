@@ -90,6 +90,7 @@ data class SmartShoppingItem(
     val typeLine: String,
     val imageUriSmall: String?,
     val imageUriNormal: String?,
+    val imageUriArtCrop: String? = null,
     val unitPrice: Double?,
     val priceCurrency: Currency,
     val ownedQuantity: Int,

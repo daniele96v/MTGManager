@@ -19,6 +19,7 @@ import kotlinx.serialization.json.Json
 internal data class ScryfallSearchImageUrisDto(
     val small: String? = null,
     val normal: String? = null,
+    @SerialName("art_crop") val artCrop: String? = null,
 )
 
 @Serializable
@@ -176,6 +177,8 @@ class BracketReferenceClient(
             manaCost = manaCost ?: frontFace?.manaCost,
             typeLine = typeLine ?: frontFace?.typeLine,
             imageUriSmall = imageUris?.small ?: frontFace?.imageUris?.small,
+            imageUriNormal = imageUris?.normal ?: frontFace?.imageUris?.normal,
+            imageUriArtCrop = imageUris?.artCrop ?: frontFace?.imageUris?.artCrop,
             scryfallId = id,
             pillar = if (includeBracketAnnotations) CommanderBracketKnowledge.gameChangerPillar(name) else null,
             isPermanentFastMana = if (includeBracketAnnotations) CommanderBracketKnowledge.isPermanentFastMana(name) else false,

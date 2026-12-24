@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -53,11 +55,19 @@ import com.mtgmanager.core.model.DeckCardView
 import com.mtgmanager.core.model.EdhrecCommanderProfile
 import com.mtgmanager.core.model.MoneyFormatter
 import com.mtgmanager.core.model.ResolvedEdhrecRecommendation
-import com.mtgmanager.core.ui.components.CardThumbnail
+import com.mtgmanager.core.ui.adaptive.LocalWindowWidthClass
+import com.mtgmanager.core.ui.adaptive.WindowWidthClass
+import com.mtgmanager.core.ui.components.CardArtThumbnail
+import com.mtgmanager.core.ui.components.CardDisplayMode
+import com.mtgmanager.core.ui.components.CardGridSize
+import com.mtgmanager.core.ui.components.CardViewOptionsMenu
+import com.mtgmanager.core.ui.components.CardVisualGridTile
 import com.mtgmanager.core.ui.components.CardZoomLightbox
 import com.mtgmanager.core.ui.components.ManaCostRow
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
+import com.mtgmanager.state.CardInspectorNavItem
+import com.mtgmanager.state.CardInspectorOrigin
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -74,13 +84,17 @@ fun EdhrecSuggestionsTab(
     onOpenPickCommander: () -> Unit,
     onCopyCardName: (String) -> Unit,
     onInspectCard: (scryfallId: String) -> Unit = {},
+    onInspectCardList: ((items: List<CardInspectorNavItem>, index: Int, onNotFound: () -> Unit) -> Unit)? = null,
 ) {
+    val widthClass = LocalWindowWidthClass.current
     val sections = edhrecProfile?.recommendationSections.orEmpty()
     var selectedSectionKey by remember(edhrecProfile?.slug) {
         mutableStateOf(sections.firstOrNull()?.key)
     }
     var onlyOwned by remember { mutableStateOf(false) }
     var hideAlreadyInDeck by remember { mutableStateOf(false) }
+    var isGridView by remember { mutableStateOf(false) }
+    var gridSize by remember { mutableStateOf(CardGridSize.MEDIUM) }
     var fallbackZoomCard by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val effectiveSectionKey = selectedSectionKey
@@ -108,6 +122,16 @@ fun EdhrecSuggestionsTab(
                 CommanderBracketKnowledge.normalizeCardName(item.recommendation.name) in inDeckNormNames
             val matchesHidden = !hideAlreadyInDeck || !alreadyInDeck
             matchesSection && matchesOwned && matchesHidden
+        }
+    }
+    val navItems = remember(visibleCards) {
+        visibleCards.mapIndexed { idx, item ->
+            CardInspectorNavItem(
+                origin = CardInspectorOrigin.PREVIEW,
+                entryId = "edhrec-${item.sectionKey}-$idx",
+                scryfallId = item.scryfallId,
+                cardName = item.recommendation.name,
+            )
         }
     }
 
@@ -154,11 +178,21 @@ fun EdhrecSuggestionsTab(
         return
     }
 
-    LazyColumn(
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.fillMaxSize(),
-    ) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val hSpacing = gridSize.gridHorizontalSpacing(widthClass)
+        val gridCols = if (widthClass == WindowWidthClass.COMPACT) {
+            gridSize.compactColumnCount
+        } else {
+            ((maxWidth - 32.dp + hSpacing) / (gridSize.minCellWidth + hSpacing))
+                .toInt()
+                .coerceAtLeast(1)
+        }
+
+        LazyColumn(
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
         // Header card
         item(key = "edhrec-header") {
             Surface(
@@ -245,11 +279,19 @@ fun EdhrecSuggestionsTab(
                         }
                     }
 
-                    // Quick filters: Only owned / Hide already in deck
+                    // Quick filters: View toggle / Only owned / Hide already in deck
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
+                        CardViewOptionsMenu(
+                            displayMode = if (isGridView) CardDisplayMode.GRID else CardDisplayMode.LIST,
+                            gridSize = gridSize,
+                            showTableOption = false,
+                            onSelectDisplayMode = { mode -> isGridView = mode == CardDisplayMode.GRID },
+                            onSelectGridSize = { gridSize = it },
+                        )
                         FilterChip(
                             selected = onlyOwned,
                             onClick = { onlyOwned = !onlyOwned },
@@ -300,11 +342,71 @@ fun EdhrecSuggestionsTab(
                     )
                 }
             }
+        } else if (isGridView) {
+            val isCompactTile = gridSize.isCompactTile(widthClass)
+            val rows = visibleCards.chunked(gridCols)
+            itemsIndexed(
+                items = rows,
+                key = { idx, row -> "edhrec-grid-$idx-${row.firstOrNull()?.recommendation?.name}" },
+            ) { _, rowCards ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(hSpacing),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    rowCards.forEach { item ->
+                        val rec = item.recommendation
+                        val cardIdx = visibleCards.indexOf(item).coerceAtLeast(0)
+                        val alreadyInDeck = (item.oracleId != null && item.oracleId in inDeckOracleIds) ||
+                            CommanderBracketKnowledge.normalizeCardName(rec.name) in inDeckNormNames
+                        val scryId = item.scryfallId
+                        val oraId = item.oracleId
+                        val canAdd = scryId != null && oraId != null && !alreadyInDeck
+                        val synSign = if (rec.synergyPercent > 0) "+" else ""
+                        CardVisualGridTile(
+                            cardName = rec.name,
+                            imageUrl = item.imageUriNormal ?: item.imageUriSmall,
+                            subtitle = t(
+                                "${rec.inclusionPercent}% · $synSign${rec.synergyPercent}% sin.",
+                                "${rec.inclusionPercent}% · $synSign${rec.synergyPercent}% syn.",
+                            ),
+                            priceAmount = item.unitPrice,
+                            priceCurrency = item.priceCurrency,
+                            quantity = item.ownedQuantity.takeIf { it > 0 },
+                            onCardClick = {
+                                val zoomUrl = item.imageUriNormal ?: item.imageUriSmall
+                                val onFallback: () -> Unit = {
+                                    if (!zoomUrl.isNullOrBlank()) {
+                                        fallbackZoomCard = zoomUrl to rec.name
+                                    }
+                                }
+                                if (onInspectCardList != null) {
+                                    onInspectCardList(navItems, cardIdx, onFallback)
+                                } else if (!scryId.isNullOrBlank()) {
+                                    onInspectCard(scryId)
+                                } else {
+                                    onFallback()
+                                }
+                            },
+                            onCopyName = { onCopyCardName(rec.name) },
+                            onIncrement = if (canAdd) {
+                                { onAddRecommendedCard(scryId, oraId) }
+                            } else {
+                                null
+                            },
+                            compactTile = isCompactTile,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    repeat(gridCols - rowCards.size) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
         } else {
             itemsIndexed(
                 items = visibleCards,
                 key = { idx, item -> "${item.sectionKey}:${item.recommendation.name}:$idx" },
-            ) { _, item ->
+            ) { cardIdx, item ->
                 val alreadyInDeck = (item.oracleId != null && item.oracleId in inDeckOracleIds) ||
                     CommanderBracketKnowledge.normalizeCardName(item.recommendation.name) in inDeckNormNames
                 EdhrecRecommendationRow(
@@ -321,14 +423,22 @@ fun EdhrecSuggestionsTab(
                     onInspect = {
                         val scryId = item.scryfallId
                         val zoomUrl = item.imageUriNormal ?: item.imageUriSmall
-                        if (!scryId.isNullOrBlank()) {
+                        val onFallback: () -> Unit = {
+                            if (!zoomUrl.isNullOrBlank()) {
+                                fallbackZoomCard = zoomUrl to item.recommendation.name
+                            }
+                        }
+                        if (onInspectCardList != null) {
+                            onInspectCardList(navItems, cardIdx, onFallback)
+                        } else if (!scryId.isNullOrBlank()) {
                             onInspectCard(scryId)
-                        } else if (!zoomUrl.isNullOrBlank()) {
-                            fallbackZoomCard = zoomUrl to item.recommendation.name
+                        } else {
+                            onFallback()
                         }
                     },
                 )
             }
+        }
         }
     }
 
@@ -362,15 +472,16 @@ private fun EdhrecRecommendationRow(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
-            CardThumbnail(
-                imageUrl = item.imageUriSmall ?: item.imageUriNormal,
+            CardArtThumbnail(
+                artCropUrl = item.imageUriArtCrop,
+                fallbackUrl = item.imageUriNormal ?: item.imageUriSmall,
                 contentDescription = rec.name,
-                cornerRadius = 5.dp,
                 modifier = Modifier
-                    .width(40.dp)
+                    .width(84.dp)
+                    .height(60.dp)
                     .clickable(onClick = onInspect),
             )
 

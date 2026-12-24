@@ -15,6 +15,7 @@ import com.mtgmanager.core.model.tr
 import com.mtgmanager.core.model.AppUpdateUiState
 import com.mtgmanager.core.model.AppVersionComparator
 import com.mtgmanager.core.model.BinderType
+import com.mtgmanager.core.model.BracketReferenceCard
 import com.mtgmanager.core.model.BracketReferenceSnapshot
 import com.mtgmanager.core.model.BuildCollectionDeckPlan
 import com.mtgmanager.core.model.CardCondition
@@ -40,6 +41,7 @@ import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.DeckBoard
 import com.mtgmanager.core.model.DeckCardSearchHit
 import com.mtgmanager.core.model.DeckCardView
+import com.mtgmanager.core.model.DeckComboModel
 import com.mtgmanager.core.model.DeckInCollectionGuardException
 import com.mtgmanager.core.model.DeckLegalityAlertModel
 import com.mtgmanager.core.model.DeckOwnershipAnalyzer
@@ -149,13 +151,25 @@ data class CardScannerState(
         get() = stagedItems.filter { it.isSelected }.sumOf { it.quantity }
 }
 
+data class CardInspectorNavItem(
+    val origin: CardInspectorOrigin,
+    val entryId: String,
+    val scryfallId: String? = null,
+    val cardName: String? = null,
+)
+
 data class CardInspectorState(
     val origin: CardInspectorOrigin,
     val entryId: String,
     val scryfallId: String,
     val detail: CatalogCardDetail? = null,
     val isLoading: Boolean = true,
-)
+    val siblingItems: List<CardInspectorNavItem> = emptyList(),
+    val currentIndex: Int = -1,
+) {
+    val hasPrevious: Boolean get() = currentIndex > 0 && siblingItems.size > 1
+    val hasNext: Boolean get() = currentIndex in 0 until (siblingItems.size - 1)
+}
 
 data class AppUiState(
     val currentDestination: AppDestination = AppDestination.HOME,
@@ -229,6 +243,7 @@ data class AppUiState(
     val pendingBuildCollectionDeckPlan: BuildCollectionDeckPlan? = null,
     val pendingCollectionDeckDiff: CollectionDeckDiff? = null,
     val pendingDisassembleDeckId: String? = null,
+    val pendingDisassembleDeleteAfter: Boolean = false,
     val isCollectionDeckBusy: Boolean = false,
     // Commander Bracket & Spellbook Combo Analysis (per deckId)
     val deckBracketAnalyses: Map<String, CommanderDeckAnalysis> = emptyMap(),
@@ -661,17 +676,25 @@ class AppStateHolder(
             )
         }
         scope.launch(Dispatchers.IO) {
+            val initialSnapshot = _uiState.value.bracketReference
+            if (initialSnapshot.gameChangers.any { it.imageUriArtCrop.isNullOrBlank() }) {
+                val quickEnriched = enrichBracketReferenceSnapshot(initialSnapshot)
+                if (quickEnriched != initialSnapshot) {
+                    _uiState.update { it.copy(bracketReference = quickEnriched) }
+                }
+            }
             val result = client.fetchLiveSnapshot(currentEpochMillis())
             result.fold(
                 onSuccess = { snapshot ->
+                    val enriched = enrichBracketReferenceSnapshot(snapshot)
                     _uiState.update {
                         it.copy(
-                            bracketReference = snapshot,
+                            bracketReference = enriched,
                             isBracketReferenceLoading = false,
                         )
                     }
                     if (showToastOnComplete) {
-                        val diffCount = snapshot.addedGameChangersLive.size + snapshot.removedGameChangersLive.size
+                        val diffCount = enriched.addedGameChangersLive.size + enriched.removedGameChangersLive.size
                         val msg = if (diffCount > 0) {
                             tr(
                                 "Liste Bracket aggiornate da Scryfall live: rilevate $diffCount variazioni Game Changers rispetto al ${CommanderBracketKnowledge.RULES_UPDATED_DATE_IT}.",
@@ -679,8 +702,8 @@ class AppStateHolder(
                             )
                         } else {
                             tr(
-                                "Liste Bracket aggiornate da Scryfall live (${snapshot.gameChangers.size} Game Changers, ${snapshot.massLandDenial.size} MLD, ${snapshot.commanderBanned.size} bandite). Allineato a WotC CFP ${CommanderBracketKnowledge.RULES_UPDATED_DATE_IT}.",
-                                "Bracket lists updated from live Scryfall (${snapshot.gameChangers.size} Game Changers, ${snapshot.massLandDenial.size} MLD, ${snapshot.commanderBanned.size} banned). Aligned with WotC CFP ${CommanderBracketKnowledge.RULES_UPDATED_DATE_EN}.",
+                                "Liste Bracket aggiornate da Scryfall live (${enriched.gameChangers.size} Game Changers, ${enriched.massLandDenial.size} MLD, ${enriched.commanderBanned.size} bandite). Allineato a WotC CFP ${CommanderBracketKnowledge.RULES_UPDATED_DATE_IT}.",
+                                "Bracket lists updated from live Scryfall (${enriched.gameChangers.size} Game Changers, ${enriched.massLandDenial.size} MLD, ${enriched.commanderBanned.size} banned). Aligned with WotC CFP ${CommanderBracketKnowledge.RULES_UPDATED_DATE_EN}.",
                             )
                         }
                         showBannerMessage(msg)
@@ -691,15 +714,71 @@ class AppStateHolder(
                         "Connessione a Scryfall non disponibile",
                         "Scryfall connection unavailable",
                     )
+                    val fallbackEnriched = enrichBracketReferenceSnapshot(_uiState.value.bracketReference)
                     _uiState.update {
                         it.copy(
-                            bracketReference = it.bracketReference.copy(errorMessage = errMsg),
+                            bracketReference = fallbackEnriched.copy(errorMessage = errMsg),
                             isBracketReferenceLoading = false,
                         )
                     }
                 },
             )
         }
+    }
+
+    private suspend fun enrichBracketReferenceSnapshot(snapshot: BracketReferenceSnapshot): BracketReferenceSnapshot {
+        val allCards = snapshot.gameChangers +
+            snapshot.permanentFastMana +
+            snapshot.massLandDenial +
+            snapshot.extraTurns +
+            snapshot.commanderBanned +
+            snapshot.nonlandTutors
+        val namesToResolve = allCards
+            .filter {
+                it.imageUriArtCrop.isNullOrBlank() ||
+                    it.imageUriNormal.isNullOrBlank() ||
+                    it.manaCost.isNullOrBlank() ||
+                    it.typeLine.isNullOrBlank()
+            }
+            .map { it.name.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        if (namesToResolve.isEmpty()) return snapshot
+
+        val s = _uiState.value
+        val catRepo = catalogRepository ?: return snapshot
+        val lookups = runCatching {
+            catRepo.resolveCardsByOracleOrName(
+                cards = namesToResolve.map { null to it },
+                store = s.priceStore,
+                metric = s.priceMetric,
+                displayCurrency = s.displayCurrency,
+            )
+        }.getOrDefault(emptyMap())
+        if (lookups.isEmpty()) return snapshot
+
+        fun List<BracketReferenceCard>.enrich(): List<BracketReferenceCard> = map { card ->
+            val lookup = lookups[card.name.trim().lowercase()]
+                ?: lookups[card.name.substringBefore(" // ").trim().lowercase()]
+                ?: return@map card
+            card.copy(
+                manaCost = card.manaCost?.takeIf { it.isNotBlank() } ?: lookup.manaCost,
+                typeLine = card.typeLine?.takeIf { it.isNotBlank() } ?: lookup.typeLine,
+                imageUriSmall = card.imageUriSmall?.takeIf { it.isNotBlank() } ?: lookup.imageUriSmall,
+                imageUriNormal = card.imageUriNormal?.takeIf { it.isNotBlank() } ?: lookup.imageUriNormal,
+                imageUriArtCrop = card.imageUriArtCrop?.takeIf { it.isNotBlank() } ?: lookup.imageUriArtCrop,
+                scryfallId = card.scryfallId?.takeIf { it.isNotBlank() } ?: lookup.scryfallId,
+            )
+        }
+
+        return snapshot.copy(
+            gameChangers = snapshot.gameChangers.enrich(),
+            permanentFastMana = snapshot.permanentFastMana.enrich(),
+            massLandDenial = snapshot.massLandDenial.enrich(),
+            extraTurns = snapshot.extraTurns.enrich(),
+            commanderBanned = snapshot.commanderBanned.enrich(),
+            nonlandTutors = snapshot.nonlandTutors.enrich(),
+        )
     }
 
     fun updateThemeMode(mode: AppThemeMode) {
@@ -1418,6 +1497,20 @@ class AppStateHolder(
         }
     }
 
+    fun updateDeckCover(deckId: String, coverScryfallId: String?) {
+        val repo = deckRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            repo.updateDeckCover(deckId, coverScryfallId)
+            showBannerMessage(
+                if (coverScryfallId == null) {
+                    tr("Copertina automatica ripristinata.", "Automatic cover restored.")
+                } else {
+                    tr("Immagine di copertina aggiornata!", "Deck cover art updated!")
+                },
+            )
+        }
+    }
+
     fun deleteDeck(deckId: String) {
         val repo = deckRepository ?: return
         scope.launch(Dispatchers.IO) {
@@ -1427,7 +1520,7 @@ class AppStateHolder(
                     selectDeck(null)
                 }
             } catch (guard: DeckInCollectionGuardException) {
-                showBannerMessage(guard.message ?: tr("Smonta prima il mazzo dalla collezione.", "Disassemble the deck from collection first."))
+                openDisassembleCollectionDeck(deckId, deleteDeckAfter = true)
             }
         }
     }
@@ -1531,46 +1624,88 @@ class AppStateHolder(
         }
     }
 
-    fun openDisassembleCollectionDeck(deckId: String) {
-        _uiState.update { it.copy(pendingDisassembleDeckId = deckId) }
+    fun openDisassembleCollectionDeck(deckId: String, deleteDeckAfter: Boolean = false) {
+        _uiState.update {
+            it.copy(
+                pendingDisassembleDeckId = deckId,
+                pendingDisassembleDeleteAfter = deleteDeckAfter,
+            )
+        }
     }
 
     fun dismissDisassembleCollectionDeck() {
-        _uiState.update { it.copy(pendingDisassembleDeckId = null) }
+        _uiState.update {
+            it.copy(
+                pendingDisassembleDeckId = null,
+                pendingDisassembleDeleteAfter = false,
+            )
+        }
     }
 
     fun confirmDisassembleCollectionDeck(
         deckId: String,
         mode: DisassembleDeckMode,
         targetBinderId: String? = null,
+        deleteDeckAfter: Boolean = false,
     ) {
         val repo = collectionRepository ?: return
-        _uiState.update { it.copy(pendingDisassembleDeckId = null, isCollectionDeckBusy = true) }
+        _uiState.update {
+            it.copy(
+                pendingDisassembleDeckId = null,
+                pendingDisassembleDeleteAfter = false,
+                isCollectionDeckBusy = true,
+            )
+        }
         scope.launch(Dispatchers.IO) {
             val movedCards = repo.disassembleCollectionDeck(
                 deckId = deckId,
                 mode = mode,
                 fallbackOrTargetBinderId = targetBinderId,
             )
+            if (deleteDeckAfter) {
+                deckRepository?.deleteDeck(deckId)
+                if (_uiState.value.selectedDeckId == deckId) {
+                    withContext(Dispatchers.Main.immediate) {
+                        selectDeck(null)
+                    }
+                }
+            }
             val s = _uiState.value
             repo.recordDailyValuationSnapshots(s.priceStore, s.priceMetric, s.displayCurrency)
             val currentSelectedBinder = s.collectionOverview.binders.firstOrNull { it.binder.id == s.selectedBinderId }
             if (currentSelectedBinder?.binder?.linkedDeckId == deckId) {
                 selectBinder(null)
             }
-            val msg = when (mode) {
-                DisassembleDeckMode.RETURN_TO_SOURCE_BINDERS -> tr(
-                    "Mazzo smontato: $movedCards carte restituite ai raccoglitori di origine.",
-                    "Deck disassembled: $movedCards cards returned to source binders.",
-                )
-                DisassembleDeckMode.MOVE_ALL_TO_BINDER -> tr(
-                    "Mazzo smontato: $movedCards carte spostate nel raccoglitore scelto.",
-                    "Deck disassembled: $movedCards cards moved to the selected binder.",
-                )
-                DisassembleDeckMode.DELETE_FROM_COLLECTION -> tr(
-                    "Mazzo smontato e $movedCards carte rimosse dalla collezione.",
-                    "Deck disassembled and $movedCards cards removed from collection.",
-                )
+            val msg = if (deleteDeckAfter) {
+                when (mode) {
+                    DisassembleDeckMode.RETURN_TO_SOURCE_BINDERS -> tr(
+                        "Mazzo smontato ed eliminato: $movedCards carte restituite ai raccoglitori di origine.",
+                        "Deck disassembled & deleted: $movedCards cards returned to source binders.",
+                    )
+                    DisassembleDeckMode.MOVE_ALL_TO_BINDER -> tr(
+                        "Mazzo smontato ed eliminato: $movedCards carte spostate nel raccoglitore scelto.",
+                        "Deck disassembled & deleted: $movedCards cards moved to the selected binder.",
+                    )
+                    DisassembleDeckMode.DELETE_FROM_COLLECTION -> tr(
+                        "Mazzo smontato, eliminato e $movedCards carte rimosse dalla collezione.",
+                        "Deck disassembled, deleted, and $movedCards cards removed from collection.",
+                    )
+                }
+            } else {
+                when (mode) {
+                    DisassembleDeckMode.RETURN_TO_SOURCE_BINDERS -> tr(
+                        "Mazzo smontato: $movedCards carte restituite ai raccoglitori di origine.",
+                        "Deck disassembled: $movedCards cards returned to source binders.",
+                    )
+                    DisassembleDeckMode.MOVE_ALL_TO_BINDER -> tr(
+                        "Mazzo smontato: $movedCards carte spostate nel raccoglitore scelto.",
+                        "Deck disassembled: $movedCards cards moved to the selected binder.",
+                    )
+                    DisassembleDeckMode.DELETE_FROM_COLLECTION -> tr(
+                        "Mazzo smontato e $movedCards carte rimosse dalla collezione.",
+                        "Deck disassembled and $movedCards cards removed from collection.",
+                    )
+                }
             }
             _uiState.update {
                 it.copy(
@@ -2310,6 +2445,165 @@ class AppStateHolder(
         }
     }
 
+    fun openCardInspectorFromList(
+        items: List<CardInspectorNavItem>,
+        index: Int,
+        onFallbackNotFound: (() -> Unit)? = null,
+    ) {
+        if (items.isEmpty() || index !in items.indices) return
+        loadInspectorItemAt(
+            items = items,
+            index = index,
+            keepExistingDetail = false,
+            onFallbackNotFound = onFallbackNotFound,
+        )
+    }
+
+    fun stepCardInspector(delta: Int) {
+        val current = _uiState.value.cardInspector ?: return
+        if (current.siblingItems.size <= 1 || delta == 0) return
+        val nextIndex = current.currentIndex + delta
+        if (nextIndex !in current.siblingItems.indices) return
+        loadInspectorItemAt(
+            items = current.siblingItems,
+            index = nextIndex,
+            keepExistingDetail = true,
+            stepDirectionOnMissing = if (delta >= 0) 1 else -1,
+        )
+    }
+
+    private fun loadInspectorItemAt(
+        items: List<CardInspectorNavItem>,
+        index: Int,
+        keepExistingDetail: Boolean,
+        stepDirectionOnMissing: Int = 0,
+        onFallbackNotFound: (() -> Unit)? = null,
+    ) {
+        val target = items[index]
+        _uiState.update { state ->
+            state.copy(
+                cardInspector = CardInspectorState(
+                    origin = target.origin,
+                    entryId = target.entryId,
+                    scryfallId = target.scryfallId.orEmpty(),
+                    detail = if (keepExistingDetail) state.cardInspector?.detail else null,
+                    isLoading = true,
+                    siblingItems = items,
+                    currentIndex = index,
+                ),
+            )
+        }
+        val catRepo = catalogRepository ?: run {
+            if (stepDirectionOnMissing == 0) {
+                _uiState.update { state ->
+                    val cur = state.cardInspector
+                    if (cur != null && cur.currentIndex == index && cur.entryId == target.entryId) {
+                        state.copy(cardInspector = null)
+                    } else {
+                        state
+                    }
+                }
+                onFallbackNotFound?.invoke()
+            } else {
+                _uiState.update { state ->
+                    val cur = state.cardInspector
+                    if (cur != null && cur.currentIndex == index && cur.entryId == target.entryId) {
+                        state.copy(cardInspector = cur.copy(isLoading = false))
+                    } else {
+                        state
+                    }
+                }
+            }
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            val s = _uiState.value
+            val resolvedScryfallId = target.scryfallId?.takeIf { it.isNotBlank() }
+                ?: target.cardName?.takeIf { it.isNotBlank() }?.let { rawName ->
+                    val norm = CommanderBracketKnowledge.normalizeCardName(rawName)
+                    val inDeck = s.selectedDeckCards.firstOrNull {
+                        CommanderBracketKnowledge.normalizeCardName(it.cardName) == norm
+                    }
+                    if (inDeck != null) {
+                        inDeck.entry.scryfallId
+                    } else {
+                        val resolved = runCatching {
+                            catRepo.resolveCardsByOracleOrName(
+                                cards = listOf(null to rawName),
+                                store = s.priceStore,
+                                metric = s.priceMetric,
+                                displayCurrency = s.displayCurrency,
+                            )
+                        }.getOrDefault(emptyMap())
+                        (resolved[rawName.trim().lowercase()] ?: resolved[norm])?.scryfallId
+                    }
+                }
+
+            if (resolvedScryfallId.isNullOrBlank()) {
+                if (stepDirectionOnMissing != 0) {
+                    val skipIndex = index + stepDirectionOnMissing
+                    if (skipIndex in items.indices) {
+                        loadInspectorItemAt(
+                            items = items,
+                            index = skipIndex,
+                            keepExistingDetail = true,
+                            stepDirectionOnMissing = stepDirectionOnMissing,
+                        )
+                    } else {
+                        _uiState.update { state ->
+                            val cur = state.cardInspector
+                            if (cur != null && cur.currentIndex == index && cur.entryId == target.entryId) {
+                                state.copy(cardInspector = cur.copy(isLoading = false))
+                            } else {
+                                state
+                            }
+                        }
+                    }
+                } else {
+                    _uiState.update { state ->
+                        val cur = state.cardInspector
+                        if (cur != null && cur.currentIndex == index && cur.entryId == target.entryId) {
+                            state.copy(cardInspector = null)
+                        } else {
+                            state
+                        }
+                    }
+                    onFallbackNotFound?.invoke()
+                }
+                return@launch
+            }
+
+            val detail = catRepo.getCardDetail(
+                scryfallId = resolvedScryfallId,
+                store = s.priceStore,
+                metric = s.priceMetric,
+                displayCurrency = s.displayCurrency,
+            )
+            _uiState.update { state ->
+                val cur = state.cardInspector
+                if (cur != null && cur.currentIndex == index && cur.entryId == target.entryId) {
+                    val updatedItems = if (index in cur.siblingItems.indices && cur.siblingItems[index].scryfallId != resolvedScryfallId) {
+                        cur.siblingItems.toMutableList().apply {
+                            this[index] = this[index].copy(scryfallId = resolvedScryfallId)
+                        }
+                    } else {
+                        cur.siblingItems
+                    }
+                    state.copy(
+                        cardInspector = cur.copy(
+                            scryfallId = resolvedScryfallId,
+                            detail = detail,
+                            isLoading = false,
+                            siblingItems = updatedItems,
+                        ),
+                    )
+                } else {
+                    state
+                }
+            }
+        }
+    }
+
     fun closeCardInspector() {
         _uiState.update { it.copy(cardInspector = null) }
     }
@@ -2340,11 +2634,19 @@ class AppStateHolder(
             }
 
             _uiState.update { state ->
+                val updatedItems = if (current.currentIndex in current.siblingItems.indices) {
+                    current.siblingItems.toMutableList().apply {
+                        this[current.currentIndex] = this[current.currentIndex].copy(scryfallId = newDetail.scryfallId)
+                    }
+                } else {
+                    current.siblingItems
+                }
                 state.copy(
                     cardInspector = current.copy(
                         scryfallId = newDetail.scryfallId,
                         detail = newDetail,
                         isLoading = false,
+                        siblingItems = updatedItems,
                     ),
                     importStatusBanner = if (current.origin == CardInspectorOrigin.PREVIEW) {
                         state.importStatusBanner
@@ -2623,6 +2925,7 @@ class AppStateHolder(
                     setCode = meta?.setCode,
                     imageUriSmall = meta?.imageUriSmall,
                     imageUriNormal = meta?.imageUriNormal,
+                    imageUriArtCrop = meta?.imageUriArtCrop,
                     unitPrice = meta?.priceForFinish(CardFinish.NONFOIL),
                     priceCurrency = meta?.priceCurrency ?: currency,
                     ownedQuantity = meta?.oracleId?.let { ownedByOracle[it] } ?: 0,
@@ -2694,10 +2997,11 @@ class AppStateHolder(
             )
             result.fold(
                 onSuccess = { online ->
+                    val enrichedOnline = enrichDeckAnalysisComboArtCrops(online)
                     deckOnlineAnalysisFingerprints[deckId] = fingerprint
                     _uiState.update { state ->
                         state.copy(
-                            deckBracketAnalyses = state.deckBracketAnalyses + (deckId to online),
+                            deckBracketAnalyses = state.deckBracketAnalyses + (deckId to enrichedOnline),
                             deckAnalysisLoadingIds = state.deckAnalysisLoadingIds - deckId,
                         )
                     }
@@ -2718,6 +3022,52 @@ class AppStateHolder(
                 },
             )
         }
+    }
+
+    private suspend fun enrichDeckAnalysisComboArtCrops(analysis: CommanderDeckAnalysis): CommanderDeckAnalysis {
+        val catRepo = catalogRepository ?: return analysis
+        val allCombos = analysis.includedCombos + analysis.almostIncludedCombos
+        val missingNames = allCombos
+            .flatMap { combo ->
+                combo.cardNames.filter { name -> combo.cardArtCropUrls[name].isNullOrBlank() }
+            }
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        if (missingNames.isEmpty()) return analysis
+
+        val s = _uiState.value
+        val lookups = runCatching {
+            catRepo.resolveCardsByOracleOrName(
+                cards = missingNames.map { null to it },
+                store = s.priceStore,
+                metric = s.priceMetric,
+                displayCurrency = s.displayCurrency,
+            )
+        }.getOrDefault(emptyMap())
+        if (lookups.isEmpty()) return analysis
+
+        fun DeckComboModel.enrich(): DeckComboModel {
+            val updatedArt = cardArtCropUrls.toMutableMap()
+            val updatedImages = cardImageUrls.toMutableMap()
+            cardNames.forEach { name ->
+                val lookup = lookups[name.trim().lowercase()]
+                    ?: lookups[name.substringBefore(" // ").trim().lowercase()]
+                    ?: return@forEach
+                if (updatedArt[name].isNullOrBlank() && !lookup.imageUriArtCrop.isNullOrBlank()) {
+                    updatedArt[name] = lookup.imageUriArtCrop
+                }
+                if (updatedImages[name].isNullOrBlank()) {
+                    updatedImages[name] = lookup.imageUriNormal ?: lookup.imageUriSmall
+                }
+            }
+            return copy(cardArtCropUrls = updatedArt, cardImageUrls = updatedImages)
+        }
+
+        return analysis.copy(
+            includedCombos = analysis.includedCombos.map { it.enrich() },
+            almostIncludedCombos = analysis.almostIncludedCombos.map { it.enrich() },
+        )
     }
 
     private fun loadAvailableSets() {

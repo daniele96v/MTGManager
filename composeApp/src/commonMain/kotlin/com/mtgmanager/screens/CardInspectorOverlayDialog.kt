@@ -2,6 +2,7 @@ package com.mtgmanager.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,10 +21,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
@@ -42,12 +46,21 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,6 +103,8 @@ fun CardInspectorOverlayDialog(
     deckCardEntry: DeckCardRecord?,
     deckCardView: DeckCardView? = null,
     onQuickAddDeckCardToCollection: (() -> Unit)? = null,
+    isCurrentDeckCover: Boolean = false,
+    onSetAsDeckCover: (() -> Unit)? = null,
     collectionEntry: CollectionEntryRecord?,
     activeStore: PriceStore,
     priceMetric: PriceMetric,
@@ -103,34 +118,106 @@ fun CardInspectorOverlayDialog(
     onAdjustDeckProxyQuantity: (delta: Int) -> Unit = {},
     onChangeDeckBoard: (DeckBoard) -> Unit,
     onUpdateCollectionEntry: (CollectionEntryRecord) -> Unit,
+    hasPrevious: Boolean = false,
+    hasNext: Boolean = false,
+    positionLabel: String? = null,
+    onNavigatePrevious: () -> Unit = {},
+    onNavigateNext: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     var faceIndex by remember(card?.scryfallId) { mutableStateOf(0) }
     var zoomUrl by remember(card?.scryfallId) { mutableStateOf<String?>(null) }
+    val focusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        runCatching { focusRequester.requestFocus() }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        BoxWithConstraints(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
-                .padding(horizontal = 24.dp, vertical = 20.dp)
-                .widthIn(max = 980.dp)
-                .fillMaxWidth(0.94f)
-                .heightIn(max = 760.dp),
+                .fillMaxSize()
+                .focusRequester(focusRequester)
+                .focusable()
+                .onPreviewKeyEvent { event ->
+                    if (zoomUrl == null && event.type == KeyEventType.KeyDown) {
+                        when (event.key) {
+                            Key.DirectionLeft -> if (hasPrevious) {
+                                onNavigatePrevious()
+                                true
+                            } else {
+                                false
+                            }
+                            Key.DirectionRight -> if (hasNext) {
+                                onNavigateNext()
+                                true
+                            } else {
+                                false
+                            }
+                            Key.Escape -> {
+                                onDismiss()
+                                true
+                            }
+                            else -> false
+                        }
+                    } else {
+                        false
+                    }
+                },
         ) {
-            if (isLoading || card == null) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.fillMaxWidth().padding(48.dp),
-                ) {
-                    CircularProgressIndicator()
+            val showSideArrows = positionLabel != null && maxWidth >= 780.dp
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .padding(horizontal = if (showSideArrows) 16.dp else 24.dp, vertical = 20.dp),
+            ) {
+                if (showSideArrows) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .size(44.dp)
+                            .alpha(if (hasPrevious) 1f else 0.32f),
+                    ) {
+                        IconButton(
+                            onClick = onNavigatePrevious,
+                            enabled = hasPrevious,
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
+                                contentDescription = t("Carta precedente", "Previous card"),
+                                modifier = Modifier.size(26.dp),
+                            )
+                        }
+                    }
                 }
-            } else {
+
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .widthIn(max = 980.dp)
+                        .fillMaxWidth(if (showSideArrows) 1f else 0.94f)
+                        .heightIn(max = 760.dp),
+                ) {
+                    if (card == null) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.fillMaxWidth().padding(48.dp),
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    } else {
                 val frontFace = card.faces.getOrNull(0)
                 val backFace = card.faces.getOrNull(1)
                 val activeFace = card.faces.getOrNull(faceIndex)
@@ -185,6 +272,56 @@ fun CardInspectorOverlayDialog(
                                 )
                             }
                             ColorIdentityRow(colorIdentityMask = card.colorIdentityMask, pipSize = 18.dp)
+                        }
+                        if (positionLabel != null) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.padding(end = 6.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                                ) {
+                                    IconButton(
+                                        onClick = onNavigatePrevious,
+                                        enabled = hasPrevious,
+                                        modifier = Modifier.size(28.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
+                                            contentDescription = t("Carta precedente", "Previous card"),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                    if (isLoading) {
+                                        CircularProgressIndicator(
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(13.dp),
+                                        )
+                                    }
+                                    Text(
+                                        text = positionLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 4.dp),
+                                    )
+                                    IconButton(
+                                        onClick = onNavigateNext,
+                                        enabled = hasNext,
+                                        modifier = Modifier.size(28.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                            contentDescription = t("Carta successiva", "Next card"),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
                         }
                         IconButton(onClick = onDismiss) {
                             Icon(Icons.Outlined.Close, contentDescription = t("Chiudi", "Close"))
@@ -274,6 +411,28 @@ fun CardInspectorOverlayDialog(
                                                         Spacer(modifier = Modifier.size(6.dp))
                                                         Text(t("+1 in Collezione", "+1 to Collection"))
                                                     }
+                                                }
+                                            }
+                                            if (onSetAsDeckCover != null) {
+                                                androidx.compose.material3.OutlinedButton(
+                                                    onClick = onSetAsDeckCover,
+                                                    enabled = !isCurrentDeckCover,
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (isCurrentDeckCover) Icons.Outlined.Check else Icons.Outlined.Add,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp),
+                                                    )
+                                                    Spacer(modifier = Modifier.size(6.dp))
+                                                    Text(
+                                                        if (isCurrentDeckCover) {
+                                                            t("Copertina del mazzo", "Current deck cover")
+                                                        } else {
+                                                            t("Usa come copertina del mazzo", "Use as deck cover")
+                                                        },
+                                                    )
                                                 }
                                             }
                                             Row(
@@ -685,6 +844,31 @@ fun CardInspectorOverlayDialog(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+                }
+
+                if (showSideArrows) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .size(44.dp)
+                            .alpha(if (hasNext) 1f else 0.32f),
+                    ) {
+                        IconButton(
+                            onClick = onNavigateNext,
+                            enabled = hasNext,
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                contentDescription = t("Carta successiva", "Next card"),
+                                modifier = Modifier.size(26.dp),
+                            )
                         }
                     }
                 }

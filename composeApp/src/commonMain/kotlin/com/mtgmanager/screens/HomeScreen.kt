@@ -68,11 +68,12 @@ import com.mtgmanager.core.model.CollectionOverview
 import com.mtgmanager.core.model.DeckSummary
 import com.mtgmanager.core.model.SetRecord
 import com.mtgmanager.core.model.currentEpochMillis
+import com.mtgmanager.core.ui.components.ArtCropBackdrop
 import com.mtgmanager.core.ui.components.CardThumbnail
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
 import com.mtgmanager.core.ui.theme.MtgTheme
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
@@ -501,32 +502,35 @@ fun HomeScreen(
                                 if (summary.errorCount > 0) ext.bannedFg.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant,
                             ),
                             modifier = Modifier
-                                .width(210.dp)
+                                .width(220.dp)
+                                .height(86.dp)
                                 .clickable { onOpenDeck(summary.deck.id) },
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.padding(10.dp),
-                            ) {
-                                CardThumbnail(
-                                    imageUrl = summary.coverImageUri,
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                ArtCropBackdrop(
+                                    artCropUrl = summary.coverArtCropUri,
+                                    fallbackUrl = summary.coverImageUri,
                                     contentDescription = summary.deck.name,
-                                    cornerRadius = 6.dp,
-                                    modifier = Modifier.width(46.dp),
+                                    modifier = Modifier.matchParentSize(),
                                 )
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Column(
+                                    verticalArrangement = Arrangement.Center,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                ) {
                                     Text(
                                         text = summary.deck.name,
                                         style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
                                         text = "${summary.deck.format.displayName} · $totalCards",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = Color.White.copy(alpha = 0.85f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )

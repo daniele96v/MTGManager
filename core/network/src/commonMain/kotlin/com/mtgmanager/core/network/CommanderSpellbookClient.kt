@@ -40,6 +40,7 @@ internal data class SpellbookCardDto(
     val oracleId: String? = null,
     val imageUriFrontSmall: String? = null,
     val imageUriFrontNormal: String? = null,
+    val imageUriFrontArtCrop: String? = null,
 )
 
 @Serializable
@@ -219,6 +220,9 @@ class CommanderSpellbookClient(
         val localImageByNorm = cards.associate {
             CommanderBracketKnowledge.normalizeCardName(it.cardName) to (it.imageUriSmall ?: it.imageUriNormal)
         }
+        val localArtCropByNorm = cards.associate {
+            CommanderBracketKnowledge.normalizeCardName(it.cardName) to it.imageUriArtCrop
+        }
         val deckNormNames = localImageByNorm.keys
         val commanderNormNames = cards
             .filter { it.entry.board == DeckBoard.COMMANDER }
@@ -241,6 +245,7 @@ class CommanderSpellbookClient(
                     hasEstimate = hasEstimate,
                     commanderNormNames = commanderNormNames,
                     localImageByNorm = localImageByNorm,
+                    localArtCropByNorm = localArtCropByNorm,
                     deckNormNames = deckNormNames,
                     isAlmostIncluded = false,
                 )
@@ -260,6 +265,7 @@ class CommanderSpellbookClient(
                     hasEstimate = hasEstimate,
                     commanderNormNames = commanderNormNames,
                     localImageByNorm = localImageByNorm,
+                    localArtCropByNorm = localArtCropByNorm,
                     deckNormNames = deckNormNames,
                     isAlmostIncluded = true,
                 )
@@ -378,6 +384,7 @@ class CommanderSpellbookClient(
         hasEstimate: Boolean,
         commanderNormNames: Set<String>,
         localImageByNorm: Map<String, String?>,
+        localArtCropByNorm: Map<String, String?>,
         deckNormNames: Set<String>,
         isAlmostIncluded: Boolean,
     ): DeckComboModel {
@@ -389,6 +396,10 @@ class CommanderSpellbookClient(
                     ?: item.card.imageUriFrontSmall
                     ?: item.card.imageUriFrontNormal
                 )
+        }
+        val artCrops = uses.associate { item ->
+            val norm = CommanderBracketKnowledge.normalizeCardName(item.card.name)
+            item.card.name to (localArtCropByNorm[norm] ?: item.card.imageUriFrontArtCrop)
         }
         val missing = if (isAlmostIncluded) {
             names.filter { CommanderBracketKnowledge.normalizeCardName(it) !in deckNormNames }
@@ -415,6 +426,7 @@ class CommanderSpellbookClient(
             id = id,
             cardNames = names,
             cardImageUrls = images,
+            cardArtCropUrls = artCrops,
             manaNeeded = manaNeeded.trim(),
             manaValueNeeded = manaValueNeeded,
             prerequisites = combinedPrereqs,

@@ -425,6 +425,22 @@ fun CardVisualGridTile(
                                 Icon(Icons.Outlined.Add, contentDescription = t("Aumenta", "Increase"), modifier = Modifier.size(14.dp))
                             }
                         }
+                    } else if (onIncrement != null) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .clickable(onClick = onIncrement),
+                        ) {
+                            Icon(
+                                Icons.Outlined.Add,
+                                contentDescription = t("Aggiungi in collezione", "Add to collection"),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
                     }
                 }
             }

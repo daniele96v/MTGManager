@@ -83,6 +83,7 @@ data class DeckCardView(
     val collectorNumber: String,
     val imageUriSmall: String?,
     val imageUriNormal: String?,
+    val imageUriArtCrop: String? = null,
     val unitPrice: Double?,
     val priceCurrency: Currency,
     val legalityStatus: LegalityStatus,

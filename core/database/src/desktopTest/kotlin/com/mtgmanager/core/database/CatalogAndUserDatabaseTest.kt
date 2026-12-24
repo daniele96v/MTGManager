@@ -650,15 +650,15 @@ class CatalogAndUserDatabaseTest {
 
         // Defaults match previous in-memory defaults
         val defaults = settingsRepo.getLocalUiViewPrefs()
-        assertEquals(SavedCardViewMode.LIST, defaults.catalogViewMode)
-        assertEquals(SavedGridSize.SMALL, defaults.catalogGridSize)
+        assertEquals(SavedCardViewMode.GRID, defaults.catalogViewMode)
+        assertEquals(SavedGridSize.MEDIUM, defaults.catalogGridSize)
         assertEquals(SavedCardViewMode.GRID, defaults.collectionViewMode)
         assertEquals(SavedGridSize.MEDIUM, defaults.collectionGridSize)
         assertEquals(SavedCardViewMode.GRID, defaults.deckViewMode)
         assertEquals(SavedGridSize.MEDIUM, defaults.deckGridSize)
 
         val updated = LocalUiViewPrefs(
-            catalogViewMode = SavedCardViewMode.GRID,
+            catalogViewMode = SavedCardViewMode.LIST,
             catalogGridSize = SavedGridSize.LARGE,
             collectionViewMode = SavedCardViewMode.LIST,
             collectionGridSize = SavedGridSize.SMALL,

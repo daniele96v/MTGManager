@@ -418,6 +418,7 @@ class CatalogRepository(
                 colorIdentityMask = row.color_identity_mask.toInt(),
                 imageUriSmall = row.image_uri_small,
                 imageUriNormal = row.image_uri_normal,
+                imageUriArtCrop = row.image_uri_art_crop,
                 primaryPrice = converted.amount,
                 priceCurrency = converted.currency,
             )
@@ -524,6 +525,7 @@ class CatalogRepository(
                     colorIdentityMask = row.color_identity_mask.toInt(),
                     imageUriSmall = row.image_uri_small,
                     imageUriNormal = row.image_uri_normal,
+                    imageUriArtCrop = row.image_uri_art_crop,
                     primaryPrice = converted.amount,
                     priceCurrency = converted.currency,
                 )
@@ -577,6 +579,7 @@ class CatalogRepository(
                     colorIdentityMask = row.color_identity_mask.toInt(),
                     imageUriSmall = row.image_uri_small,
                     imageUriNormal = row.image_uri_normal,
+                    imageUriArtCrop = row.image_uri_art_crop,
                     primaryPrice = converted.amount,
                     priceCurrency = converted.currency,
                 )

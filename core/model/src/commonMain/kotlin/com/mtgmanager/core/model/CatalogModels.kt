@@ -43,8 +43,8 @@ enum class SavedGridSize(val dbKey: String) {
 }
 
 data class LocalUiViewPrefs(
-    val catalogViewMode: SavedCardViewMode = SavedCardViewMode.LIST,
-    val catalogGridSize: SavedGridSize = SavedGridSize.SMALL,
+    val catalogViewMode: SavedCardViewMode = SavedCardViewMode.GRID,
+    val catalogGridSize: SavedGridSize = SavedGridSize.MEDIUM,
     val collectionViewMode: SavedCardViewMode = SavedCardViewMode.GRID,
     val collectionGridSize: SavedGridSize = SavedGridSize.MEDIUM,
     val deckViewMode: SavedCardViewMode = SavedCardViewMode.GRID,
@@ -161,6 +161,7 @@ data class CatalogCardSummary(
     val colorIdentityMask: Int,
     val imageUriSmall: String?,
     val imageUriNormal: String?,
+    val imageUriArtCrop: String? = null,
     val primaryPrice: Double?,
     val priceCurrency: Currency,
 )

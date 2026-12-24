@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,7 +26,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +36,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudDownload
@@ -65,15 +71,27 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -101,6 +119,7 @@ import com.mtgmanager.core.model.PriceStore
 import com.mtgmanager.core.model.SetRecord
 import com.mtgmanager.core.ui.adaptive.LocalWindowWidthClass
 import com.mtgmanager.core.ui.adaptive.MasterDetailLayout
+import com.mtgmanager.core.ui.components.CardArtThumbnail
 import com.mtgmanager.core.ui.components.CardDisplayMode
 import com.mtgmanager.core.ui.components.CardGridSize
 import com.mtgmanager.core.ui.components.CardThumbnail
@@ -148,8 +167,8 @@ fun CatalogScreen(
     onBrowseArtist: (String) -> Unit = {},
     hasCameraScanner: Boolean = false,
     onOpenScanner: () -> Unit = {},
-    displayMode: CardDisplayMode = if (isDesktopTableView) CardDisplayMode.TABLE else CardDisplayMode.LIST,
-    gridSize: CardGridSize = CardGridSize.SMALL,
+    displayMode: CardDisplayMode = if (isDesktopTableView) CardDisplayMode.TABLE else CardDisplayMode.GRID,
+    gridSize: CardGridSize = CardGridSize.MEDIUM,
     onDisplayModeChange: (CardDisplayMode) -> Unit = { mode ->
         onToggleTableView(mode == CardDisplayMode.TABLE)
     },
@@ -173,9 +192,106 @@ fun CatalogScreen(
             null
         }
 
+        val selectedIndex = remember(dbCards, effectiveSelectedId, selectedDbDetail?.oracleId) {
+            val byId = effectiveSelectedId?.let { id -> dbCards.indexOfFirst { it.scryfallId == id } } ?: -1
+            if (byId >= 0) {
+                byId
+            } else {
+                selectedDbDetail?.oracleId?.let { oid -> dbCards.indexOfFirst { it.oracleId == oid } } ?: -1
+            }
+        }
+        val listState = rememberLazyListState()
+        val tableState = rememberLazyListState()
+        val gridState = rememberLazyGridState()
+        val coroutineScope = rememberCoroutineScope()
+        val catalogFocusRequester = remember { FocusRequester() }
+        var isSearchFocused by remember { mutableStateOf(false) }
+
+        LaunchedEffect(Unit) {
+            if (filter.query.isEmpty()) {
+                runCatching { catalogFocusRequester.requestFocus() }
+            }
+        }
+
+        val selectByIndex: (Int, Boolean) -> Unit = { targetIdx, scrollIntoView ->
+            if (dbCards.isNotEmpty()) {
+                val idx = targetIdx.coerceIn(0, dbCards.lastIndex)
+                onCardSelected(dbCards[idx].scryfallId)
+                runCatching { catalogFocusRequester.requestFocus() }
+                if (scrollIntoView) {
+                    coroutineScope.launch {
+                        when {
+                            isVisualGrid -> {
+                                val visible = gridState.layoutInfo.visibleItemsInfo.map { it.index }
+                                if (idx !in visible) gridState.animateScrollToItem(idx)
+                            }
+                            effectiveTableView -> {
+                                val visible = tableState.layoutInfo.visibleItemsInfo.map { it.index }
+                                if (idx !in visible) tableState.animateScrollToItem(idx)
+                            }
+                            else -> {
+                                val visible = listState.layoutInfo.visibleItemsInfo.map { it.index }
+                                if (idx !in visible) listState.animateScrollToItem(idx)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val stepBy: (Int) -> Unit = { delta ->
+            if (dbCards.isNotEmpty()) {
+                val base = if (selectedIndex >= 0) selectedIndex else if (delta > 0) -1 else 1
+                val next = (base + delta).coerceIn(0, dbCards.lastIndex)
+                if (next != selectedIndex) {
+                    selectByIndex(next, true)
+                }
+            }
+        }
+
+        fun currentGridColumns(): Int {
+            val visible = gridState.layoutInfo.visibleItemsInfo
+            if (visible.isEmpty()) return 1
+            val firstY = visible.first().offset.y
+            return visible.count { it.offset.y == firstY }.coerceAtLeast(1)
+        }
+
         MasterDetailLayout(
             hasSelection = selectedCardId != null,
-            masterWeight = if (isDesktopTableView) 0.58f else 0.52f,
+            masterWeight = if (isDesktopTableView) 0.58f else 0.45f,
+            splitKey = "catalog",
+            modifier = Modifier
+                .focusRequester(catalogFocusRequester)
+                .focusable()
+                .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown && !showFiltersDialog && dbCards.isNotEmpty()) {
+                        when (event.key) {
+                            Key.DirectionDown -> {
+                                stepBy(if (isVisualGrid) currentGridColumns() else 1)
+                                true
+                            }
+                            Key.DirectionUp -> {
+                                stepBy(if (isVisualGrid) -currentGridColumns() else -1)
+                                true
+                            }
+                            Key.DirectionRight -> if (!isSearchFocused) {
+                                stepBy(1)
+                                true
+                            } else {
+                                false
+                            }
+                            Key.DirectionLeft -> if (!isSearchFocused) {
+                                stepBy(-1)
+                                true
+                            } else {
+                                false
+                            }
+                            else -> false
+                        }
+                    } else {
+                        false
+                    }
+                },
             masterPane = {
                 Column(
                     modifier = Modifier
@@ -260,7 +376,9 @@ fun CatalogScreen(
                         },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { isSearchFocused = it.isFocused },
                     )
 
                     Spacer(modifier = Modifier.height(6.dp))
@@ -345,6 +463,7 @@ fun CatalogScreen(
                     } else if (isVisualGrid) {
                         val isCompactTile = gridSize.isCompactTile(widthClass)
                         LazyVerticalGrid(
+                            state = gridState,
                             columns = gridSize.toGridCells(widthClass),
                             horizontalArrangement = Arrangement.spacedBy(gridSize.gridHorizontalSpacing(widthClass)),
                             verticalArrangement = Arrangement.spacedBy(gridSize.gridVerticalSpacing(widthClass)),
@@ -359,7 +478,10 @@ fun CatalogScreen(
                                     priceAmount = card.primaryPrice,
                                     priceCurrency = card.priceCurrency,
                                     selected = card.scryfallId == effectiveSelectedId && widthClass.supportsMasterDetail,
-                                    onCardClick = { onCardSelected(card.scryfallId) },
+                                    onCardClick = {
+                                        onCardSelected(card.scryfallId)
+                                        runCatching { catalogFocusRequester.requestFocus() }
+                                    },
                                     onCopyName = { onCopyCardName(card.name) },
                                     compactTile = isCompactTile,
                                 )
@@ -369,6 +491,7 @@ fun CatalogScreen(
                         DesktopCardTableHeader()
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         LazyColumn(
+                            state = tableState,
                             contentPadding = PaddingValues(bottom = 24.dp),
                             modifier = Modifier.weight(1f),
                         ) {
@@ -376,13 +499,17 @@ fun CatalogScreen(
                                 DesktopCardTableRow(
                                     card = card,
                                     selected = card.scryfallId == effectiveSelectedId,
-                                    onClick = { onCardSelected(card.scryfallId) },
+                                    onClick = {
+                                        onCardSelected(card.scryfallId)
+                                        runCatching { catalogFocusRequester.requestFocus() }
+                                    },
                                 )
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                             }
                         }
                     } else {
                         LazyColumn(
+                            state = listState,
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             contentPadding = PaddingValues(bottom = 24.dp),
                             modifier = Modifier.weight(1f),
@@ -393,7 +520,10 @@ fun CatalogScreen(
                                     card = card,
                                     activeStore = activeStore,
                                     selected = isSelected,
-                                    onClick = { onCardSelected(card.scryfallId) },
+                                    onClick = {
+                                        onCardSelected(card.scryfallId)
+                                        runCatching { catalogFocusRequester.requestFocus() }
+                                    },
                                     onCopyName = { onCopyCardName(card.name) },
                                 )
                             }
@@ -420,6 +550,15 @@ fun CatalogScreen(
                         onCopyCardName = onCopyCardName,
                         onBrowseSet = onBrowseSet,
                         onBrowseArtist = onBrowseArtist,
+                        hasPrevious = selectedIndex > 0,
+                        hasNext = selectedIndex in 0 until (dbCards.size - 1),
+                        positionLabel = if (selectedIndex >= 0 && dbCards.size > 1) {
+                            "${selectedIndex + 1} / ${dbCards.size}"
+                        } else {
+                            null
+                        },
+                        onNavigatePrevious = { stepBy(-1) },
+                        onNavigateNext = { stepBy(1) },
                     )
                 } else {
                     Box(
@@ -691,28 +830,35 @@ private fun RealCatalogCardRow(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
-            CardThumbnail(
-                imageUrl = card.imageUriSmall ?: card.imageUriNormal,
+            CardArtThumbnail(
+                artCropUrl = card.imageUriArtCrop,
+                fallbackUrl = card.imageUriNormal ?: card.imageUriSmall,
                 contentDescription = card.name,
-                cornerRadius = 6.dp,
-                modifier = Modifier.width(46.dp),
+                modifier = Modifier
+                    .width(84.dp)
+                    .height(60.dp),
             )
-
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     SelectionContainer(modifier = Modifier.weight(1f, fill = false)) {
                         Text(
                             text = card.name,
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                    }
+                    card.manaCost?.takeIf { it.isNotBlank() }?.let { mc ->
+                        ManaCostRow(manaCost = mc, symbolSize = 14.dp, spacing = 2.dp)
                     }
                     IconButton(onClick = onCopyName, modifier = Modifier.size(22.dp)) {
                         Icon(
@@ -781,6 +927,11 @@ private fun RealCatalogCardDetailPane(
     onCopyCardName: (String) -> Unit,
     onBrowseSet: (String) -> Unit,
     onBrowseArtist: (String) -> Unit,
+    hasPrevious: Boolean = false,
+    hasNext: Boolean = false,
+    positionLabel: String? = null,
+    onNavigatePrevious: () -> Unit = {},
+    onNavigateNext: () -> Unit = {},
 ) {
     var faceIndex by remember(card.scryfallId) { mutableStateOf(0) }
     var zoomImageUrl by remember(card.scryfallId) { mutableStateOf<String?>(null) }
@@ -816,12 +967,65 @@ private fun RealCatalogCardDetailPane(
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (showBackButton) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = t("Indietro", "Back"))
+        if (showBackButton || positionLabel != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (showBackButton) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = t("Indietro", "Back"))
+                        }
+                        Text(t("Scheda Carta", "Card Details"), style = MaterialTheme.typography.titleMedium)
+                    }
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
                 }
-                Text(t("Scheda Carta", "Card Details"), style = MaterialTheme.typography.titleMedium)
+                if (positionLabel != null) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                        ) {
+                            IconButton(
+                                onClick = onNavigatePrevious,
+                                enabled = hasPrevious,
+                                modifier = Modifier.size(28.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
+                                    contentDescription = t("Carta precedente", "Previous card"),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            Text(
+                                text = positionLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                            )
+                            IconButton(
+                                onClick = onNavigateNext,
+                                enabled = hasNext,
+                                modifier = Modifier.size(28.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                    contentDescription = t("Carta successiva", "Next card"),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -1244,6 +1448,8 @@ private fun PreviewCatalogFallback(
 
     MasterDetailLayout(
         hasSelection = selectedCardId != null && effectiveSelectedCard != null,
+        masterWeight = 0.45f,
+        splitKey = "catalog_preview",
         masterPane = {
             Column(
                 modifier = Modifier
