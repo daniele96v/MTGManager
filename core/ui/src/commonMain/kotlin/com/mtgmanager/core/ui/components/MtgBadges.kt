@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mtgmanager.core.model.Currency
+import com.mtgmanager.core.model.DeckCardOwnershipStatus
 import com.mtgmanager.core.model.LegalityStatus
 import com.mtgmanager.core.model.ManaColor
 import com.mtgmanager.core.model.MoneyFormatter
@@ -420,6 +421,40 @@ fun CollectionDeckStatusBadge(
             maxLines = 1,
             softWrap = false,
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+        )
+    }
+}
+
+@Composable
+fun DeckOwnershipStatusBadge(
+    status: DeckCardOwnershipStatus,
+    labelOverride: String? = null,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val ext = MtgTheme.extendedColors
+    val (bg, fg) = when (status) {
+        DeckCardOwnershipStatus.OWNED -> ext.legalBg to ext.legalFg
+        DeckCardOwnershipStatus.SHARED -> ext.restrictedBg to ext.restrictedFg
+        DeckCardOwnershipStatus.MISSING -> ext.bannedBg to ext.bannedFg
+    }
+    val text = labelOverride ?: status.localizedLabel(currentAppLanguage())
+    Surface(
+        shape = RoundedCornerShape(if (compact) 5.dp else 6.dp),
+        color = bg,
+        modifier = modifier,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = fg,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(
+                horizontal = if (compact) 5.dp else 7.dp,
+                vertical = if (compact) 1.5.dp else 2.5.dp,
+            ),
         )
     }
 }

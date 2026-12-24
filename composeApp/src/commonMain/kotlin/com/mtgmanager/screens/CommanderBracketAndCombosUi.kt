@@ -65,6 +65,7 @@ import com.mtgmanager.core.model.CommanderDeckAnalysis
 import com.mtgmanager.core.model.DeckComboModel
 import com.mtgmanager.core.model.MtgFormat
 import com.mtgmanager.core.ui.components.CardThumbnail
+import com.mtgmanager.core.ui.components.CardZoomLightbox
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
 import kotlinx.datetime.TimeZone
@@ -651,8 +652,18 @@ fun DeckCombosTab(
     onRefreshOnline: () -> Unit,
     onOpenBracketDetails: () -> Unit,
     onCopyCardName: (String) -> Unit,
+    onInspectCard: (cardName: String, onNotFound: () -> Unit) -> Unit = { _, _ -> },
 ) {
     var showAlmostIncluded by remember { mutableStateOf(false) }
+    var fallbackZoomCard by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    val handleInspectComboCard: (String, String?) -> Unit = { cardName, imageUrl ->
+        onInspectCard(cardName) {
+            if (!imageUrl.isNullOrBlank()) {
+                fallbackZoomCard = imageUrl to cardName
+            }
+        }
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
@@ -855,7 +866,7 @@ fun DeckCombosTab(
                     items(combosWithCommander, key = { "inc-cmdr-${it.id}" }) { combo ->
                         ComboCardItem(
                             combo = combo,
-                            onCopyCardName = onCopyCardName,
+                            onInspectCard = handleInspectComboCard,
                         )
                     }
                     if (otherIncludedCombos.isNotEmpty()) {
@@ -873,7 +884,7 @@ fun DeckCombosTab(
                         items(otherIncludedCombos, key = { "inc-other-${it.id}" }) { combo ->
                             ComboCardItem(
                                 combo = combo,
-                                onCopyCardName = onCopyCardName,
+                                onInspectCard = handleInspectComboCard,
                             )
                         }
                     }
@@ -890,7 +901,7 @@ fun DeckCombosTab(
                     items(analysis.includedCombos, key = { "inc-${it.id}" }) { combo ->
                         ComboCardItem(
                             combo = combo,
-                            onCopyCardName = onCopyCardName,
+                            onInspectCard = handleInspectComboCard,
                         )
                     }
                 }
@@ -935,12 +946,20 @@ fun DeckCombosTab(
                     items(analysis.almostIncludedCombos, key = { "alm-${it.id}" }) { combo ->
                         ComboCardItem(
                             combo = combo,
-                            onCopyCardName = onCopyCardName,
+                            onInspectCard = handleInspectComboCard,
                         )
                     }
                 }
             }
         }
+    }
+
+    fallbackZoomCard?.let { (url, title) ->
+        CardZoomLightbox(
+            imageUrl = url,
+            cardName = title,
+            onDismiss = { fallbackZoomCard = null },
+        )
     }
 }
 
@@ -973,7 +992,7 @@ private fun ComboMetricChip(label: String, value: String) {
 @Composable
 private fun ComboCardItem(
     combo: DeckComboModel,
-    onCopyCardName: (String) -> Unit,
+    onInspectCard: (cardName: String, imageUrl: String?) -> Unit,
 ) {
     var expanded by remember(combo.id) { mutableStateOf(false) }
 
@@ -1082,13 +1101,14 @@ private fun ComboCardItem(
                 }
             }
 
-            // Cards involved (mini artwork + clickable name to copy)
+            // Cards involved (mini artwork + clickable to open expanded card inspector)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 combo.cardNames.forEach { cardName ->
                     val isMissing = cardName in combo.missingCardNames
+                    val imgUrl = combo.cardImageUrls[cardName]
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = if (isMissing) {
@@ -1100,14 +1120,13 @@ private fun ComboCardItem(
                             1.dp,
                             if (isMissing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant,
                         ),
-                        modifier = Modifier.clickable { onCopyCardName(cardName) },
+                        modifier = Modifier.clickable { onInspectCard(cardName, imgUrl) },
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(7.dp),
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                         ) {
-                            val imgUrl = combo.cardImageUrls[cardName]
                             if (!imgUrl.isNullOrBlank()) {
                                 CardThumbnail(
                                     imageUrl = imgUrl,

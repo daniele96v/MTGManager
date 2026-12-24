@@ -183,4 +183,88 @@ class CardListImportParserTest {
         assertEquals(CardFinish.NONFOIL, result.items[2].finish)
         assertEquals("it", result.items[2].language)
     }
+
+    @Test
+    fun exportsDeckInExactManaBoxTxtFormatAndRoundTrips() {
+        fun cardView(
+            name: String,
+            board: DeckBoard,
+            setCode: String,
+            collectorNumber: String,
+            qty: Int = 1,
+            proxyQty: Int = 0,
+            finish: CardFinish = CardFinish.NONFOIL,
+        ) = DeckCardView(
+            entry = DeckCardRecord(
+                id = "id-$name",
+                deckId = "deck-1",
+                scryfallId = "scry-$name",
+                oracleId = "ora-$name",
+                board = board,
+                quantity = qty,
+                proxyQuantity = proxyQty,
+                finish = finish,
+            ),
+            cardName = name,
+            manaCost = null,
+            cmc = 0.0,
+            typeLine = "Card",
+            colorsMask = 0,
+            colorIdentityMask = 0,
+            setCode = setCode,
+            collectorNumber = collectorNumber,
+            imageUriSmall = null,
+            imageUriNormal = null,
+            unitPrice = null,
+            priceCurrency = Currency.EUR,
+            legalityStatus = LegalityStatus.LEGAL,
+            ownedQuantity = 0,
+        )
+
+        val deck = listOf(
+            cardView("Sol Ring", DeckBoard.MAIN, "tdc", "106", qty = 1),
+            cardView("Teval, the Balanced Scale", DeckBoard.COMMANDER, "tdc", "8", qty = 1),
+            cardView("Cultivate", DeckBoard.MAIN, "f11", "8", qty = 1, finish = CardFinish.FOIL),
+            cardView("Forest", DeckBoard.MAIN, "dft", "289", qty = 0, proxyQty = 3),
+            cardView("Afterlife from the Loam", DeckBoard.MAIN, "tdc", "25", qty = 1, finish = CardFinish.ETCHED),
+            cardView("Rest in Peace", DeckBoard.SIDEBOARD, "rtr", "18", qty = 1),
+            cardView("Rhystic Study", DeckBoard.MAYBEBOARD, "wot", "25", qty = 1),
+            cardView("Lurrus of the Dream-Den", DeckBoard.COMPANION, "iko", "226", qty = 1),
+        )
+
+        val exported = CardListExporter.exportDeckToTxt(deck).replace("\r\n", "\n").trimEnd()
+        val expected = """
+            // COMMANDER
+            1 Teval, the Balanced Scale (TDC) 8
+
+            1 Afterlife from the Loam (TDC) 25 *E*
+            1 Cultivate (F11) 8 *F*
+            3 Forest (DFT) 289
+            1 Sol Ring (TDC) 106
+
+            // SIDEBOARD
+            1 Rest in Peace (RTR) 18
+
+            // MAYBEBOARD
+            1 Rhystic Study (WOT) 25
+
+            // COMPANION
+            1 Lurrus of the Dream-Den (IKO) 226
+        """.trimIndent()
+        assertEquals(expected, exported)
+
+        val parsedBack = CardListImportParser.parse(exported, "Teval.txt")
+        assertEquals(8, parsedBack.items.size)
+        val cmdr = parsedBack.items.single { it.board == DeckBoard.COMMANDER }
+        assertEquals("Teval, the Balanced Scale", cmdr.cardName)
+        assertEquals("tdc", cmdr.setCode)
+        assertEquals("8", cmdr.collectorNumber)
+        assertEquals(4, parsedBack.items.count { it.board == DeckBoard.MAIN })
+        assertEquals(3, parsedBack.items.single { it.cardName == "Forest" }.quantity)
+        assertEquals(CardFinish.FOIL, parsedBack.items.single { it.cardName == "Cultivate" }.finish)
+        assertEquals(CardFinish.ETCHED, parsedBack.items.single { it.cardName == "Afterlife from the Loam" }.finish)
+        assertEquals(1, parsedBack.items.count { it.board == DeckBoard.SIDEBOARD })
+        assertEquals(1, parsedBack.items.count { it.board == DeckBoard.MAYBEBOARD })
+        assertEquals(1, parsedBack.items.count { it.board == DeckBoard.COMPANION })
+    }
 }

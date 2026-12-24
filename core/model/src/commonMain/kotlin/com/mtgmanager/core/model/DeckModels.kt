@@ -87,6 +87,9 @@ data class DeckCardView(
     val priceCurrency: Currency,
     val legalityStatus: LegalityStatus,
     val ownedQuantity: Int,
+    val ownershipStatus: DeckCardOwnershipStatus = DeckCardOwnershipStatus.OWNED,
+    val sharedWithDecks: List<DeckUsageEntry> = emptyList(),
+    val totalDemandAcrossDecks: Int = 0,
 ) {
     /** Proxies contribute 0.0 to economic valuation while real copies use unitPrice. */
     val totalPrice: Double?
@@ -124,6 +127,9 @@ data class DeckSummary(
     val collectionMismatchCount: Int = 0,
     val proxyCount: Int = 0,
     val estimatedBracket: CommanderBracket? = null,
+    val ownedCardCount: Int = 0,
+    val sharedCardCount: Int = 0,
+    val missingCardCount: Int = 0,
 ) {
     val isBuiltInCollection: Boolean
         get() = linkedBinderId != null

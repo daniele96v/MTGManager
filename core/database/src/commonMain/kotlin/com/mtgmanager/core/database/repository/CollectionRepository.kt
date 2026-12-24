@@ -21,9 +21,15 @@ import com.mtgmanager.core.model.DeckCardRecord
 import com.mtgmanager.core.model.DeckCardSourceBucket
 import com.mtgmanager.core.model.DeckCollectionReconciler
 import com.mtgmanager.core.model.DeckInCollectionGuardException
+import com.mtgmanager.core.model.DeckOwnershipAnalyzer
+import com.mtgmanager.core.model.DeckRecord
 import com.mtgmanager.core.model.DisassembleDeckMode
+import com.mtgmanager.core.model.MtgFormat
 import com.mtgmanager.core.model.PriceMetric
 import com.mtgmanager.core.model.PriceStore
+import com.mtgmanager.core.model.SmartShoppingBinderType
+import com.mtgmanager.core.model.SmartShoppingItem
+import com.mtgmanager.core.model.SmartShoppingOverview
 import com.mtgmanager.core.model.ValuationSnapshotRecord
 import com.mtgmanager.core.model.currentEpochMillis
 import com.mtgmanager.core.model.generateUuidV7
@@ -209,6 +215,124 @@ class CollectionRepository(
                 }
                 .sortedBy { it.snapshotDate }
         }
+    }
+
+    /**
+     * Reactive live smart shopping overview split into:
+     * - [SmartShoppingBinderType.MISSING_COMPLETELY]: deck cards with 0 owned copies
+     * - [SmartShoppingBinderType.EXTRA_SHARED_COPIES]: deck cards where owned copies > 0 but < total used across decks
+     */
+    fun observeSmartShoppingOverview(
+        store: PriceStore,
+        metric: PriceMetric,
+        displayCurrency: Currency,
+    ): Flow<SmartShoppingOverview> = combine(
+        queries.selectActiveBinders().asFlow().mapToList(ioDispatcher),
+        queries.selectAllActiveEntries().asFlow().mapToList(ioDispatcher),
+        queries.selectActiveDecks().asFlow().mapToList(ioDispatcher),
+        queries.selectAllActiveDeckCards().asFlow().mapToList(ioDispatcher),
+    ) { binderRows, entryRows, deckRows, deckCardRows ->
+        val binders = binderRows.map { it.toModel() }
+        val entries = entryRows.map { it.toModel() }
+        val decks = deckRows.map { it.toDeckModel() }
+        val deckCards = deckCardRows.map { it.toDeckCardModel() }
+        val currency = if (store == PriceStore.CARDHOARDER) Currency.TIX else displayCurrency
+
+        val ownedByOracle = DeckOwnershipAnalyzer.computeOwnedByOracle(binders, entries)
+        val drafts = DeckOwnershipAnalyzer.computeShoppingDrafts(decks, deckCards, ownedByOracle)
+        if (drafts.isEmpty()) {
+            return@combine SmartShoppingOverview(currency = currency)
+        }
+
+        val lookups = catalogRepository.getCardsMetadataByIds(
+            scryfallIds = drafts.map { it.representativeScryfallId }.distinct(),
+            store = store,
+            metric = metric,
+            displayCurrency = displayCurrency,
+        )
+
+        val items = drafts.map { draft ->
+            val meta = lookups[draft.representativeScryfallId]
+            SmartShoppingItem(
+                oracleId = draft.oracleId,
+                representativeScryfallId = draft.representativeScryfallId,
+                cardName = meta?.name ?: draft.representativeScryfallId,
+                setCode = meta?.setCode ?: "---",
+                collectorNumber = meta?.collectorNumber ?: "",
+                manaCost = meta?.manaCost,
+                typeLine = meta?.typeLine ?: "",
+                imageUriSmall = meta?.imageUriSmall,
+                imageUriNormal = meta?.imageUriNormal,
+                unitPrice = meta?.priceForFinish(CardFinish.NONFOIL),
+                priceCurrency = meta?.priceCurrency ?: currency,
+                ownedQuantity = draft.ownedQuantity,
+                totalUsedAcrossDecks = draft.totalUsedAcrossDecks,
+                shortfallQuantity = draft.shortfallQuantity,
+                usedInDecks = draft.usedInDecks,
+                bucket = draft.bucket,
+            )
+        }.sortedBy { it.cardName.lowercase() }
+
+        SmartShoppingOverview(
+            missingItems = items.filter { it.bucket == SmartShoppingBinderType.MISSING_COMPLETELY },
+            extraSharedItems = items.filter { it.bucket == SmartShoppingBinderType.EXTRA_SHARED_COPIES },
+            currency = currency,
+        )
+    }
+
+    /**
+     * Non-destructive helper that adds missing copies required by [deckId] into [targetBinderId].
+     * NEVER modifies `deck_cards` and NEVER moves or deletes entries from other binders or decks.
+     */
+    suspend fun addMissingDeckCardsToBinder(
+        deckId: String,
+        targetBinderId: String,
+        includeSharedShortfall: Boolean = false,
+    ): Int = withContext(ioDispatcher) {
+        val now = clockMillis()
+        var addedCopies = 0
+
+        userDb.transaction {
+            val activeBinders = queries.selectActiveBinders().executeAsList().map { it.toModel() }
+            val activeEntries = queries.selectAllActiveEntries().executeAsList().map { it.toModel() }
+            val activeDecks = queries.selectActiveDecks().executeAsList().map { it.toDeckModel() }
+            val allDeckCards = queries.selectAllActiveDeckCards().executeAsList().map { it.toDeckCardModel() }
+
+            val targetExists = activeBinders.any { it.id == targetBinderId && it.type.isOwnedContainer }
+            if (!targetExists) return@transaction
+
+            val ownedByOracle = DeckOwnershipAnalyzer.computeOwnedByOracle(activeBinders, activeEntries)
+            val demandByOracle = DeckOwnershipAnalyzer.computeDeckDemandByOracle(activeDecks, allDeckCards)
+            val deckPlayableCards = allDeckCards.filter { it.deckId == deckId && it.board != DeckBoard.MAYBEBOARD }
+            if (deckPlayableCards.isEmpty()) return@transaction
+
+            deckPlayableCards.groupBy { it.oracleId }.forEach { (oracleId, cardsForOracle) ->
+                val deckNeed = cardsForOracle.sumOf { it.totalQuantity }
+                val owned = ownedByOracle[oracleId] ?: 0
+                val totalNeed = demandByOracle[oracleId]?.sumOf { it.quantity } ?: deckNeed
+                val toAdd = if (includeSharedShortfall) {
+                    (totalNeed - owned).coerceAtLeast(0)
+                } else {
+                    (deckNeed - owned).coerceAtLeast(0)
+                }
+                if (toAdd > 0) {
+                    val rep = cardsForOracle.maxByOrNull { it.updatedAt } ?: cardsForOracle.first()
+                    addToCollectionInTx(
+                        AddToCollectionRequest(
+                            binderId = targetBinderId,
+                            scryfallId = rep.scryfallId,
+                            oracleId = oracleId,
+                            quantity = toAdd,
+                            finish = rep.finish,
+                        ),
+                        now = now,
+                    )
+                    addedCopies += toAdd
+                }
+            }
+        }
+
+        addedCopies
     }
 
     suspend fun getOwnedQuantityForOracle(oracleId: String): Int = withContext(ioDispatcher) {
@@ -1096,6 +1220,20 @@ class CollectionRepository(
             purchaseCurrency = purchase_currency?.let(Currency::fromCode),
             purchasedAt = purchased_at,
             notes = notes,
+            createdAt = created_at,
+            updatedAt = updated_at,
+            deletedAt = deleted_at,
+            updatedByDevice = updated_by_device,
+        )
+
+    private fun com.mtgmanager.core.database.user.Decks.toDeckModel(): DeckRecord =
+        DeckRecord(
+            id = id,
+            name = name,
+            format = MtgFormat.fromDbKey(format),
+            description = description,
+            coverScryfallId = cover_scryfall_id,
+            colorIdentityMask = color_identity_mask.toInt(),
             createdAt = created_at,
             updatedAt = updated_at,
             deletedAt = deleted_at,

@@ -111,6 +111,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
+import com.mtgmanager.core.model.BinderSummary
+import com.mtgmanager.core.model.BinderType
 import com.mtgmanager.core.model.CardSortAndGroupEngine
 import com.mtgmanager.core.model.CardSortOption
 import com.mtgmanager.core.model.CatalogCardSummary
@@ -120,6 +122,7 @@ import com.mtgmanager.core.model.CommanderBracketKnowledge
 import com.mtgmanager.core.model.CommanderDeckAnalysis
 import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.DeckBoard
+import com.mtgmanager.core.model.DeckCardOwnershipStatus
 import com.mtgmanager.core.model.DeckCardSearchHit
 import com.mtgmanager.core.model.DeckCardView
 import com.mtgmanager.core.model.DeckGroupByOption
@@ -138,6 +141,7 @@ import com.mtgmanager.core.model.MoneyFormatter
 import com.mtgmanager.core.model.MtgFormat
 import com.mtgmanager.core.model.PriceStore
 import com.mtgmanager.core.model.ResolvedEdhrecRecommendation
+import com.mtgmanager.core.model.SmartShoppingBinderType
 import com.mtgmanager.core.model.ValidationSeverity
 import com.mtgmanager.core.ui.adaptive.LocalWindowWidthClass
 import com.mtgmanager.core.ui.adaptive.MasterDetailLayout
@@ -151,6 +155,7 @@ import com.mtgmanager.core.ui.components.CardVisualGridTile
 import com.mtgmanager.core.ui.components.CollectionDeckStatusBadge
 import com.mtgmanager.core.ui.components.ColorDistributionComparison
 import com.mtgmanager.core.ui.components.ColorIdentityRow
+import com.mtgmanager.core.ui.components.DeckOwnershipStatusBadge
 import com.mtgmanager.core.ui.components.LegalityBadge
 import com.mtgmanager.core.ui.components.ManaCostRow
 import com.mtgmanager.core.ui.components.ManaCurveChart
@@ -218,12 +223,17 @@ fun DecksScreen(
     onOpenImport: () -> Unit,
     onExportSelectedDeck: () -> Unit,
     onInspectDeckCard: (deckCardId: String, scryfallId: String) -> Unit,
+    onInspectPreviewCard: (scryfallId: String) -> Unit = {},
+    onInspectPreviewCardByName: (cardName: String, onNotFound: () -> Unit) -> Unit = { _, _ -> },
     onCopyCardName: (String) -> Unit,
     onCopyRule0Summary: (String) -> Unit = onCopyCardName,
     onOpenBuildCollectionDeck: (deckId: String) -> Unit = {},
     onOpenReconcileCollectionDeck: (deckId: String) -> Unit = {},
     onOpenDisassembleCollectionDeck: (deckId: String) -> Unit = {},
     onOpenLinkedDeckBinder: (binderId: String) -> Unit = {},
+    regularBinders: List<BinderSummary> = emptyList(),
+    onAddMissingDeckCardsToCollection: (deckId: String, targetBinderId: String, includeSharedShortfall: Boolean) -> Unit = { _, _, _ -> },
+    onOpenSmartShoppingBinder: (SmartShoppingBinderType) -> Unit = {},
     hasCameraScanner: Boolean = false,
     onOpenScanner: () -> Unit = {},
     isGridView: Boolean = true,
@@ -247,6 +257,8 @@ fun DecksScreen(
     var showAddCardPicker by remember { mutableStateOf(false) }
     var addCardPickerInitialBoard by remember { mutableStateOf(DeckBoard.MAIN) }
     var showBracketBreakdownDialog by remember { mutableStateOf(false) }
+    var showAddMissingDialog by remember { mutableStateOf(false) }
+    var ownershipFilter by remember(effectiveDeck?.deck?.id) { mutableStateOf<DeckCardOwnershipStatus?>(null) }
     var activeTab by remember(effectiveDeck?.deck?.id) { mutableStateOf(DeckDetailTab.LIST) }
 
     // Ensure Desktop Master-Detail auto-loads cards, Bracket & Combos for the initially displayed deck
@@ -718,30 +730,34 @@ fun DecksScreen(
                                             showAddCardPicker = true
                                         },
                                     )
-                                    if (!effectiveDeck.isBuiltInCollection) {
+                                    if (regularBinders.isNotEmpty() && (effectiveDeck.missingCardCount > 0 || effectiveDeck.sharedCardCount > 0)) {
                                         DropdownMenuItem(
-                                            text = { Text(t("Monta in Collezione", "Build in Collection")) },
+                                            text = { Text(t("Aggiungi mancanti alla collezione", "Add missing cards to collection")) },
                                             leadingIcon = { Icon(Icons.Outlined.CollectionsBookmark, contentDescription = null) },
-                                            enabled = selectedDeckCards.isNotEmpty(),
                                             onClick = {
                                                 showOverflowMenu = false
-                                                onOpenBuildCollectionDeck(effectiveDeck.deck.id)
+                                                showAddMissingDialog = true
                                             },
                                         )
-                                    } else {
-                                        if (effectiveDeck.collectionMismatchCount > 0) {
-                                            DropdownMenuItem(
-                                                text = { Text(t("Riconcilia Collezione", "Reconcile Collection")) },
-                                                leadingIcon = { Icon(Icons.Outlined.Sync, contentDescription = null) },
-                                                onClick = {
-                                                    showOverflowMenu = false
-                                                    onOpenReconcileCollectionDeck(effectiveDeck.deck.id)
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text(t("Vedi lista acquisti", "View shopping list")) },
+                                        leadingIcon = { Icon(Icons.Outlined.CollectionsBookmark, contentDescription = null) },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            onOpenSmartShoppingBinder(
+                                                if (effectiveDeck.missingCardCount > 0) {
+                                                    SmartShoppingBinderType.MISSING_COMPLETELY
+                                                } else {
+                                                    SmartShoppingBinderType.EXTRA_SHARED_COPIES
                                                 },
                                             )
-                                        }
+                                        },
+                                    )
+                                    if (effectiveDeck.isBuiltInCollection) {
                                         effectiveDeck.linkedBinderId?.let { binderId ->
                                             DropdownMenuItem(
-                                                text = { Text(t("Apri in Collezione", "Open in Collection")) },
+                                                text = { Text(t("Apri vecchio contenitore fisico", "Open legacy physical deck")) },
                                                 leadingIcon = { Icon(Icons.Outlined.CollectionsBookmark, contentDescription = null) },
                                                 onClick = {
                                                     showOverflowMenu = false
@@ -750,7 +766,7 @@ fun DecksScreen(
                                             )
                                         }
                                         DropdownMenuItem(
-                                            text = { Text(t("Smonta dalla Collezione", "Disassemble from Collection")) },
+                                            text = { Text(t("Smonta vecchio contenitore fisico", "Disassemble legacy physical deck")) },
                                             leadingIcon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null) },
                                             onClick = {
                                                 showOverflowMenu = false
@@ -842,15 +858,16 @@ fun DecksScreen(
                         }
                     }
 
-                    // Collection Deck Strip: always visible on Desktop; on Mobile only shown if there's a collection mismatch to resolve
-                    val showCollectionStrip = widthClass.supportsMasterDetail || effectiveDeck.collectionMismatchCount > 0
-                    if (showCollectionStrip) Surface(
+                    // Smart Ownership & Bracket Strip (non-destructive: never mutates the decklist)
+                    val showOwnershipStrip = selectedDeckCards.isNotEmpty() || displayedBracket != null
+                    if (showOwnershipStrip) Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = if (widthClass.supportsMasterDetail) 4.dp else 2.dp),
                         shape = RoundedCornerShape(12.dp),
                     ) {
+                        val ext = MtgTheme.extendedColors
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -889,54 +906,88 @@ fun DecksScreen(
                                     )
                                 }
                             }
-                            if (!effectiveDeck.isBuiltInCollection) {
-                                Icon(
-                                    imageVector = Icons.Outlined.CollectionsBookmark,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Text(
-                                    text = t("Solo lista digitale", "Digital list only"),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                FilledTonalButton(
-                                    onClick = { onOpenBuildCollectionDeck(effectiveDeck.deck.id) },
-                                    enabled = selectedDeckCards.isNotEmpty(),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            if (selectedDeckCards.isNotEmpty()) {
+                                @Composable
+                                fun OwnershipFilterPill(
+                                    status: DeckCardOwnershipStatus,
+                                    label: String,
+                                    bg: Color,
+                                    fg: Color,
                                 ) {
-                                    Text(t("Monta in Collezione", "Build in Collection"))
-                                }
-                            } else {
-                                CollectionDeckStatusBadge(mismatchCount = effectiveDeck.collectionMismatchCount)
-                                if (effectiveDeck.proxyCount > 0) {
-                                    ProxyBadge(proxyCount = effectiveDeck.proxyCount)
-                                }
-                                if (effectiveDeck.collectionMismatchCount > 0) {
-                                    Button(
-                                        onClick = { onOpenReconcileCollectionDeck(effectiveDeck.deck.id) },
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    val isSelected = ownershipFilter == status
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = bg,
+                                        border = if (isSelected) BorderStroke(1.5.dp, fg) else null,
+                                        modifier = Modifier.clickable {
+                                            ownershipFilter = if (isSelected) null else status
+                                            activeTab = DeckDetailTab.LIST
+                                        },
                                     ) {
-                                        Icon(Icons.Outlined.Sync, contentDescription = null, modifier = Modifier.size(15.dp))
-                                        Spacer(modifier = Modifier.size(4.dp))
-                                        Text(t("Riconcilia", "Reconcile"))
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = fg,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                        )
                                     }
                                 }
-                                effectiveDeck.linkedBinderId?.let { binderId ->
+                                OwnershipFilterPill(
+                                    status = DeckCardOwnershipStatus.OWNED,
+                                    label = t("Possedute (${effectiveDeck.ownedCardCount})", "Owned (${effectiveDeck.ownedCardCount})"),
+                                    bg = ext.legalBg,
+                                    fg = ext.legalFg,
+                                )
+                                if (effectiveDeck.sharedCardCount > 0) {
+                                    OwnershipFilterPill(
+                                        status = DeckCardOwnershipStatus.SHARED,
+                                        label = t("Condivise (${effectiveDeck.sharedCardCount})", "Shared (${effectiveDeck.sharedCardCount})"),
+                                        bg = ext.restrictedBg,
+                                        fg = ext.restrictedFg,
+                                    )
+                                }
+                                if (effectiveDeck.missingCardCount > 0) {
+                                    OwnershipFilterPill(
+                                        status = DeckCardOwnershipStatus.MISSING,
+                                        label = t("Mancanti (${effectiveDeck.missingCardCount})", "Missing (${effectiveDeck.missingCardCount})"),
+                                        bg = ext.bannedBg,
+                                        fg = ext.bannedFg,
+                                    )
+                                }
+                                if (effectiveDeck.missingCardCount > 0 || effectiveDeck.sharedCardCount > 0) {
+                                    if (regularBinders.isNotEmpty()) {
+                                        FilledTonalButton(
+                                            onClick = { showAddMissingDialog = true },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                            modifier = Modifier.height(30.dp),
+                                        ) {
+                                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(14.dp))
+                                            Spacer(modifier = Modifier.size(4.dp))
+                                            Text(t("In Collezione", "To Collection"), style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
                                     TextButton(
-                                        onClick = { onOpenLinkedDeckBinder(binderId) },
+                                        onClick = {
+                                            onOpenSmartShoppingBinder(
+                                                if (effectiveDeck.missingCardCount > 0) {
+                                                    SmartShoppingBinderType.MISSING_COMPLETELY
+                                                } else {
+                                                    SmartShoppingBinderType.EXTRA_SHARED_COPIES
+                                                },
+                                            )
+                                        },
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                        modifier = Modifier.height(30.dp),
                                     ) {
-                                        Text(t("Apri in Collezione", "Open in Collection"))
+                                        Text(t("Da Acquistare", "To Buy"), style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
-                                TextButton(
-                                    onClick = { onOpenDisassembleCollectionDeck(effectiveDeck.deck.id) },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                ) {
-                                    Text(t("Smonta", "Disassemble"))
-                                }
+                            }
+                            if (effectiveDeck.proxyCount > 0) {
+                                ProxyBadge(proxyCount = effectiveDeck.proxyCount)
                             }
                         }
                     }
@@ -987,6 +1038,8 @@ fun DecksScreen(
                             sortBy = sortBy,
                             sortAscending = sortAscending,
                             inDeckFilter = inDeckFilter,
+                            ownershipFilter = ownershipFilter,
+                            onClearOwnershipFilter = { ownershipFilter = null },
                             hasCommander = hasCommander,
                             deckCardSearchQuery = deckCardSearchQuery,
                             deckCardSearchResults = deckCardSearchResults,
@@ -1047,6 +1100,7 @@ fun DecksScreen(
                                 showAddCardPicker = true
                             },
                             onCopyCardName = onCopyCardName,
+                            onInspectCard = onInspectPreviewCard,
                         )
 
                         DeckDetailTab.COMBOS -> DeckCombosTab(
@@ -1058,6 +1112,7 @@ fun DecksScreen(
                                 if (deckAnalysis != null) showBracketBreakdownDialog = true
                             },
                             onCopyCardName = onCopyCardName,
+                            onInspectCard = onInspectPreviewCardByName,
                         )
 
                         DeckDetailTab.STATS -> DeckStatsTab(
@@ -1169,6 +1224,20 @@ fun DecksScreen(
         )
     }
 
+    if (showAddMissingDialog && effectiveDeck != null && regularBinders.isNotEmpty()) {
+        AddMissingDeckCardsDialog(
+            deckName = effectiveDeck.deck.name,
+            missingCardCount = effectiveDeck.missingCardCount,
+            sharedCardCount = effectiveDeck.sharedCardCount,
+            regularBinders = regularBinders,
+            onConfirm = { targetBinderId, includeSharedShortfall ->
+                onAddMissingDeckCardsToCollection(effectiveDeck.deck.id, targetBinderId, includeSharedShortfall)
+                showAddMissingDialog = false
+            },
+            onDismiss = { showAddMissingDialog = false },
+        )
+    }
+
     if (showBracketBreakdownDialog && effectiveDeck != null) {
         val analysis = deckBracketAnalyses[effectiveDeck.deck.id]
         if (analysis != null) {
@@ -1197,6 +1266,8 @@ private fun DeckCardListTab(
     sortBy: CardSortOption,
     sortAscending: Boolean,
     inDeckFilter: String,
+    ownershipFilter: DeckCardOwnershipStatus? = null,
+    onClearOwnershipFilter: () -> Unit = {},
     hasCommander: Boolean,
     deckCardSearchQuery: String,
     deckCardSearchResults: List<CatalogCardSummary>,
@@ -1217,6 +1288,8 @@ private fun DeckCardListTab(
     onDecrement: (String) -> Unit,
     onMoveBoard: (String, DeckBoard) -> Unit,
     onInspectDeckCard: (deckCardId: String, scryfallId: String) -> Unit,
+    onInspectPreviewCard: (scryfallId: String) -> Unit = {},
+    onInspectPreviewCardByName: (cardName: String, onNotFound: () -> Unit) -> Unit = { _, _ -> },
     onCopyCardName: (String) -> Unit,
     onCopyRule0Summary: (String) -> Unit = onCopyCardName,
     onOpenAddCard: () -> Unit,
@@ -1224,14 +1297,14 @@ private fun DeckCardListTab(
     val widthClass = LocalWindowWidthClass.current
     val lang = currentAppLanguage()
     val ext = MtgTheme.extendedColors
-    val filteredCards = remember(cards, inDeckFilter) {
-        if (inDeckFilter.isBlank()) {
-            cards
-        } else {
-            val q = inDeckFilter.trim().lowercase()
-            cards.filter {
-                it.cardName.lowercase().contains(q) || it.typeLine.lowercase().contains(q)
-            }
+    val filteredCards = remember(cards, inDeckFilter, ownershipFilter) {
+        val q = inDeckFilter.trim().lowercase()
+        cards.filter { card ->
+            val matchesQuery = q.isEmpty() ||
+                card.cardName.lowercase().contains(q) ||
+                card.typeLine.lowercase().contains(q)
+            val matchesOwnership = ownershipFilter == null || card.ownershipStatus == ownershipFilter
+            matchesQuery && matchesOwnership
         }
     }
     val sections = remember(filteredCards, groupBy, sortBy, sortAscending, lang) {
@@ -1338,6 +1411,27 @@ private fun DeckCardListTab(
             return
         }
 
+        if (filteredCards.isEmpty() && ownershipFilter != null) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.weight(1f).fillMaxWidth()) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = t(
+                            "Nessuna carta con stato \"${ownershipFilter.localizedLabel(lang)}\".",
+                            "No cards with status \"${ownershipFilter.localizedLabel(lang)}\".",
+                        ),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    TextButton(onClick = onClearOwnershipFilter) {
+                        Text(t("Mostra tutte le carte", "Show all cards"))
+                    }
+                }
+            }
+            return
+        }
+
         // EDHREC-style quick-jump rail: show validation banner only when there are actual issues.
         val hasValidationBanner = issues.isNotEmpty()
         val gridState = rememberLazyGridState()
@@ -1430,10 +1524,24 @@ private fun DeckCardListTab(
                         CardVisualGridTile(
                             cardName = item.cardName,
                             imageUrl = item.imageUriNormal ?: item.imageUriSmall,
-                            subtitle = listOfNotNull(
-                                item.setCode,
-                                if (item.ownedQuantity > 0) t("In coll: ${item.ownedQuantity}x", "Owned: ${item.ownedQuantity}x") else null,
-                            ).joinToString(" · "),
+                            subtitle = when (item.ownershipStatus) {
+                                DeckCardOwnershipStatus.OWNED -> listOfNotNull(
+                                    item.setCode,
+                                    t("Posseduta (${item.ownedQuantity}x)", "Owned (${item.ownedQuantity}x)"),
+                                ).joinToString(" · ")
+                                DeckCardOwnershipStatus.SHARED -> listOfNotNull(
+                                    item.setCode,
+                                    if (item.sharedWithDecks.isNotEmpty()) {
+                                        "${t("Condivisa", "Shared")}: ${item.sharedWithDecks.take(2).joinToString(", ") { it.deckName }}"
+                                    } else {
+                                        t("Condivisa (${item.ownedQuantity}/${item.totalDemandAcrossDecks})", "Shared (${item.ownedQuantity}/${item.totalDemandAcrossDecks})")
+                                    },
+                                ).joinToString(" · ")
+                                DeckCardOwnershipStatus.MISSING -> listOfNotNull(
+                                    item.setCode,
+                                    if (item.entry.hasProxies) "Proxy" else t("Mancante", "Missing"),
+                                ).joinToString(" · ")
+                            },
                             priceAmount = item.totalPrice,
                             priceCurrency = item.priceCurrency,
                             quantity = item.entry.totalQuantity,
@@ -1457,6 +1565,7 @@ private fun DeckCardListTab(
                                     DeckRuleValidator.isBannedAsDuelCommander(item) -> LegalityStatus.BANNED
                                 else -> null
                             },
+                            ownershipStatus = item.ownershipStatus,
                             onCardClick = { onInspectDeckCard(item.entry.id, item.entry.scryfallId) },
                             onCopyName = { onCopyCardName(item.cardName) },
                             onIncrement = { onIncrement(item.entry.id) },
@@ -1899,19 +2008,24 @@ private fun DeckArtGridCard(
                                 CommanderBracketBadge(bracket = bracket, compact = true)
                             }
                         }
-                        if (summary.isBuiltInCollection) {
+                        if (totalCards > 0) {
+                            val haveCount = summary.ownedCardCount + summary.sharedCardCount
+                            val (badgeBg, badgeFg, badgeText) = when {
+                                summary.missingCardCount == 0 && summary.sharedCardCount == 0 ->
+                                    Triple(ext.legalBg.copy(alpha = 0.92f), ext.legalFg, t("Posseduto", "Owned"))
+                                summary.missingCardCount == 0 ->
+                                    Triple(ext.restrictedBg.copy(alpha = 0.92f), ext.restrictedFg, "$haveCount/$totalCards · ${t("Cond.", "Shr.")}")
+                                else ->
+                                    Triple(ext.bannedBg.copy(alpha = 0.92f), ext.bannedFg, "$haveCount/$totalCards")
+                            }
                             Surface(
                                 shape = RoundedCornerShape(4.dp),
-                                color = ext.legalBg.copy(alpha = 0.92f),
+                                color = badgeBg,
                             ) {
                                 Text(
-                                    text = if (summary.collectionMismatchCount > 0) {
-                                        t("In Coll. (${summary.collectionMismatchCount}!)", "In Coll. (${summary.collectionMismatchCount}!)")
-                                    } else {
-                                        t("In Coll.", "Owned")
-                                    },
+                                    text = badgeText,
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                                    color = ext.legalFg,
+                                    color = badgeFg,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                                 )
@@ -2130,8 +2244,42 @@ private fun DeckSummaryCard(
                         modifier = Modifier.size(16.dp),
                     )
                 }
-                if (summary.isBuiltInCollection) {
-                    CollectionDeckStatusBadge(mismatchCount = summary.collectionMismatchCount)
+                val totalPlayable = summary.mainCardCount + summary.commanderCount
+                if (totalPlayable > 0) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        if (summary.missingCardCount == 0 && summary.sharedCardCount == 0) {
+                            DeckOwnershipStatusBadge(
+                                status = DeckCardOwnershipStatus.OWNED,
+                                labelOverride = t("Posseduto", "Owned"),
+                                compact = true,
+                            )
+                        } else {
+                            if (summary.ownedCardCount > 0) {
+                                DeckOwnershipStatusBadge(
+                                    status = DeckCardOwnershipStatus.OWNED,
+                                    labelOverride = "${summary.ownedCardCount}✓",
+                                    compact = true,
+                                )
+                            }
+                            if (summary.sharedCardCount > 0) {
+                                DeckOwnershipStatusBadge(
+                                    status = DeckCardOwnershipStatus.SHARED,
+                                    labelOverride = "${summary.sharedCardCount}⇄",
+                                    compact = true,
+                                )
+                            }
+                            if (summary.missingCardCount > 0) {
+                                DeckOwnershipStatusBadge(
+                                    status = DeckCardOwnershipStatus.MISSING,
+                                    labelOverride = t("${summary.missingCardCount} manc.", "${summary.missingCardCount} miss."),
+                                    compact = true,
+                                )
+                            }
+                        }
+                    }
                 }
             }
             Box {
@@ -2238,25 +2386,46 @@ private fun DeckCardRow(
                 val hasLegalityBadge = item.legalityStatus == LegalityStatus.BANNED ||
                     item.legalityStatus == LegalityStatus.NOT_LEGAL ||
                     isBannedAsDuelCmd
-                if (item.entry.hasProxies || isGameChanger || hasLegalityBadge) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        if (item.entry.hasProxies) {
-                            ProxyBadge(proxyCount = item.entry.effectiveProxyQuantity)
+                val ownershipLabel = when (item.ownershipStatus) {
+                    DeckCardOwnershipStatus.OWNED -> "${t("Posseduta", "Owned")} (${item.ownedQuantity}x)"
+                    DeckCardOwnershipStatus.SHARED -> {
+                        val others = item.sharedWithDecks.take(2).joinToString(", ") { it.deckName }
+                        val extra = (item.sharedWithDecks.size - 2).coerceAtLeast(0)
+                        val othersText = if (others.isNotEmpty()) {
+                            " · $others${if (extra > 0) " +$extra" else ""}"
+                        } else {
+                            ""
                         }
-                        if (isGameChanger) {
-                            GameChangerBadge(cardName = item.cardName)
-                        }
-                        if (item.legalityStatus == LegalityStatus.BANNED || item.legalityStatus == LegalityStatus.NOT_LEGAL) {
-                            LegalityBadge(status = item.legalityStatus)
-                        } else if (isBannedAsDuelCmd) {
-                            LegalityBadge(
-                                status = LegalityStatus.BANNED,
-                                statusLabelOverride = t("Bandita come Comandante", "Banned as Commander"),
-                            )
-                        }
+                        "${t("Condivisa", "Shared")}$othersText (${item.ownedQuantity}/${item.totalDemandAcrossDecks})"
+                    }
+                    DeckCardOwnershipStatus.MISSING -> when {
+                        item.ownedQuantity > 0 -> "${t("Mancante", "Missing")} (${item.ownedQuantity}/${item.entry.totalQuantity})"
+                        item.entry.hasProxies -> "Proxy · ${t("Mancante", "Missing")}"
+                        else -> t("Mancante", "Missing")
+                    }
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    DeckOwnershipStatusBadge(
+                        status = item.ownershipStatus,
+                        labelOverride = ownershipLabel,
+                        compact = true,
+                    )
+                    if (item.entry.hasProxies) {
+                        ProxyBadge(proxyCount = item.entry.effectiveProxyQuantity)
+                    }
+                    if (isGameChanger) {
+                        GameChangerBadge(cardName = item.cardName)
+                    }
+                    if (item.legalityStatus == LegalityStatus.BANNED || item.legalityStatus == LegalityStatus.NOT_LEGAL) {
+                        LegalityBadge(status = item.legalityStatus)
+                    } else if (isBannedAsDuelCmd) {
+                        LegalityBadge(
+                            status = LegalityStatus.BANNED,
+                            statusLabelOverride = t("Bandita come Comandante", "Banned as Commander"),
+                        )
                     }
                 }
             }
@@ -2300,6 +2469,8 @@ private fun DeckStatsTab(
     activeStore: PriceStore,
     onRefreshEdhrec: () -> Unit,
     onInspectDeckCard: (deckCardId: String, scryfallId: String) -> Unit,
+    onInspectPreviewCard: (scryfallId: String) -> Unit = {},
+    onInspectPreviewCardByName: (cardName: String, onNotFound: () -> Unit) -> Unit = { _, _ -> },
 ) {
     val avgCmcFormatted = ((stats.averageCmc * 100.0).roundToInt() / 100.0).toString()
 

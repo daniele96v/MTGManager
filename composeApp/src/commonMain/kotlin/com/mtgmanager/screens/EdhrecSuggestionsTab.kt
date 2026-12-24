@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -55,6 +54,7 @@ import com.mtgmanager.core.model.EdhrecCommanderProfile
 import com.mtgmanager.core.model.MoneyFormatter
 import com.mtgmanager.core.model.ResolvedEdhrecRecommendation
 import com.mtgmanager.core.ui.components.CardThumbnail
+import com.mtgmanager.core.ui.components.CardZoomLightbox
 import com.mtgmanager.core.ui.components.ManaCostRow
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
@@ -73,6 +73,7 @@ fun EdhrecSuggestionsTab(
     onAddRecommendedCard: (scryfallId: String, oracleId: String) -> Unit,
     onOpenPickCommander: () -> Unit,
     onCopyCardName: (String) -> Unit,
+    onInspectCard: (scryfallId: String) -> Unit = {},
 ) {
     val sections = edhrecProfile?.recommendationSections.orEmpty()
     var selectedSectionKey by remember(edhrecProfile?.slug) {
@@ -80,6 +81,7 @@ fun EdhrecSuggestionsTab(
     }
     var onlyOwned by remember { mutableStateOf(false) }
     var hideAlreadyInDeck by remember { mutableStateOf(false) }
+    var fallbackZoomCard by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val effectiveSectionKey = selectedSectionKey
         ?.takeIf { key -> sections.any { it.key == key } }
@@ -316,9 +318,26 @@ fun EdhrecSuggestionsTab(
                         }
                     },
                     onCopyName = { onCopyCardName(item.recommendation.name) },
+                    onInspect = {
+                        val scryId = item.scryfallId
+                        val zoomUrl = item.imageUriNormal ?: item.imageUriSmall
+                        if (!scryId.isNullOrBlank()) {
+                            onInspectCard(scryId)
+                        } else if (!zoomUrl.isNullOrBlank()) {
+                            fallbackZoomCard = zoomUrl to item.recommendation.name
+                        }
+                    },
                 )
             }
         }
+    }
+
+    fallbackZoomCard?.let { (url, title) ->
+        CardZoomLightbox(
+            imageUrl = url,
+            cardName = title,
+            onDismiss = { fallbackZoomCard = null },
+        )
     }
 }
 
@@ -329,6 +348,7 @@ private fun EdhrecRecommendationRow(
     alreadyInDeck: Boolean,
     onAdd: () -> Unit,
     onCopyName: () -> Unit,
+    onInspect: () -> Unit,
 ) {
     val rec = item.recommendation
     val canAdd = item.scryfallId != null && item.oracleId != null && !alreadyInDeck
@@ -336,7 +356,9 @@ private fun EdhrecRecommendationRow(
     Card(
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onInspect),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -347,7 +369,9 @@ private fun EdhrecRecommendationRow(
                 imageUrl = item.imageUriSmall ?: item.imageUriNormal,
                 contentDescription = rec.name,
                 cornerRadius = 5.dp,
-                modifier = Modifier.width(40.dp),
+                modifier = Modifier
+                    .width(40.dp)
+                    .clickable(onClick = onInspect),
             )
 
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -355,15 +379,14 @@ private fun EdhrecRecommendationRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    SelectionContainer(modifier = Modifier.weight(1f, fill = false)) {
-                        Text(
-                            text = rec.name,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    Text(
+                        text = rec.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
                     IconButton(onClick = onCopyName, modifier = Modifier.size(22.dp)) {
                         Icon(
                             imageVector = Icons.Outlined.ContentCopy,

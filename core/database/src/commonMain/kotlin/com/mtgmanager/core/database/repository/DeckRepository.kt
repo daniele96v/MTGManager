@@ -3,6 +3,8 @@ package com.mtgmanager.core.database.repository
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import com.mtgmanager.core.database.user.UserDatabase
+import com.mtgmanager.core.model.BinderRecord
+import com.mtgmanager.core.model.BinderType
 import com.mtgmanager.core.model.CardCondition
 import com.mtgmanager.core.model.CardFinish
 import com.mtgmanager.core.model.CardRarity
@@ -10,11 +12,13 @@ import com.mtgmanager.core.model.CollectionEntryRecord
 import com.mtgmanager.core.model.CommanderBracket
 import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.DeckBoard
+import com.mtgmanager.core.model.DeckCardOwnershipStatus
 import com.mtgmanager.core.model.DeckCardRecord
 import com.mtgmanager.core.model.DeckCardView
 import com.mtgmanager.core.model.DeckCollectionReconciler
 import com.mtgmanager.core.model.DeckInCollectionGuardException
 import com.mtgmanager.core.model.DeckLegalityAlertModel
+import com.mtgmanager.core.model.DeckOwnershipAnalyzer
 import com.mtgmanager.core.model.DeckRecord
 import com.mtgmanager.core.model.DeckRuleValidator
 import com.mtgmanager.core.model.DeckSummary
@@ -54,11 +58,13 @@ class DeckRepository(
         queries.selectActiveDecks().asFlow().mapToList(ioDispatcher),
         queries.selectAllActiveDeckCards().asFlow().mapToList(ioDispatcher),
         queries.selectAllActiveLegalityAlerts().asFlow().mapToList(ioDispatcher),
-        queries.selectAllActiveDeckBinders().asFlow().mapToList(ioDispatcher),
+        queries.selectActiveBinders().asFlow().mapToList(ioDispatcher),
         queries.selectAllActiveEntries().asFlow().mapToList(ioDispatcher),
-    ) { deckRows, allCardRows, alertRows, deckBinderRows, allEntryRows ->
+    ) { deckRows, allCardRows, alertRows, binderRows, allEntryRows ->
         val decks = deckRows.map { it.toModel() }
         val cards = allCardRows.map { it.toModel() }
+        val binders = binderRows.map { it.toBinderModel() }
+        val allEntries = allEntryRows.map { it.toEntryModel() }
         val lookups = catalogRepository.getCardsMetadataByIds(
             scryfallIds = (cards.map { it.scryfallId } + decks.mapNotNull { it.coverScryfallId }).distinct(),
             store = store,
@@ -68,11 +74,19 @@ class DeckRepository(
         val currency = if (store == PriceStore.CARDHOARDER) Currency.TIX else displayCurrency
         val cardsByDeck = cards.groupBy { it.deckId }
         val unreadAlertsByDeck = alertRows.filter { it.is_read == 0L }.groupBy { it.deck_id }
-        val deckBinderByDeckId = deckBinderRows.mapNotNull { b -> b.linked_deck_id?.let { it to b.id } }.toMap()
-        val entriesByBinderId = allEntryRows.map { it.toEntryModel() }.groupBy { it.binderId }
+        val deckBinderByDeckId = binders
+            .filter { it.type == BinderType.DECK_BINDER && it.linkedDeckId != null }
+            .associate { it.linkedDeckId!! to it.id }
+        val entriesByBinderId = allEntries.groupBy { it.binderId }
+        val ownedByOracle = DeckOwnershipAnalyzer.computeOwnedByOracle(binders, allEntries)
+        val demandByOracle = DeckOwnershipAnalyzer.computeDeckDemandByOracle(decks, cards)
 
         decks.map { deck ->
             val deckCards = cardsByDeck[deck.id].orEmpty()
+            val deckTotalByOracle = deckCards
+                .filter { it.board != DeckBoard.MAYBEBOARD }
+                .groupBy { it.oracleId }
+                .mapValues { (_, list) -> list.sumOf { it.totalQuantity } }
             val legalities = if (deck.format == MtgFormat.CASUAL) {
                 emptyMap()
             } else {
@@ -80,6 +94,13 @@ class DeckRepository(
             }
             val views = deckCards.map { card ->
                 val meta = lookups[card.scryfallId]
+                val ownership = DeckOwnershipAnalyzer.evaluateCardOwnership(
+                    deckId = deck.id,
+                    card = card,
+                    deckTotalForOracle = deckTotalByOracle[card.oracleId] ?: card.totalQuantity,
+                    ownedByOracle = ownedByOracle,
+                    demandByOracle = demandByOracle,
+                )
                 DeckCardView(
                     entry = card,
                     cardName = meta?.name ?: card.scryfallId,
@@ -101,9 +122,17 @@ class DeckRepository(
                     } else {
                         legalities[card.oracleId] ?: LegalityStatus.NOT_LEGAL
                     },
-                    ownedQuantity = 0,
+                    ownedQuantity = ownership.ownedQuantity,
+                    ownershipStatus = ownership.status,
+                    sharedWithDecks = ownership.otherDecks,
+                    totalDemandAcrossDecks = ownership.totalDemandAcrossDecks,
                 )
             }
+
+            val playableViews = views.filter { it.entry.board != DeckBoard.MAYBEBOARD }
+            val ownedCardCount = playableViews.filter { it.ownershipStatus == DeckCardOwnershipStatus.OWNED }.sumOf { it.entry.totalQuantity }
+            val sharedCardCount = playableViews.filter { it.ownershipStatus == DeckCardOwnershipStatus.SHARED }.sumOf { it.entry.totalQuantity }
+            val missingCardCount = playableViews.filter { it.ownershipStatus == DeckCardOwnershipStatus.MISSING }.sumOf { it.entry.totalQuantity }
 
             val issues = DeckRuleValidator.validate(deck.format, views)
             val errorCount = issues.count { it.severity == ValidationSeverity.ERROR }
@@ -153,6 +182,9 @@ class DeckRepository(
                 collectionMismatchCount = mismatchCount,
                 proxyCount = views.filter { it.entry.board != DeckBoard.MAYBEBOARD }.sumOf { it.entry.effectiveProxyQuantity },
                 estimatedBracket = estimatedBracket,
+                ownedCardCount = ownedCardCount,
+                sharedCardCount = sharedCardCount,
+                missingCardCount = missingCardCount,
             )
         }
     }
@@ -163,53 +195,75 @@ class DeckRepository(
         store: PriceStore,
         metric: PriceMetric,
         displayCurrency: Currency,
-    ): Flow<List<DeckCardView>> =
-        queries.selectActiveDeckCards(deckId)
-            .asFlow()
-            .mapToList(ioDispatcher)
-            .map { rows ->
-                val entries = rows.map { it.toModel() }
-                val lookups = catalogRepository.getCardsMetadataByIds(
-                    scryfallIds = entries.map { it.scryfallId },
-                    store = store,
-                    metric = metric,
-                    displayCurrency = displayCurrency,
-                )
-                val legalities = if (format == MtgFormat.CASUAL) {
-                    emptyMap()
-                } else {
-                    catalogRepository.getLegalitiesForFormat(entries.map { it.oracleId }, format)
-                }
-                val ownedMap = collectionRepository.getOwnedQuantitiesForOracles(entries.map { it.oracleId })
-                val currency = if (store == PriceStore.CARDHOARDER) Currency.TIX else displayCurrency
+    ): Flow<List<DeckCardView>> = combine(
+        queries.selectActiveDeckCards(deckId).asFlow().mapToList(ioDispatcher),
+        queries.selectActiveDecks().asFlow().mapToList(ioDispatcher),
+        queries.selectAllActiveDeckCards().asFlow().mapToList(ioDispatcher),
+        queries.selectActiveBinders().asFlow().mapToList(ioDispatcher),
+        queries.selectAllActiveEntries().asFlow().mapToList(ioDispatcher),
+    ) { rows, deckRows, allDeckCardRows, binderRows, allEntryRows ->
+        val entries = rows.map { it.toModel() }
+        val decks = deckRows.map { it.toModel() }
+        val allDeckCards = allDeckCardRows.map { it.toModel() }
+        val binders = binderRows.map { it.toBinderModel() }
+        val allEntries = allEntryRows.map { it.toEntryModel() }
 
-                entries.map { entry ->
-                    val meta = lookups[entry.scryfallId]
-                    DeckCardView(
-                        entry = entry,
-                        cardName = meta?.name ?: entry.scryfallId,
-                        manaCost = meta?.manaCost,
-                        cmc = meta?.cmc ?: 0.0,
-                        typeLine = meta?.typeLine ?: "",
-                        oracleText = meta?.oracleText,
-                        colorsMask = meta?.colorsMask ?: 0,
-                        colorIdentityMask = meta?.colorIdentityMask ?: 0,
-                        setCode = meta?.setCode ?: "---",
-                        collectorNumber = meta?.collectorNumber ?: "",
-                        rarity = meta?.rarity ?: CardRarity.COMMON,
-                        imageUriSmall = meta?.imageUriSmall,
-                        imageUriNormal = meta?.imageUriNormal,
-                        unitPrice = meta?.priceForFinish(entry.finish),
-                        priceCurrency = meta?.priceCurrency ?: currency,
-                        legalityStatus = if (format == MtgFormat.CASUAL) {
-                            LegalityStatus.LEGAL
-                        } else {
-                            legalities[entry.oracleId] ?: LegalityStatus.NOT_LEGAL
-                        },
-                        ownedQuantity = ownedMap[entry.oracleId] ?: 0,
-                    )
-                }
-            }
+        val lookups = catalogRepository.getCardsMetadataByIds(
+            scryfallIds = entries.map { it.scryfallId },
+            store = store,
+            metric = metric,
+            displayCurrency = displayCurrency,
+        )
+        val legalities = if (format == MtgFormat.CASUAL) {
+            emptyMap()
+        } else {
+            catalogRepository.getLegalitiesForFormat(entries.map { it.oracleId }, format)
+        }
+        val ownedByOracle = DeckOwnershipAnalyzer.computeOwnedByOracle(binders, allEntries)
+        val demandByOracle = DeckOwnershipAnalyzer.computeDeckDemandByOracle(decks, allDeckCards)
+        val deckTotalByOracle = entries
+            .filter { it.board != DeckBoard.MAYBEBOARD }
+            .groupBy { it.oracleId }
+            .mapValues { (_, list) -> list.sumOf { it.totalQuantity } }
+        val currency = if (store == PriceStore.CARDHOARDER) Currency.TIX else displayCurrency
+
+        entries.map { entry ->
+            val meta = lookups[entry.scryfallId]
+            val ownership = DeckOwnershipAnalyzer.evaluateCardOwnership(
+                deckId = deckId,
+                card = entry,
+                deckTotalForOracle = deckTotalByOracle[entry.oracleId] ?: entry.totalQuantity,
+                ownedByOracle = ownedByOracle,
+                demandByOracle = demandByOracle,
+            )
+            DeckCardView(
+                entry = entry,
+                cardName = meta?.name ?: entry.scryfallId,
+                manaCost = meta?.manaCost,
+                cmc = meta?.cmc ?: 0.0,
+                typeLine = meta?.typeLine ?: "",
+                oracleText = meta?.oracleText,
+                colorsMask = meta?.colorsMask ?: 0,
+                colorIdentityMask = meta?.colorIdentityMask ?: 0,
+                setCode = meta?.setCode ?: "---",
+                collectorNumber = meta?.collectorNumber ?: "",
+                rarity = meta?.rarity ?: CardRarity.COMMON,
+                imageUriSmall = meta?.imageUriSmall,
+                imageUriNormal = meta?.imageUriNormal,
+                unitPrice = meta?.priceForFinish(entry.finish),
+                priceCurrency = meta?.priceCurrency ?: currency,
+                legalityStatus = if (format == MtgFormat.CASUAL) {
+                    LegalityStatus.LEGAL
+                } else {
+                    legalities[entry.oracleId] ?: LegalityStatus.NOT_LEGAL
+                },
+                ownedQuantity = ownership.ownedQuantity,
+                ownershipStatus = ownership.status,
+                sharedWithDecks = ownership.otherDecks,
+                totalDemandAcrossDecks = ownership.totalDemandAcrossDecks,
+            )
+        }
+    }
 
     /**
      * One-shot snapshot of a deck's cards (used for quick TXT copy/export from the deck list without opening the deck).
@@ -839,6 +893,22 @@ class DeckRepository(
             created_at = now,
         )
     }
+
+    private fun com.mtgmanager.core.database.user.Binders.toBinderModel(): BinderRecord = BinderRecord(
+        id = id,
+        name = name,
+        type = BinderType.fromDbKey(type),
+        description = description,
+        colorHex = color_hex,
+        iconName = icon_name,
+        sortOrder = sort_order.toInt(),
+        includeInTotalValue = include_in_total_value != 0L,
+        linkedDeckId = linked_deck_id,
+        createdAt = created_at,
+        updatedAt = updated_at,
+        deletedAt = deleted_at,
+        updatedByDevice = updated_by_device,
+    )
 
     private fun com.mtgmanager.core.database.user.Decks.toModel(): DeckRecord = DeckRecord(
         id = id,

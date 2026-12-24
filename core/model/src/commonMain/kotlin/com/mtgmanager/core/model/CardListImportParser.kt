@@ -364,19 +364,46 @@ object CardListImportParser {
 }
 
 object CardListExporter {
+    private val MANABOX_BOARD_ORDER = listOf(
+        DeckBoard.COMMANDER,
+        DeckBoard.MAIN,
+        DeckBoard.SIDEBOARD,
+        DeckBoard.MAYBEBOARD,
+        DeckBoard.COMPANION,
+    )
+
     fun exportDeckToTxt(cards: List<DeckCardView>): String = buildString {
-        DeckBoard.entries.forEach { board ->
-            val group = cards.filter { it.entry.board == board }
+        MANABOX_BOARD_ORDER.forEach { board ->
+            val group = cards
+                .filter { it.entry.board == board && it.entry.totalQuantity > 0 }
+                .sortedBy { it.cardName.lowercase() }
             if (group.isEmpty()) return@forEach
             if (isNotEmpty()) appendLine()
-            appendLine(board.labelIt)
+            val header = when (board) {
+                DeckBoard.COMMANDER -> "// COMMANDER"
+                DeckBoard.MAIN -> null
+                DeckBoard.SIDEBOARD -> "// SIDEBOARD"
+                DeckBoard.MAYBEBOARD -> "// MAYBEBOARD"
+                DeckBoard.COMPANION -> "// COMPANION"
+            }
+            if (header != null) {
+                appendLine(header)
+            }
             group.forEach { c ->
+                val qty = c.entry.totalQuantity.coerceAtLeast(1)
+                val setUpper = c.setCode.trim().uppercase()
+                val collector = c.collectorNumber.trim()
                 val finishTag = when (c.entry.finish) {
                     CardFinish.FOIL -> " *F*"
                     CardFinish.ETCHED -> " *E*"
                     CardFinish.NONFOIL -> ""
                 }
-                appendLine("${c.entry.quantity} ${c.cardName} (${c.setCode}) ${c.collectorNumber}$finishTag")
+                val line = when {
+                    setUpper.isNotEmpty() && collector.isNotEmpty() -> "$qty ${c.cardName} ($setUpper) $collector$finishTag"
+                    setUpper.isNotEmpty() -> "$qty ${c.cardName} ($setUpper)$finishTag"
+                    else -> "$qty ${c.cardName}$finishTag"
+                }
+                appendLine(line)
             }
         }
     }

@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mtgmanager.core.model.Currency
+import com.mtgmanager.core.model.DeckCardOwnershipStatus
 import com.mtgmanager.core.model.LegalityStatus
 import com.mtgmanager.core.model.MoneyFormatter
 import com.mtgmanager.core.ui.adaptive.WindowWidthClass
@@ -92,6 +93,7 @@ fun CardVisualGridTile(
     isCommander: Boolean = false,
     onToggleCommander: (() -> Unit)? = null,
     legalityWarning: LegalityStatus? = null,
+    ownershipStatus: DeckCardOwnershipStatus? = null,
     onCardClick: () -> Unit,
     onCopyName: () -> Unit,
     onIncrement: (() -> Unit)? = null,
@@ -172,6 +174,24 @@ fun CardVisualGridTile(
                                 .align(Alignment.TopEnd)
                                 .padding(4.dp)
                                 .size(22.dp),
+                        )
+                    }
+                    if (ownershipStatus != null) {
+                        val dotColor = when (ownershipStatus) {
+                            DeckCardOwnershipStatus.OWNED -> ext.legalFg
+                            DeckCardOwnershipStatus.SHARED -> ext.restrictedFg
+                            DeckCardOwnershipStatus.MISSING -> ext.bannedFg
+                        }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(5.dp)
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.72f))
+                                .padding(1.5.dp)
+                                .clip(CircleShape)
+                                .background(dotColor),
                         )
                     }
                 }
@@ -294,6 +314,28 @@ fun CardVisualGridTile(
                                 )
                             }
                         }
+                    }
+                }
+                if (ownershipStatus != null) {
+                    val (pillBg, pillFg) = when (ownershipStatus) {
+                        DeckCardOwnershipStatus.OWNED -> ext.legalBg to ext.legalFg
+                        DeckCardOwnershipStatus.SHARED -> ext.restrictedBg to ext.restrictedFg
+                        DeckCardOwnershipStatus.MISSING -> ext.bannedBg to ext.bannedFg
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = pillBg.copy(alpha = 0.94f),
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(6.dp),
+                    ) {
+                        Text(
+                            text = ownershipStatus.localizedLabel(currentAppLanguage()),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = pillFg,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp),
+                        )
                     }
                 }
             }

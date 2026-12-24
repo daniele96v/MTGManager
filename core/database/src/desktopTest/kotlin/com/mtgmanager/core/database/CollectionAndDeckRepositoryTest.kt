@@ -446,4 +446,67 @@ class CollectionAndDeckRepositoryTest {
         assertEquals("scry-bolt-m11", lockedResult.scryfallId)
         assertEquals("M11", lockedResult.setCode)
     }
+
+    @Test
+    fun smartOwnershipAndShoppingBindersTrackSharedAndMissingCardsWithoutMutatingDecks() = runTest {
+        val bundle = DesktopDatabaseDriverFactory.createInMemory()
+        val catalogRepo = CatalogRepository(bundle.catalogDatabase)
+        val settingsRepo = UserSettingsRepository(bundle.userDatabase)
+        settingsRepo.ensureInitialized()
+        seedOneRing(catalogRepo, modernLegality = "legal", priceEur = 60.0)
+        seedBoltPrintings(catalogRepo)
+
+        val collectionRepo = CollectionRepository(bundle.userDatabase, catalogRepo, deviceId = "test-pc")
+        val deckRepo = DeckRepository(bundle.userDatabase, catalogRepo, collectionRepo, deviceId = "test-pc")
+        val mainBinder = collectionRepo.observeActiveBinders().first().first { it.type == BinderType.COLLECTION }
+
+        // Own 1x Ring, 0x Bolt
+        collectionRepo.addToCollection(AddToCollectionRequest(mainBinder.id, "scry-ring", "ora-ring", quantity = 1))
+
+        val deckA = deckRepo.createOrUpdateDeck(name = "Deck Alpha", format = MtgFormat.COMMANDER, description = null)
+        val deckB = deckRepo.createOrUpdateDeck(name = "Deck Beta", format = MtgFormat.COMMANDER, description = null)
+        deckRepo.addCardToDeck(deckA.id, "scry-ring", "ora-ring", DeckBoard.MAIN, quantity = 1)
+        deckRepo.addCardToDeck(deckA.id, "scry-bolt-2x2", "ora-bolt", DeckBoard.MAIN, quantity = 1)
+        deckRepo.addCardToDeck(deckB.id, "scry-ring", "ora-ring", DeckBoard.MAIN, quantity = 1)
+
+        // observeDeckCards reflects SHARED Ring (with Deck Beta) and MISSING Bolt
+        val cardsA = deckRepo.observeDeckCards(deckA.id, MtgFormat.COMMANDER, PriceStore.CARDMARKET, PriceMetric.TREND, Currency.EUR).first()
+        val ringA = cardsA.first { it.entry.oracleId == "ora-ring" }
+        val boltA = cardsA.first { it.entry.oracleId == "ora-bolt" }
+        assertEquals(com.mtgmanager.core.model.DeckCardOwnershipStatus.SHARED, ringA.ownershipStatus)
+        assertEquals(listOf("Deck Beta"), ringA.sharedWithDecks.map { it.deckName })
+        assertEquals(com.mtgmanager.core.model.DeckCardOwnershipStatus.MISSING, boltA.ownershipStatus)
+
+        // observeDeckSummaries reflects counts accurately
+        val summaryA = deckRepo.observeDeckSummaries(PriceStore.CARDMARKET, PriceMetric.TREND, Currency.EUR).first()
+            .first { it.deck.id == deckA.id }
+        assertEquals(0, summaryA.ownedCardCount)
+        assertEquals(1, summaryA.sharedCardCount)
+        assertEquals(1, summaryA.missingCardCount)
+
+        // Smart shopping overview splits MISSING (Bolt) and EXTRA_SHARED (Ring)
+        val shopping = collectionRepo.observeSmartShoppingOverview(PriceStore.CARDMARKET, PriceMetric.TREND, Currency.EUR).first()
+        assertEquals(listOf("Lightning Bolt"), shopping.missingItems.map { it.cardName })
+        assertEquals(1, shopping.missingTotalCopies)
+        assertEquals(listOf("The One Ring"), shopping.extraSharedItems.map { it.cardName })
+        assertEquals(1, shopping.extraTotalCopies)
+
+        // Non-destructive addMissingDeckCardsToBinder adds missing Bolt + extra shared Ring and NEVER alters decklists
+        val added = collectionRepo.addMissingDeckCardsToBinder(
+            deckId = deckA.id,
+            targetBinderId = mainBinder.id,
+            includeSharedShortfall = true,
+        )
+        assertEquals(2, added)
+
+        val cardsAAfter = deckRepo.observeDeckCards(deckA.id, MtgFormat.COMMANDER, PriceStore.CARDMARKET, PriceMetric.TREND, Currency.EUR).first()
+        val cardsBAfter = deckRepo.observeDeckCards(deckB.id, MtgFormat.COMMANDER, PriceStore.CARDMARKET, PriceMetric.TREND, Currency.EUR).first()
+        assertEquals(2, cardsAAfter.size)
+        assertEquals(1, cardsBAfter.size)
+        assertTrue(cardsAAfter.all { it.ownershipStatus == com.mtgmanager.core.model.DeckCardOwnershipStatus.OWNED })
+
+        val shoppingAfter = collectionRepo.observeSmartShoppingOverview(PriceStore.CARDMARKET, PriceMetric.TREND, Currency.EUR).first()
+        assertTrue(shoppingAfter.missingItems.isEmpty())
+        assertTrue(shoppingAfter.extraSharedItems.isEmpty())
+    }
 }

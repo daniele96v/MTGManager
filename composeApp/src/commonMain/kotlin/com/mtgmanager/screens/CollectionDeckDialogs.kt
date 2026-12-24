@@ -397,3 +397,104 @@ private fun DisassembleOptionRow(
         }
     }
 }
+
+/**
+ * Non-destructive dialog to add missing deck cards into a chosen regular binder.
+ * Never mutates the decklist or any other deck.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AddMissingDeckCardsDialog(
+    deckName: String,
+    missingCardCount: Int,
+    sharedCardCount: Int,
+    regularBinders: List<BinderSummary>,
+    onConfirm: (targetBinderId: String, includeSharedShortfall: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var targetBinderId by remember(regularBinders) {
+        mutableStateOf(
+            regularBinders.firstOrNull { it.binder.type == com.mtgmanager.core.model.BinderType.COLLECTION }?.binder?.id
+                ?: regularBinders.firstOrNull()?.binder?.id,
+        )
+    }
+    var includeSharedShortfall by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(t("Aggiungi carte mancanti alla collezione", "Add missing cards to collection")) },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = t(
+                        "Le carte mancanti di \"$deckName\" ($missingCardCount) verranno aggiunte al raccoglitore scelto. La decklist e gli altri mazzi non verranno mai modificati.",
+                        "Missing cards from \"$deckName\" ($missingCardCount) will be added to the selected binder. Your decklist and other decks will never be modified.",
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                Text(
+                    text = t("Raccoglitore di destinazione:", "Destination binder:"),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    regularBinders.forEach { summary ->
+                        FilterChip(
+                            selected = targetBinderId == summary.binder.id,
+                            onClick = { targetBinderId = summary.binder.id },
+                            label = { Text(summary.binder.name) },
+                        )
+                    }
+                }
+
+                if (sharedCardCount > 0) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = t("Aggiungi anche copie extra per carte condivise", "Also add extra copies for shared cards"),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                text = t(
+                                    "$sharedCardCount carte di questo mazzo sono condivise con altri mazzi.",
+                                    "$sharedCardCount cards in this deck are shared with other decks.",
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = includeSharedShortfall,
+                            onCheckedChange = { includeSharedShortfall = it },
+                        )
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(t("Annulla", "Cancel")) }
+        },
+        confirmButton = {
+            Button(
+                enabled = targetBinderId != null,
+                onClick = {
+                    val chosen = targetBinderId ?: return@Button
+                    onConfirm(chosen, includeSharedShortfall)
+                },
+            ) {
+                Text(t("Aggiungi in collezione", "Add to collection"))
+            }
+        },
+    )
+}

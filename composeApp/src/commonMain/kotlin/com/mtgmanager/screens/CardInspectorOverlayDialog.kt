@@ -61,7 +61,9 @@ import com.mtgmanager.core.model.CollectionEntryRecord
 import com.mtgmanager.core.model.CommanderBracketKnowledge
 import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.DeckBoard
+import com.mtgmanager.core.model.DeckCardOwnershipStatus
 import com.mtgmanager.core.model.DeckCardRecord
+import com.mtgmanager.core.model.DeckCardView
 import com.mtgmanager.core.model.MoneyFormatter
 import com.mtgmanager.core.model.PriceConverter
 import com.mtgmanager.core.model.PriceMetric
@@ -69,6 +71,7 @@ import com.mtgmanager.core.model.PriceStore
 import com.mtgmanager.core.ui.components.CardThumbnail
 import com.mtgmanager.core.ui.components.CardZoomLightbox
 import com.mtgmanager.core.ui.components.ColorIdentityRow
+import com.mtgmanager.core.ui.components.DeckOwnershipStatusBadge
 import com.mtgmanager.core.ui.components.FlippableCardArtwork
 import com.mtgmanager.core.ui.components.LegalityBadge
 import com.mtgmanager.core.ui.components.ManaCostRow
@@ -85,6 +88,8 @@ fun CardInspectorOverlayDialog(
     card: CatalogCardDetail?,
     isLoading: Boolean,
     deckCardEntry: DeckCardRecord?,
+    deckCardView: DeckCardView? = null,
+    onQuickAddDeckCardToCollection: (() -> Unit)? = null,
     collectionEntry: CollectionEntryRecord?,
     activeStore: PriceStore,
     priceMetric: PriceMetric,
@@ -232,6 +237,45 @@ fun CardInspectorOverlayDialog(
                                         }
 
                                         if (deckCardEntry != null) {
+                                            if (deckCardView != null) {
+                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                ) {
+                                                    DeckOwnershipStatusBadge(status = deckCardView.ownershipStatus)
+                                                    Text(
+                                                        text = t(
+                                                            "Possedute: ${deckCardView.ownedQuantity} · Nei mazzi: ${deckCardView.totalDemandAcrossDecks}",
+                                                            "Owned: ${deckCardView.ownedQuantity} · In decks: ${deckCardView.totalDemandAcrossDecks}",
+                                                        ),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                                if (deckCardView.sharedWithDecks.isNotEmpty()) {
+                                                    Text(
+                                                        text = t(
+                                                            "Anche in: ${deckCardView.sharedWithDecks.joinToString(", ") { "${it.deckName} (${it.quantity}x)" }}",
+                                                            "Also in: ${deckCardView.sharedWithDecks.joinToString(", ") { "${it.deckName} (${it.quantity}x)" }}",
+                                                        ),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                                if (deckCardView.ownershipStatus != DeckCardOwnershipStatus.OWNED && onQuickAddDeckCardToCollection != null) {
+                                                    FilledTonalButton(
+                                                        onClick = onQuickAddDeckCardToCollection,
+                                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                    ) {
+                                                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                        Spacer(modifier = Modifier.size(6.dp))
+                                                        Text(t("+1 in Collezione", "+1 to Collection"))
+                                                    }
+                                                }
+                                            }
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.SpaceBetween,

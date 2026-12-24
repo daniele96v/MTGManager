@@ -222,6 +222,39 @@ fun MtgManagerApp(
                     AppDestination.COLLECTION -> CollectionScreen(
                         overview = uiState.collectionOverview,
                         selectedBinderId = uiState.selectedBinderId,
+                        smartShoppingOverview = uiState.smartShoppingOverview,
+                        selectedSmartBinder = uiState.selectedSmartBinder,
+                        onSelectSmartBinder = stateHolder::selectSmartBinder,
+                        onQuickAddShoppingItem = stateHolder::quickAddShoppingItemToCollection,
+                        onCopySmartShoppingTxt = { type, deckFilterId ->
+                            val export = stateHolder.buildSmartShoppingListTxt(type, deckFilterId)
+                            if (export != null) {
+                                copyToClipboard(export.second)
+                                val msg = if (uiState.appLanguage.resolve() == com.mtgmanager.core.model.ResolvedAppLanguage.EN) {
+                                    "Shopping list copied: ${export.first}"
+                                } else {
+                                    "Lista acquisti copiata: ${export.first}"
+                                }
+                                stateHolder.showBannerMessage(msg)
+                            }
+                        },
+                        onExportSmartShoppingTxt = { type, deckFilterId ->
+                            val export = stateHolder.buildSmartShoppingListTxt(type, deckFilterId)
+                            if (export != null) {
+                                uiScope.launch {
+                                    val savedPath = saveExportTextFile(export.first, export.second)
+                                    if (savedPath != null) {
+                                        val prefix = if (uiState.appLanguage.resolve() == com.mtgmanager.core.model.ResolvedAppLanguage.EN) {
+                                            "Exported TXT"
+                                        } else {
+                                            "Esportato TXT"
+                                        }
+                                        stateHolder.showBannerMessage("$prefix: $savedPath")
+                                    }
+                                }
+                            }
+                        },
+                        onInspectPreviewCard = stateHolder::openPreviewCardInspector,
                         binderEntries = uiState.selectedBinderEntries,
                         totalValuationHistory = uiState.totalValuationHistory,
                         valuationHistory = uiState.valuationHistory,
@@ -355,6 +388,8 @@ fun MtgManagerApp(
                             }
                         },
                         onInspectDeckCard = stateHolder::openDeckCardInspector,
+                        onInspectPreviewCard = stateHolder::openPreviewCardInspector,
+                        onInspectPreviewCardByName = stateHolder::openPreviewCardInspectorByName,
                         onCopyCardName = copyCardName,
                         onCopyRule0Summary = { summary ->
                             copyToClipboard(summary)
@@ -369,6 +404,9 @@ fun MtgManagerApp(
                         onOpenReconcileCollectionDeck = stateHolder::openCollectionDeckDiff,
                         onOpenDisassembleCollectionDeck = stateHolder::openDisassembleCollectionDeck,
                         onOpenLinkedDeckBinder = stateHolder::openLinkedDeckBinder,
+                        regularBinders = uiState.collectionOverview.binders.filter { it.binder.isRegularBinder },
+                        onAddMissingDeckCardsToCollection = stateHolder::addMissingDeckCardsToCollection,
+                        onOpenSmartShoppingBinder = stateHolder::openSmartShoppingBinder,
                         hasCameraScanner = platformInfo.hasCameraScanner,
                         onOpenScanner = { stateHolder.openCardScanner(ScannerTargetMode.DECK) },
                         isGridView = uiState.uiViewPrefs.deckViewMode == SavedCardViewMode.GRID,
@@ -801,11 +839,12 @@ fun MtgManagerApp(
         }
 
         uiState.cardInspector?.let { inspector ->
-            val liveDeckEntry = if (inspector.origin == CardInspectorOrigin.DECK_CARD) {
-                uiState.selectedDeckCards.firstOrNull { it.entry.id == inspector.entryId }?.entry
+            val liveDeckView = if (inspector.origin == CardInspectorOrigin.DECK_CARD) {
+                uiState.selectedDeckCards.firstOrNull { it.entry.id == inspector.entryId }
             } else {
                 null
             }
+            val liveDeckEntry = liveDeckView?.entry
             val liveCollectionEntry = if (inspector.origin == CardInspectorOrigin.COLLECTION_ENTRY) {
                 uiState.selectedBinderEntries.firstOrNull { it.entry.id == inspector.entryId }?.entry
             } else {
@@ -815,6 +854,27 @@ fun MtgManagerApp(
                 card = inspector.detail,
                 isLoading = inspector.isLoading,
                 deckCardEntry = liveDeckEntry,
+                deckCardView = liveDeckView,
+                onQuickAddDeckCardToCollection = liveDeckView?.let { dv ->
+                    {
+                        val targetBinder = uiState.collectionOverview.binders
+                            .firstOrNull { it.binder.type == com.mtgmanager.core.model.BinderType.COLLECTION }
+                            ?.binder
+                            ?: uiState.collectionOverview.binders.firstOrNull { it.binder.isRegularBinder }?.binder
+                        if (targetBinder != null) {
+                            stateHolder.addToCollection(
+                                com.mtgmanager.core.model.AddToCollectionRequest(
+                                    binderId = targetBinder.id,
+                                    scryfallId = dv.entry.scryfallId,
+                                    oracleId = dv.entry.oracleId,
+                                    quantity = 1,
+                                    finish = dv.entry.finish,
+                                ),
+                            )
+                            stateHolder.showBannerMessage("+1x ${dv.cardName} → ${targetBinder.name}")
+                        }
+                    }
+                },
                 collectionEntry = liveCollectionEntry,
                 activeStore = uiState.priceStore,
                 priceMetric = uiState.priceMetric,
@@ -836,6 +896,7 @@ fun MtgManagerApp(
                             stateHolder.adjustCollectionQuantity(inspector.entryId, delta)
                             if (shouldClose) stateHolder.closeCardInspector()
                         }
+                        CardInspectorOrigin.PREVIEW -> Unit
                     }
                 },
                 onAdjustDeckProxyQuantity = { delta ->

@@ -42,9 +42,13 @@ import com.mtgmanager.core.model.DeckCardSearchHit
 import com.mtgmanager.core.model.DeckCardView
 import com.mtgmanager.core.model.DeckInCollectionGuardException
 import com.mtgmanager.core.model.DeckLegalityAlertModel
+import com.mtgmanager.core.model.DeckOwnershipAnalyzer
 import com.mtgmanager.core.model.DeckRoleAnalyzer
 import com.mtgmanager.core.model.DeckRuleValidator
 import com.mtgmanager.core.model.DeckSummary
+import com.mtgmanager.core.model.SmartShoppingBinderType
+import com.mtgmanager.core.model.SmartShoppingItem
+import com.mtgmanager.core.model.SmartShoppingOverview
 import com.mtgmanager.core.model.DesktopDragMode
 import com.mtgmanager.core.model.DisassembleDeckMode
 import com.mtgmanager.core.model.EdhrecCommanderProfile
@@ -106,7 +110,7 @@ import kotlinx.coroutines.withContext
 
 private const val SAME_CARD_RESCAN_COOLDOWN_MS = 2_000L
 
-enum class CardInspectorOrigin { DECK_CARD, COLLECTION_ENTRY }
+enum class CardInspectorOrigin { DECK_CARD, COLLECTION_ENTRY, PREVIEW }
 
 enum class ScannerTargetMode { COLLECTION, DECK }
 
@@ -182,7 +186,9 @@ data class AppUiState(
     val pendingOutboxCount: Long = 0L,
     // Fase 4: Collection & Binders
     val collectionOverview: CollectionOverview = CollectionOverview(),
+    val smartShoppingOverview: SmartShoppingOverview = SmartShoppingOverview(),
     val selectedBinderId: String? = null,
+    val selectedSmartBinder: SmartShoppingBinderType? = null,
     val selectedBinderEntries: List<CollectionEntryView> = emptyList(),
     val totalValuationHistory: List<ValuationSnapshotRecord> = emptyList(),
     val valuationHistory: List<ValuationSnapshotRecord> = emptyList(),
@@ -283,6 +289,7 @@ class AppStateHolder(
     private var searchJob: Job? = null
     private var detailJob: Job? = null
     private var collectionOverviewJob: Job? = null
+    private var smartShoppingJob: Job? = null
     private var binderEntriesJob: Job? = null
     private var totalValuationHistoryJob: Job? = null
     private var valuationHistoryJob: Job? = null
@@ -1149,9 +1156,118 @@ class AppStateHolder(
     // =========================================================================
 
     fun selectBinder(binderId: String?) {
-        _uiState.update { it.copy(selectedBinderId = binderId) }
+        _uiState.update { it.copy(selectedBinderId = binderId, selectedSmartBinder = null) }
         observeSelectedBinderEntries(binderId)
         observeValuationHistoryFor(binderId)
+    }
+
+    fun selectSmartBinder(type: SmartShoppingBinderType?) {
+        binderEntriesJob?.cancel()
+        _uiState.update {
+            it.copy(
+                selectedSmartBinder = type,
+                selectedBinderId = if (type != null) null else it.selectedBinderId,
+                selectedBinderEntries = if (type != null) emptyList() else it.selectedBinderEntries,
+            )
+        }
+    }
+
+    fun openSmartShoppingBinder(type: SmartShoppingBinderType) {
+        binderEntriesJob?.cancel()
+        _uiState.update {
+            it.copy(
+                currentDestination = AppDestination.COLLECTION,
+                selectedSmartBinder = type,
+                selectedBinderId = null,
+                selectedBinderEntries = emptyList(),
+            )
+        }
+    }
+
+    fun quickAddShoppingItemToCollection(
+        item: SmartShoppingItem,
+        quantity: Int = 1,
+        targetBinderId: String? = null,
+    ) {
+        val repo = collectionRepository ?: return
+        val safeQty = quantity.coerceAtLeast(1)
+        scope.launch(Dispatchers.IO) {
+            val s = _uiState.value
+            val dest = targetBinderId
+                ?.let { id -> s.collectionOverview.binders.firstOrNull { it.binder.id == id && it.binder.isOwnedContainer }?.binder }
+                ?: s.collectionOverview.binders.firstOrNull { it.binder.type == BinderType.COLLECTION }?.binder
+                ?: s.collectionOverview.binders.firstOrNull { it.binder.isRegularBinder }?.binder
+            if (dest == null) {
+                showBannerMessage(
+                    tr(
+                        "Crea prima un raccoglitore in Collezione.",
+                        "Create a binder in Collection first.",
+                    ),
+                )
+                return@launch
+            }
+            repo.addToCollection(
+                AddToCollectionRequest(
+                    binderId = dest.id,
+                    scryfallId = item.representativeScryfallId,
+                    oracleId = item.oracleId,
+                    quantity = safeQty,
+                ),
+            )
+            repo.recordDailyValuationSnapshots(s.priceStore, s.priceMetric, s.displayCurrency)
+            refreshSelectedCardOwnedCount()
+            showBannerMessage("+${safeQty}x ${item.cardName} → ${dest.name}")
+        }
+    }
+
+    fun addMissingDeckCardsToCollection(
+        deckId: String,
+        targetBinderId: String,
+        includeSharedShortfall: Boolean = false,
+    ) {
+        val repo = collectionRepository ?: return
+        scope.launch(Dispatchers.IO) {
+            val added = repo.addMissingDeckCardsToBinder(
+                deckId = deckId,
+                targetBinderId = targetBinderId,
+                includeSharedShortfall = includeSharedShortfall,
+            )
+            val s = _uiState.value
+            repo.recordDailyValuationSnapshots(s.priceStore, s.priceMetric, s.displayCurrency)
+            refreshSelectedCardOwnedCount()
+            val binderName = s.collectionOverview.binders.firstOrNull { it.binder.id == targetBinderId }?.binder?.name
+                ?: tr("Collezione", "Collection")
+            val msg = if (added > 0) {
+                tr(
+                    "Aggiunte $added carte in \"$binderName\".",
+                    "Added $added cards to \"$binderName\".",
+                )
+            } else {
+                tr(
+                    "Tutte le carte richieste sono già presenti in collezione.",
+                    "All required cards are already in your collection.",
+                )
+            }
+            showBannerMessage(msg)
+        }
+    }
+
+    fun buildSmartShoppingListTxt(
+        type: SmartShoppingBinderType,
+        deckFilterId: String? = null,
+    ): Pair<String, String>? {
+        val rawItems = _uiState.value.smartShoppingOverview.itemsFor(type)
+        val filtered = if (deckFilterId == null) {
+            rawItems
+        } else {
+            rawItems.filter { item -> item.usedInDecks.any { it.deckId == deckFilterId } }
+        }
+        if (filtered.isEmpty()) return null
+        val slug = when (type) {
+            SmartShoppingBinderType.MISSING_COMPLETELY -> "da_acquistare_assenti"
+            SmartShoppingBinderType.EXTRA_SHARED_COPIES -> "da_acquistare_copie_extra"
+        }
+        return "${slug}.txt" to DeckOwnershipAnalyzer.formatShoppingListTxt(filtered)
     }
 
     fun createOrUpdateBinder(
@@ -2157,6 +2273,43 @@ class AppStateHolder(
         openInspector(CardInspectorOrigin.COLLECTION_ENTRY, entryId, scryfallId)
     }
 
+    fun openPreviewCardInspector(scryfallId: String) {
+        openInspector(CardInspectorOrigin.PREVIEW, entryId = "preview-$scryfallId", scryfallId = scryfallId)
+    }
+
+    fun openPreviewCardInspectorByName(
+        cardName: String,
+        onFallbackNotFound: (() -> Unit)? = null,
+    ) {
+        val norm = CommanderBracketKnowledge.normalizeCardName(cardName)
+        val inDeck = _uiState.value.selectedDeckCards.firstOrNull {
+            CommanderBracketKnowledge.normalizeCardName(it.cardName) == norm
+        }
+        if (inDeck != null) {
+            openPreviewCardInspector(inDeck.entry.scryfallId)
+            return
+        }
+        val catRepo = catalogRepository ?: run {
+            onFallbackNotFound?.invoke()
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            val s = _uiState.value
+            val resolved = catRepo.resolveCardsByOracleOrName(
+                cards = listOf(null to cardName),
+                store = s.priceStore,
+                metric = s.priceMetric,
+                displayCurrency = s.displayCurrency,
+            )
+            val lookup = resolved[cardName.trim().lowercase()] ?: resolved[norm]
+            if (lookup != null) {
+                openPreviewCardInspector(lookup.scryfallId)
+            } else {
+                onFallbackNotFound?.invoke()
+            }
+        }
+    }
+
     fun closeCardInspector() {
         _uiState.update { it.copy(cardInspector = null) }
     }
@@ -2182,6 +2335,8 @@ class AppStateHolder(
                     collectionRepository?.changeEntryPrinting(current.entryId, newDetail.scryfallId, newDetail.oracleId)
                     collectionRepository?.recordDailyValuationSnapshots(s.priceStore, s.priceMetric, s.displayCurrency)
                 }
+
+                CardInspectorOrigin.PREVIEW -> Unit
             }
 
             _uiState.update { state ->
@@ -2191,10 +2346,14 @@ class AppStateHolder(
                         detail = newDetail,
                         isLoading = false,
                     ),
-                    importStatusBanner = tr(
-                        "Versione aggiornata: ${newDetail.name} (${newDetail.setCode} #${newDetail.collectorNumber})",
-                        "Printing updated: ${newDetail.name} (${newDetail.setCode} #${newDetail.collectorNumber})",
-                    ),
+                    importStatusBanner = if (current.origin == CardInspectorOrigin.PREVIEW) {
+                        state.importStatusBanner
+                    } else {
+                        tr(
+                            "Versione aggiornata: ${newDetail.name} (${newDetail.setCode} #${newDetail.collectorNumber})",
+                            "Printing updated: ${newDetail.name} (${newDetail.setCode} #${newDetail.collectorNumber})",
+                        )
+                    },
                 )
             }
         }
@@ -2259,6 +2418,12 @@ class AppStateHolder(
                             selectedBinderId = nextSelectedBinder,
                         )
                     }
+                }
+            }
+            smartShoppingJob?.cancel()
+            smartShoppingJob = scope.launch {
+                repo.observeSmartShoppingOverview(s.priceStore, s.priceMetric, s.displayCurrency).collectLatest { shopping ->
+                    _uiState.update { it.copy(smartShoppingOverview = shopping) }
                 }
             }
             observeSelectedBinderEntries(s.selectedBinderId)
