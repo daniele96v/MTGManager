@@ -15,6 +15,7 @@ class PlaytestEngineTest {
         typeLine: String,
         board: DeckBoard = DeckBoard.MAIN,
         qty: Int = 1,
+        imageUrl: String? = null,
     ): DeckCardView = DeckCardView(
         entry = DeckCardRecord(
             id = "dc-$id",
@@ -32,8 +33,8 @@ class PlaytestEngineTest {
         colorIdentityMask = 0,
         setCode = "TST",
         collectorNumber = "1",
-        imageUriSmall = null,
-        imageUriNormal = null,
+        imageUriSmall = imageUrl,
+        imageUriNormal = imageUrl,
         unitPrice = null,
         priceCurrency = Currency.EUR,
         legalityStatus = LegalityStatus.LEGAL,
@@ -56,6 +57,7 @@ class PlaytestEngineTest {
         val cmdState = PlaytestEngine.newGame(sampleDeck(), MtgFormat.COMMANDER, Random(42))
         assertEquals(40, cmdState.life)
         assertEquals(1, cmdState.turn)
+        assertTrue(cmdState.isOpeningHandPhase)
         assertEquals(7, cmdState.handCount)
         assertEquals(6, cmdState.libraryCount) // 13 mainboard - 7 drawn
         assertEquals(1, cmdState.commandZoneCount)
@@ -70,72 +72,135 @@ class PlaytestEngineTest {
     }
 
     @Test
-    fun londonMulliganAndEarlyFinishWork() {
+    fun londonMulliganKeepHandAndSerumPowderWork() {
         val initial = PlaytestEngine.newGame(sampleDeck(), MtgFormat.COMMANDER, Random(7))
         val mull1 = PlaytestEngine.mulliganLondon(initial, Random(8))
         assertEquals(1, mull1.mulliganCount)
         assertEquals(1, mull1.pendingBottomCount)
-        assertEquals(7, mull1.handCount)
-        assertEquals(6, mull1.libraryCount)
+        assertTrue(mull1.isOpeningHandPhase)
 
         val chosen = mull1.cardsIn(PlayZone.HAND).first()
-        val afterBottom = PlaytestEngine.putHandCardOnBottomForMulligan(mull1, chosen.instanceId)
-        assertEquals(0, afterBottom.pendingBottomCount)
-        assertEquals(6, afterBottom.handCount)
-        assertEquals(7, afterBottom.libraryCount)
-        assertEquals(chosen.instanceId, afterBottom.cardsIn(PlayZone.LIBRARY).last().instanceId)
+        val kept = PlaytestEngine.keepOpeningHand(mull1, listOf(chosen.instanceId))
+        assertFalse(kept.isOpeningHandPhase)
+        assertEquals(0, kept.pendingBottomCount)
+        assertEquals(6, kept.handCount)
+        assertEquals(7, kept.libraryCount)
+        assertEquals(chosen.instanceId, kept.cardsIn(PlayZone.LIBRARY).last().instanceId)
 
-        val mull2 = PlaytestEngine.mulliganLondon(afterBottom, Random(9))
-        assertEquals(2, mull2.mulliganCount)
-        assertEquals(2, mull2.pendingBottomCount)
-        val keptEarly = PlaytestEngine.finishMulliganEarly(mull2)
-        assertEquals(0, keptEarly.pendingBottomCount)
-        assertEquals(7, keptEarly.handCount)
+        // Serum Powder exiles hand and draws same size without incrementing mulliganCount
+        val powderDeck = listOf(
+            cardView("sp", "Serum Powder", "Artifact", DeckBoard.MAIN, 4),
+            cardView("p", "Plains", "Basic Land — Plains", DeckBoard.MAIN, 12),
+        )
+        var powderState = PlaytestEngine.newGame(powderDeck, MtgFormat.MODERN, Random(3))
+        // Ensure at least one Serum Powder is in hand
+        if (!powderState.hasSerumPowderInHand) {
+            val sp = powderState.cardsIn(PlayZone.LIBRARY).first { it.displayName == "Serum Powder" }
+            powderState = PlaytestEngine.moveCard(powderState, sp.instanceId, PlayZone.HAND)
+        }
+        val handCountBefore = powderState.handCount
+        val mullBefore = powderState.mulliganCount
+        val afterPowder = PlaytestEngine.useSerumPowder(powderState)
+        assertEquals(handCountBefore, afterPowder.exileCount)
+        assertEquals(handCountBefore, afterPowder.handCount)
+        assertEquals(mullBefore, afterPowder.mulliganCount)
     }
 
     @Test
-    fun playFromHandRoutesByTypeAndBattlefieldControlsWork() {
+    fun freeFormPositioningAutoArrangeAndTransformWork() {
         val deck = listOf(
-            cardView("l", "Forest", "Basic Land — Forest", DeckBoard.MAIN, 1),
-            cardView("c", "Grizzly Bears", "Creature — Bear", DeckBoard.MAIN, 1),
-            cardView("i", "Lightning Bolt", "Instant", DeckBoard.MAIN, 1),
+            cardView(
+                "dfc",
+                "Delver of Secrets // Insectile Aberration",
+                "Creature — Human Wizard // Creature — Human Insect",
+                DeckBoard.MAIN,
+                1,
+                imageUrl = "https://cards.scryfall.io/normal/front/1/2/123.jpg",
+            ),
+            cardView("l", "Island", "Basic Land — Island", DeckBoard.MAIN, 1),
         )
         var state = PlaytestEngine.newGame(deck, MtgFormat.MODERN, Random(1))
+        val dfc = state.cardsIn(PlayZone.HAND).first { it.hasBackFace }
         val land = state.cardsIn(PlayZone.HAND).first { it.isLand }
-        val creature = state.cardsIn(PlayZone.HAND).first { it.displayName == "Grizzly Bears" }
-        val instant = state.cardsIn(PlayZone.HAND).first { it.isInstantOrSorcery }
 
-        state = PlaytestEngine.playFromHand(state, land.instanceId)
+        // Place freely on canvas
+        state = PlaytestEngine.moveCardToBattlefieldPosition(state, dfc.instanceId, 0.42f, 0.22f)
+        state = PlaytestEngine.moveCardToBattlefieldPosition(state, land.instanceId, 0.65f, 0.72f)
+        val placedDfc = state.cards.first { it.instanceId == dfc.instanceId }
+        assertEquals(PlayZone.BATTLEFIELD_PERMANENTS, placedDfc.zone)
+        assertEquals(0.42f, placedDfc.posX)
+        assertEquals(0.22f, placedDfc.posY)
         assertEquals(PlayZone.BATTLEFIELD_LANDS, state.cards.first { it.instanceId == land.instanceId }.zone)
 
-        state = PlaytestEngine.playFromHand(state, creature.instanceId)
-        assertEquals(PlayZone.BATTLEFIELD_PERMANENTS, state.cards.first { it.instanceId == creature.instanceId }.zone)
+        // Transform DFC -> switches activeDisplayName and /front/ -> /back/ URL
+        state = PlaytestEngine.toggleTransform(state, dfc.instanceId)
+        val flippedDfc = state.cards.first { it.instanceId == dfc.instanceId }
+        assertTrue(flippedDfc.isTransformed)
+        assertEquals("Insectile Aberration", flippedDfc.activeDisplayName)
+        assertEquals("https://cards.scryfall.io/normal/back/1/2/123.jpg", flippedDfc.activeImageUrl)
 
-        state = PlaytestEngine.playFromHand(state, instant.instanceId, castToGraveyard = true)
-        assertEquals(PlayZone.GRAVEYARD, state.cards.first { it.instanceId == instant.instanceId }.zone)
+        // Auto arrange resets neatly
+        state = PlaytestEngine.autoArrangeBattlefield(state)
+        assertEquals(0.03f, state.cards.first { it.instanceId == dfc.instanceId }.posX)
+        assertEquals(0.03f, state.cards.first { it.instanceId == land.instanceId }.posX)
+    }
 
-        state = PlaytestEngine.toggleTap(state, creature.instanceId)
-        assertTrue(state.cards.first { it.instanceId == creature.instanceId }.isTapped)
+    @Test
+    fun tokensEmblemsMeldAndRemoveWork() {
+        var state = PlaytestEngine.newGame(sampleDeck(), MtgFormat.COMMANDER, Random(2))
+        state = PlaytestEngine.createToken(state, "Giorno", "1/1", backName = "Notte", backStats = "2/2")
+        val token = state.cards.first { it.isToken }
+        assertEquals("Giorno", token.activeDisplayName)
+        state = PlaytestEngine.toggleTransform(state, token.instanceId)
+        assertEquals("Notte", state.cards.first { it.instanceId == token.instanceId }.activeDisplayName)
+        assertEquals("2/2", state.cards.first { it.instanceId == token.instanceId }.activeStats)
 
-        state = PlaytestEngine.adjustCounters(state, creature.instanceId, 2)
-        assertEquals(2, state.cards.first { it.instanceId == creature.instanceId }.counters)
+        state = PlaytestEngine.createEmblem(state, "Teferi", "Quando peschi, esilia un permanente bersaglio.")
+        val emblem = state.cards.first { it.isEmblem }
+        assertEquals(PlayZone.BATTLEFIELD_PERMANENTS, emblem.zone)
 
-        state = PlaytestEngine.toggleFaceDown(state, creature.instanceId)
-        assertTrue(state.cards.first { it.instanceId == creature.instanceId }.isFaceDown)
+        // Meld consumes component battlefield cards into exile
+        state = PlaytestEngine.createMeld(
+            state = state,
+            name = "Brisela, Voice of Nightmares",
+            stats = "9/10",
+            effectText = "Flying",
+            consumeBattlefieldIds = listOf(token.instanceId),
+        )
+        assertTrue(state.cards.any { it.isMeld })
+        assertEquals(PlayZone.EXILE, state.cards.first { it.instanceId == token.instanceId }.zone)
 
-        state = PlaytestEngine.createToken(state, "Soldato", "1/1")
-        assertEquals(2, state.cardsIn(PlayZone.BATTLEFIELD_PERMANENTS).size)
+        // Remove generated emblem
+        state = PlaytestEngine.removeGeneratedObject(state, emblem.instanceId)
+        assertTrue(state.cards.none { it.instanceId == emblem.instanceId })
+    }
 
-        state = PlaytestEngine.cloneCard(state, creature.instanceId)
-        assertEquals(3, state.cardsIn(PlayZone.BATTLEFIELD_PERMANENTS).size)
+    @Test
+    fun bulkMoveShuffleIntoLibraryAndPeekBottomWork() {
+        val deck = (1..12).map { i -> cardView("c$i", "Card $i", "Artifact", DeckBoard.MAIN, 1) }
+        var state = PlaytestEngine.newGame(deck, MtgFormat.MODERN, Random(99))
+        val handFirst2 = state.cardsIn(PlayZone.HAND).take(2).map { it.instanceId }
+
+        state = PlaytestEngine.moveCardsBulk(state, handFirst2, PlayZone.GRAVEYARD)
+        assertEquals(2, state.graveyardCount)
+        assertEquals(5, state.handCount)
+
+        val bottom2 = PlaytestEngine.peekBottomLibrary(state, 2)
+        assertEquals(2, bottom2.size)
+        assertEquals(state.cardsIn(PlayZone.LIBRARY).last().instanceId, bottom2.first().instanceId)
+
+        val gyCardId = handFirst2.first()
+        state = PlaytestEngine.shuffleCardIntoLibrary(state, gyCardId, Random(77))
+        assertEquals(1, state.graveyardCount)
+        assertEquals(6, state.libraryCount)
+        assertEquals(PlayZone.LIBRARY, state.cards.first { it.instanceId == gyCardId }.zone)
     }
 
     @Test
     fun nextTurnUntapsAndDrawsOne() {
-        val deck = listOf(
-            cardView("l", "Island", "Basic Land — Island", DeckBoard.MAIN, 10),
-        )
+        val deck = listOf(cardView("l", "Island", "Basic Land — Island", DeckBoard.MAIN, 10))
         var state = PlaytestEngine.newGame(deck, MtgFormat.MODERN, Random(5))
+        state = PlaytestEngine.keepOpeningHand(state)
         val handCard = state.cardsIn(PlayZone.HAND).first()
         state = PlaytestEngine.playFromHand(state, handCard.instanceId)
         state = PlaytestEngine.toggleTap(state, handCard.instanceId)
@@ -153,14 +218,11 @@ class PlaytestEngineTest {
 
     @Test
     fun scryMillMoveAndUndoWorkDeterministically() {
-        val deck = (1..12).map { i ->
-            cardView("c$i", "Card $i", "Artifact", DeckBoard.MAIN, 1)
-        }
+        val deck = (1..12).map { i -> cardView("c$i", "Card $i", "Artifact", DeckBoard.MAIN, 1) }
         var state = PlaytestEngine.newGame(deck, MtgFormat.MODERN, Random(123))
         val top3 = PlaytestEngine.peekTopLibrary(state, 3)
         assertEquals(3, top3.size)
 
-        // Put first on bottom, keep third then second on top
         state = PlaytestEngine.applyScry(
             state = state,
             keepOnTopIds = listOf(top3[2].instanceId, top3[1].instanceId),
@@ -171,28 +233,23 @@ class PlaytestEngineTest {
         assertEquals(top3[1].instanceId, afterScryLib[1].instanceId)
         assertEquals(top3[0].instanceId, afterScryLib.last().instanceId)
 
-        // Mill 2 -> puts top3[2] and top3[1] in graveyard
         state = PlaytestEngine.mill(state, 2)
         assertEquals(2, state.graveyardCount)
         assertEquals(3, state.libraryCount)
 
-        // Undo mill
         state = PlaytestEngine.undo(state)
         assertEquals(0, state.graveyardCount)
         assertEquals(5, state.libraryCount)
 
-        // Undo scry
         state = PlaytestEngine.undo(state)
         val restoredTop3 = PlaytestEngine.peekTopLibrary(state, 3)
         assertEquals(top3.map { it.instanceId }, restoredTop3.map { it.instanceId })
 
-        // Discard random removes one card from hand to graveyard
         val handBeforeDiscard = state.handCount
         state = PlaytestEngine.discardRandom(state, Random(4))
         assertEquals(handBeforeDiscard - 1, state.handCount)
         assertEquals(1, state.graveyardCount)
 
-        // Dice / coin roll
         state = PlaytestEngine.rollDie(state, 20, Random(10))
         assertNotNull(state.lastRollLabel)
         assertTrue(state.lastRollLabel!!.startsWith("d20"))
