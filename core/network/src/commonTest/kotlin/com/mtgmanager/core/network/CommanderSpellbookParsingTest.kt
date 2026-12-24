@@ -274,4 +274,123 @@ class CommanderSpellbookParsingTest {
         val xtAnalysis = client.parseAndMergeForTest(deck, extraTurnEstimateJson, emptyCombos)
         assertEquals(CommanderBracket.HIGH_POWER, xtAnalysis.calculatedBracket)
     }
+
+    @Test
+    fun `treats 3-card commander combos with arguablyTwoCard as commanderCombos without raising bracket to B4`() {
+        val estimateJson = """
+            {
+              "bracketTag": "S",
+              "cards": [
+                {"card": {"name": "Ashling, the Limitless"}, "quantity": 1, "banned": false, "gameChanger": false, "massLandDenial": false, "extraTurn": false},
+                {"card": {"name": "Greenwarden of Murasa"}, "quantity": 1, "banned": false, "gameChanger": false, "massLandDenial": false, "extraTurn": false},
+                {"card": {"name": "Animar, Soul of Elements"}, "quantity": 1, "banned": false, "gameChanger": false, "massLandDenial": false, "extraTurn": false},
+                {"card": {"name": "Ashnod's Altar"}, "quantity": 1, "banned": false, "gameChanger": false, "massLandDenial": false, "extraTurn": false}
+              ],
+              "combos": [
+                {
+                  "combo": {
+                    "id": "3771-4477-7182",
+                    "uses": [
+                      {"card": {"name": "Ashling, the Limitless"}, "quantity": 1},
+                      {"card": {"name": "Greenwarden of Murasa"}, "quantity": 1},
+                      {"card": {"name": "Animar, Soul of Elements"}, "quantity": 1}
+                    ],
+                    "produces": [{"feature": {"name": "Infinite mana"}, "quantity": 1}],
+                    "bracketTag": "E"
+                  },
+                  "relevant": true,
+                  "borderlineRelevant": true,
+                  "definitelyTwoCard": false,
+                  "arguablyTwoCard": true,
+                  "speed": 5,
+                  "massLandDenial": false,
+                  "extraTurn": false,
+                  "lock": false
+                },
+                {
+                  "combo": {
+                    "id": "2034-4477-7182",
+                    "uses": [
+                      {"card": {"name": "Ashling, the Limitless"}, "quantity": 1},
+                      {"card": {"name": "Ashnod's Altar"}, "quantity": 1},
+                      {"card": {"name": "Greenwarden of Murasa"}, "quantity": 1}
+                    ],
+                    "produces": [{"feature": {"name": "Infinite mana"}, "quantity": 1}],
+                    "bracketTag": "E"
+                  },
+                  "relevant": false,
+                  "borderlineRelevant": false,
+                  "definitelyTwoCard": false,
+                  "arguablyTwoCard": true,
+                  "speed": 4,
+                  "massLandDenial": false,
+                  "extraTurn": false,
+                  "lock": false
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val emptyCombos = """{"count": 0, "results": {"identity": "URG", "included": [], "almostIncluded": []}}"""
+        val client = CommanderSpellbookClient(HttpClient())
+        val deck = listOf(
+            deckCard("Ashling, the Limitless", DeckBoard.COMMANDER),
+            deckCard("Greenwarden of Murasa"),
+            deckCard("Animar, Soul of Elements"),
+            deckCard("Ashnod's Altar"),
+        )
+
+        val analysis = client.parseAndMergeForTest(deck, estimateJson, emptyCombos)
+        assertTrue(analysis.twoCardCombos.isEmpty(), "3-card commander combos must not be counted as 2-card combos")
+        assertEquals(2, analysis.commanderCombos.size)
+        assertTrue(analysis.commanderCombos.all { it.includesCommander })
+        assertEquals(CommanderBracket.BATTLECRUISER, analysis.calculatedBracket)
+    }
+
+    @Test
+    fun `counts genuine 2-card combo with commander as twoCardCombo and elevates to B4`() {
+        val estimateJson = """
+            {
+              "bracketTag": "R",
+              "cards": [
+                {"card": {"name": "Godo, Bandit Warlord"}, "quantity": 1, "banned": false, "gameChanger": false, "massLandDenial": false, "extraTurn": false},
+                {"card": {"name": "Helm of the Host"}, "quantity": 1, "banned": false, "gameChanger": false, "massLandDenial": false, "extraTurn": false}
+              ],
+              "combos": [
+                {
+                  "combo": {
+                    "id": "godo-helm",
+                    "uses": [
+                      {"card": {"name": "Godo, Bandit Warlord"}, "quantity": 1},
+                      {"card": {"name": "Helm of the Host"}, "quantity": 1}
+                    ],
+                    "produces": [{"feature": {"name": "Infinite combat phases"}, "quantity": 1}],
+                    "bracketTag": "R"
+                  },
+                  "relevant": true,
+                  "borderlineRelevant": false,
+                  "definitelyTwoCard": true,
+                  "arguablyTwoCard": true,
+                  "speed": 4,
+                  "massLandDenial": false,
+                  "extraTurn": false,
+                  "lock": false
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val emptyCombos = """{"count": 0, "results": {"identity": "R", "included": [], "almostIncluded": []}}"""
+        val client = CommanderSpellbookClient(HttpClient())
+        val deck = listOf(
+            deckCard("Godo, Bandit Warlord", DeckBoard.COMMANDER),
+            deckCard("Helm of the Host"),
+        )
+
+        val analysis = client.parseAndMergeForTest(deck, estimateJson, emptyCombos)
+        assertEquals(1, analysis.twoCardCombos.size)
+        assertTrue(analysis.twoCardCombos.first().includesCommander)
+        assertTrue(analysis.commanderCombos.isEmpty())
+        assertEquals(CommanderBracket.HIGH_POWER, analysis.calculatedBracket)
+    }
 }

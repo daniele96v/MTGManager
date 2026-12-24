@@ -9,6 +9,7 @@ import com.mtgmanager.core.database.repository.DeckRepository
 import com.mtgmanager.core.database.repository.LocalBackupRepository
 import com.mtgmanager.core.database.repository.UserSettingsRepository
 import com.mtgmanager.core.network.AppUpdateClient
+import com.mtgmanager.core.network.BracketReferenceClient
 import com.mtgmanager.core.network.CommanderSpellbookClient
 import com.mtgmanager.core.network.DeckUrlImportClient
 import com.mtgmanager.core.network.EdhrecCommanderClient
@@ -55,6 +56,7 @@ val sharedAppModule: Module = module {
     single { FxRatesApiClient(get()) }
     single { ScryfallLocalizedLookupClient(get(), get()) }
     single { CommanderSpellbookClient(get()) }
+    single { BracketReferenceClient(get(), get()) }
     single { EdhrecCommanderClient(get()) }
     single { DeckUrlImportClient(get()) }
     single { AppUpdateClient(get()) }
@@ -125,6 +127,7 @@ val sharedAppModule: Module = module {
             localBackupRepository = get(),
             scryfallLocalizedLookupClient = get(),
             commanderSpellbookClient = get(),
+            bracketReferenceClient = get(),
             edhrecCommanderClient = get(),
             appUpdateClient = get(),
             appUpdateInstaller = get(),

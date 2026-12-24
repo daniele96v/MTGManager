@@ -183,6 +183,12 @@ enum class BracketCardCategory(
         labelEn = "2-Card Combos",
         subtitleEn = "Prohibited in B1–B3 Clash (turn-6 exception removed): allowed from B4 High-Power",
     ),
+    COMMANDER_COMBO(
+        labelIt = "Combo con il Comandante (3+ Carte)",
+        subtitleIt = "Combo da 3 o più carte che includono il Comandante (informative per Rule 0: non alzano il bracket a B4)",
+        labelEn = "Commander Combos (3+ Cards)",
+        subtitleEn = "3+ card combos including your Commander (informational for Rule 0: do not raise bracket to B4)",
+    ),
     NONLAND_TUTOR(
         labelIt = "Tutori Non-Terra",
         subtitleIt = "Carte che cercano pezzi chiave nel grimorio (utili nel confronto pre-partita Rule 0)",
@@ -215,6 +221,7 @@ data class DeckComboModel(
     val results: List<String> = emptyList(),
     val bracketTag: String? = null,
     val isTwoCard: Boolean = false,
+    val includesCommander: Boolean = false,
     val speed: Int? = null,
     val isMassLandDenial: Boolean = false,
     val isExtraTurn: Boolean = false,
@@ -230,6 +237,56 @@ data class DeckComboModel(
 }
 
 @Serializable
+data class BracketReferenceCard(
+    val name: String,
+    val manaCost: String? = null,
+    val typeLine: String? = null,
+    val imageUriSmall: String? = null,
+    val scryfallId: String? = null,
+    val pillar: GameChangerPillar? = null,
+    val isPermanentFastMana: Boolean = false,
+)
+
+@Serializable
+data class BracketReferenceSnapshot(
+    val isFromLiveScryfall: Boolean = false,
+    val fetchedAtMillis: Long? = null,
+    val errorMessage: String? = null,
+    val gameChangers: List<BracketReferenceCard> = emptyList(),
+    val permanentFastMana: List<BracketReferenceCard> = emptyList(),
+    val massLandDenial: List<BracketReferenceCard> = emptyList(),
+    val extraTurns: List<BracketReferenceCard> = emptyList(),
+    val commanderBanned: List<BracketReferenceCard> = emptyList(),
+    val nonlandTutors: List<BracketReferenceCard> = emptyList(),
+    val addedGameChangersLive: List<String> = emptyList(),
+    val removedGameChangersLive: List<String> = emptyList(),
+)
+
+data class BracketRuleDefinition(
+    val id: String,
+    val titleIt: String,
+    val titleEn: String,
+    val summaryIt: String,
+    val summaryEn: String,
+    val bracketImpactIt: String,
+    val bracketImpactEn: String,
+    val sourceIt: String,
+    val sourceEn: String,
+) {
+    fun localizedTitle(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) titleEn else titleIt
+
+    fun localizedSummary(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) summaryEn else summaryIt
+
+    fun localizedBracketImpact(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) bracketImpactEn else bracketImpactIt
+
+    fun localizedSource(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) sourceEn else sourceIt
+}
+
+@Serializable
 data class CommanderDeckAnalysis(
     val calculatedBracket: CommanderBracket,
     val spellbookBracketTag: String? = null,
@@ -241,6 +298,7 @@ data class CommanderDeckAnalysis(
     val nonlandTutors: List<String> = emptyList(),
     val bannedCards: List<String> = emptyList(),
     val twoCardCombos: List<DeckComboModel> = emptyList(),
+    val commanderCombos: List<DeckComboModel> = emptyList(),
     val includedCombos: List<DeckComboModel> = emptyList(),
     val almostIncludedCombos: List<DeckComboModel> = emptyList(),
     val averageComboSalt: Double? = null,
@@ -285,6 +343,115 @@ object CommanderBracketKnowledge {
         "${if (startedOnlineSync) "Legality refresh started. " else "Legality checked. "}Bracket rules from Wizards of the Coast (Commander Format Panel), Commander Spellbook API & Scryfall · Updated $RULES_UPDATED_DATE_EN."
     } else {
         "${if (startedOnlineSync) "Aggiornamento legalità avviato. " else "Legalità verificata. "}Regole Bracket da Wizards of the Coast (Commander Format Panel), Commander Spellbook API e Scryfall · Aggiornate al $RULES_UPDATED_DATE_IT."
+    }
+
+    val PECULIAR_DEFINITIONS: List<BracketRuleDefinition> = listOf(
+        BracketRuleDefinition(
+            id = "game-changers",
+            titleIt = "Game Changers (5 Pilastri WotC)",
+            titleEn = "Game Changers (5 WotC Pillars)",
+            summaryIt = "Lista ufficiale di 59 carte ad alto impatto divise in 5 pilastri: Permanent Fast Mana, Tutori, Disruption, Vantaggio Risorse e Pezzi Combo. Sono carte che possono alterare fortemente l'andamento della partita anche da sole.",
+            summaryEn = "Official list of 59 high-impact cards grouped into 5 pillars: Permanent Fast Mana, Tutors, Disruption, Resource Advantage, and Combo Pieces. These cards can drastically swing games on their own.",
+            bracketImpactIt = "0 in B1–B2 · max 3 in B3 Clash · max 6 in B4 High-Power · illimitati in B5",
+            bracketImpactEn = "0 in B1–B2 · max 3 in B3 Clash · max 6 in B4 High-Power · unlimited in B5",
+            sourceIt = "WotC CFP ($RULES_UPDATED_SHORT_IT) + Scryfall is:gamechanger",
+            sourceEn = "WotC CFP ($RULES_UPDATED_SHORT_EN) + Scryfall is:gamechanger",
+        ),
+        BracketRuleDefinition(
+            id = "permanent-fast-mana",
+            titleIt = "Permanent Fast Mana (ed eccezione Sol Ring)",
+            titleEn = "Permanent Fast Mana (and Sol Ring Exception)",
+            summaryIt = "12 acceleratori permanenti di mana ad alto impatto (es. Ancient Tomb, Chrome Mox, Mana Vault, Mox Opal, Mox Amber, Gemstone Caverns). Sol Ring è esplicitamente escluso dalla lista per la sua presenza capillare nei mazzi precon.",
+            summaryEn = "12 high-impact permanent mana accelerators (e.g. Ancient Tomb, Chrome Mox, Mana Vault, Mox Opal, Mox Amber, Gemstone Caverns). Sol Ring is explicitly excluded because of its ubiquity in precons.",
+            bracketImpactIt = "Vietata in B1–B3 Clash · max 3 in B4 High-Power · 4+ → B5 Unlimited",
+            bracketImpactEn = "Banned in B1–B3 Clash · max 3 in B4 High-Power · 4+ → B5 Unlimited",
+            sourceIt = "WotC CFP ($RULES_UPDATED_SHORT_IT)",
+            sourceEn = "WotC CFP ($RULES_UPDATED_SHORT_EN)",
+        ),
+        BracketRuleDefinition(
+            id = "mass-land-denial",
+            titleIt = "Mass Land Denial (MLD)",
+            titleEn = "Mass Land Denial (MLD)",
+            summaryIt = "Carte o strategie che distruggono, esiliano, rimbalzano o bloccano regolarmente 4 o più terre per giocatore senza rimpiazzarle (es. Armageddon, Winter Orb, Blood Moon, Gilt-Leaf Archdruid). Vorinclex, Voice of Hunger è stato rimosso dai Game Changers e non rientra nella definizione tecnica MLD.",
+            summaryEn = "Cards or strategies that regularly destroy, exile, bounce, or lock down 4 or more lands per player without replacing them (e.g. Armageddon, Winter Orb, Blood Moon, Gilt-Leaf Archdruid). Vorinclex, Voice of Hunger was removed from Game Changers and does not fit the technical MLD definition.",
+            bracketImpactIt = "Vietata in B1–B4 · qualsiasi effetto MLD spinge in B5 Unlimited",
+            bracketImpactEn = "Prohibited in B1–B4 · any MLD effect pushes into B5 Unlimited",
+            sourceIt = "WotC CFP + Scryfall otag:mass-land-denial + Commander Spellbook",
+            sourceEn = "WotC CFP + Scryfall otag:mass-land-denial + Commander Spellbook",
+        ),
+        BracketRuleDefinition(
+            id = "two-card-vs-commander-combos",
+            titleIt = "Combo da 2 Carte vs Combo con il Comandante (3+ Carte)",
+            titleEn = "2-Card Combos vs Commander Combos (3+ Cards)",
+            summaryIt = "La vecchia eccezione del turno 6 è stata rimossa: qualsiasi vera combo da 2 carte che chiude la partita o crea un loop/lock infinito è vietata fino a B3 Clash. Le combo da 3+ carte (incluse quelle che usano il Comandante più altre 2 carte nel 99) sono consentite in B3 Clash.",
+            summaryEn = "The old turn-6 exception was removed: any true 2-card combo that wins the game or creates an infinite loop/lock is prohibited up to B3 Clash. 3+ card combos (including ones using your Commander plus 2 cards in the 99) are allowed in B3 Clash.",
+            bracketImpactIt = "Vere 2-carte → almeno B4 High-Power · 3+ carte (anche con Comandante) → ammesse in B3",
+            bracketImpactEn = "True 2-card → at least B4 High-Power · 3+ card (even with Commander) → allowed in B3",
+            sourceIt = "WotC CFP ($RULES_UPDATED_SHORT_IT) + Commander Spellbook",
+            sourceEn = "WotC CFP ($RULES_UPDATED_SHORT_EN) + Commander Spellbook",
+        ),
+        BracketRuleDefinition(
+            id = "extra-turns",
+            titleIt = "Turni Extra (No Chaining in B1–B3)",
+            titleEn = "Extra Turns (No Chaining in B1–B3)",
+            summaryIt = "Fino a B3 Clash è consentita al massimo 1 carta che concede un turno extra, purché il mazzo non sia costruito per copiarla, ricastarla o concatenarla (es. motori ripetibili come Time Sieve, Nexus of Fate, Sage of Hours, Magistrate's Scepter).",
+            summaryEn = "Up to B3 Clash at most 1 extra-turn card is allowed, provided the deck is not built to copy, recast, or chain it (e.g. repeatable engines like Time Sieve, Nexus of Fate, Sage of Hours, Magistrate's Scepter).",
+            bracketImpactIt = "Max 1 non concatenabile in B1–B3 · turni extra multipli/a catena ammessi da B4",
+            bracketImpactEn = "Max 1 non-chained in B1–B3 · multiple/chained extra turns allowed from B4",
+            sourceIt = "WotC CFP ($RULES_UPDATED_SHORT_IT) + Scryfall otag:extra-turn",
+            sourceEn = "WotC CFP ($RULES_UPDATED_SHORT_EN) + Scryfall otag:extra-turn",
+        ),
+        BracketRuleDefinition(
+            id = "tutors-and-rule-zero",
+            titleIt = "Tutori Non-Terra, Intento & Rule 0 (Minimo)",
+            titleEn = "Nonland Tutors, Intent & Rule 0 (Floor)",
+            summaryIt = "Il bracket calcolato dall'app è sempre un minimo strutturale: la densità di tutori non-terra, l'intento del mazzo, la sinergia e la velocità reale possono collocarlo in un bracket superiore durante il confronto pre-partita (Rule 0).",
+            summaryEn = "The calculated bracket is always a structural floor: nonland tutor density, deck intent, synergy, and actual speed may place a deck in a higher bracket during the pre-game Rule 0 conversation.",
+            bracketImpactIt = "Informativo · aiuta la valutazione Rule 0 pre-partita",
+            bracketImpactEn = "Informational · guides pre-game Rule 0 evaluation",
+            sourceIt = "WotC CFP ($RULES_UPDATED_SHORT_IT)",
+            sourceEn = "WotC CFP ($RULES_UPDATED_SHORT_EN)",
+        ),
+    )
+
+    fun defaultOfflineReferenceSnapshot(): BracketReferenceSnapshot {
+        val gameChangers = OFFICIAL_GAME_CHANGERS.sorted().map { name ->
+            BracketReferenceCard(
+                name = name,
+                pillar = gameChangerPillar(name),
+                isPermanentFastMana = isPermanentFastMana(name),
+            )
+        }
+        val fastMana = PERMANENT_FAST_MANA_CARDS.sorted().map { name ->
+            BracketReferenceCard(
+                name = name,
+                pillar = GameChangerPillar.PERMANENT_FAST_MANA,
+                isPermanentFastMana = true,
+            )
+        }
+        val mld = MASS_LAND_DENIAL_CARDS.sorted().map { name ->
+            BracketReferenceCard(name = name)
+        }
+        val extraTurns = EXTRA_TURN_CARDS.sorted().map { name ->
+            BracketReferenceCard(name = name)
+        }
+        val tutors = NONLAND_TUTOR_CARDS.sorted().map { name ->
+            BracketReferenceCard(
+                name = name,
+                pillar = gameChangerPillar(name),
+            )
+        }
+        return BracketReferenceSnapshot(
+            isFromLiveScryfall = false,
+            fetchedAtMillis = null,
+            errorMessage = null,
+            gameChangers = gameChangers,
+            permanentFastMana = fastMana,
+            massLandDenial = mld,
+            extraTurns = extraTurns,
+            commanderBanned = emptyList(),
+            nonlandTutors = tutors,
+        )
     }
 
     /** The 12 official WotC Permanent Fast Mana Game Changers (Dec 14, 2026: 0 in B1–B3, max 3 in B4, 4+ -> B5). */
@@ -910,6 +1077,10 @@ object OfflineCommanderBracketEstimator {
             .sorted()
 
         // Match iconic offline 2-card combos
+        val commanderNormNames = playableCards
+            .filter { it.entry.board == DeckBoard.COMMANDER }
+            .map { CommanderBracketKnowledge.normalizeCardName(it.cardName) }
+            .toSet()
         val includedCombos = mutableListOf<DeckComboModel>()
         val almostIncluded = mutableListOf<DeckComboModel>()
         CommanderBracketKnowledge.ICONIC_TWO_CARD_COMBOS.forEach { template ->
@@ -919,6 +1090,9 @@ object OfflineCommanderBracketEstimator {
             }
             val missing = template.cards.filter { reqName ->
                 CommanderBracketKnowledge.normalizeCardName(reqName) !in distinctByNorm
+            }
+            val hasCommanderPiece = template.cards.any { reqName ->
+                CommanderBracketKnowledge.normalizeCardName(reqName) in commanderNormNames
             }
             if (missing.isEmpty()) {
                 includedCombos += DeckComboModel(
@@ -931,6 +1105,7 @@ object OfflineCommanderBracketEstimator {
                     results = if (lang == ResolvedAppLanguage.EN) template.resultsEn else template.results,
                     bracketTag = if (template.earlyGame) "R" else "S",
                     isTwoCard = true,
+                    includesCommander = hasCommanderPiece,
                     speed = if (template.earlyGame) 4 else 7,
                     isAlmostIncluded = false,
                 )
@@ -945,6 +1120,7 @@ object OfflineCommanderBracketEstimator {
                     results = if (lang == ResolvedAppLanguage.EN) template.resultsEn else template.results,
                     bracketTag = if (template.earlyGame) "R" else "S",
                     isTwoCard = true,
+                    includesCommander = hasCommanderPiece,
                     speed = if (template.earlyGame) 4 else 7,
                     isAlmostIncluded = true,
                     missingCardNames = missing,
@@ -953,6 +1129,7 @@ object OfflineCommanderBracketEstimator {
         }
 
         val twoCardCombos = includedCombos.filter { it.isTwoCard }
+        val commanderCombos = includedCombos.filter { it.includesCommander && !it.isTwoCard }
         val bracket = evaluateBracketDec2026(
             gameChangers = gameChangers,
             permanentFastMana = permanentFastMana,
@@ -973,6 +1150,7 @@ object OfflineCommanderBracketEstimator {
             nonlandTutors = nonlandTutors,
             bannedCards = bannedCards,
             lang = lang,
+            commanderCombos = commanderCombos,
         )
 
         return CommanderDeckAnalysis(
@@ -985,6 +1163,7 @@ object OfflineCommanderBracketEstimator {
             nonlandTutors = nonlandTutors,
             bannedCards = bannedCards,
             twoCardCombos = twoCardCombos,
+            commanderCombos = commanderCombos,
             includedCombos = includedCombos,
             almostIncludedCombos = almostIncluded,
             averageComboSalt = null,
@@ -1072,6 +1251,7 @@ object OfflineCommanderBracketEstimator {
         lang: ResolvedAppLanguage = AppLocalization.current,
         hasMldCombo: Boolean = false,
         hasExtraTurnCombo: Boolean = false,
+        commanderCombos: List<DeckComboModel> = emptyList(),
     ): List<String> = buildList {
         if (bannedCards.isNotEmpty()) {
             add(
@@ -1143,6 +1323,15 @@ object OfflineCommanderBracketEstimator {
                 tr(
                     "${twoCardCombos.size} combo da 2 carte rilevata: vietate in B1–B3 Clash (regole 14 Dic 2026), collocano il mazzo almeno in Bracket 4 · High-Power.",
                     "${twoCardCombos.size} 2-card combo(s) detected: prohibited in B1–B3 Clash (Dec 14, 2026 rules), placing the deck at least in Bracket 4 · High-Power.",
+                    lang,
+                ),
+            )
+        }
+        if (commanderCombos.isNotEmpty()) {
+            add(
+                tr(
+                    "${commanderCombos.size} combo da 3+ carte con il Comandante (non alza il bracket a B4; utile da segnalare in Rule 0).",
+                    "${commanderCombos.size} 3+ card Commander combo(s) (does not raise bracket to B4; worth mentioning in Rule 0).",
                     lang,
                 ),
             )

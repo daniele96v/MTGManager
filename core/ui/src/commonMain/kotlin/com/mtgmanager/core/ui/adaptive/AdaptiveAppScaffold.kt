@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -47,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mtgmanager.core.model.AppDestination
 import com.mtgmanager.core.model.Currency
@@ -64,6 +66,7 @@ private fun AppDestination.icon(): ImageVector = when (this) {
     AppDestination.CATALOG -> Icons.Outlined.Search
     AppDestination.COLLECTION -> Icons.Outlined.CollectionsBookmark
     AppDestination.DECKS -> Icons.Outlined.Style
+    AppDestination.BRACKETS -> Icons.Outlined.Shield
     AppDestination.SETTINGS -> Icons.Outlined.Settings
 }
 
@@ -127,8 +130,10 @@ fun AdaptiveAppScaffold(
                                             label = {
                                                 Text(
                                                     text = destination.localizedShortLabel(lang),
-                                                    style = MaterialTheme.typography.labelMedium,
+                                                    style = MaterialTheme.typography.labelSmall,
                                                     maxLines = 1,
+                                                    softWrap = false,
+                                                    overflow = TextOverflow.Ellipsis,
                                                 )
                                             },
                                             colors = NavigationBarItemDefaults.colors(

@@ -220,6 +220,10 @@ class CommanderSpellbookClient(
             CommanderBracketKnowledge.normalizeCardName(it.cardName) to (it.imageUriSmall ?: it.imageUriNormal)
         }
         val deckNormNames = localImageByNorm.keys
+        val commanderNormNames = cards
+            .filter { it.entry.board == DeckBoard.COMMANDER }
+            .map { CommanderBracketKnowledge.normalizeCardName(it.cardName) }
+            .toSet()
 
         val classifiedById = estimate?.combos.orEmpty().associateBy { it.combo.id }
         val hasEstimate = estimate != null
@@ -235,6 +239,7 @@ class CommanderSpellbookClient(
                 variant.toDeckComboModel(
                     meta = meta,
                     hasEstimate = hasEstimate,
+                    commanderNormNames = commanderNormNames,
                     localImageByNorm = localImageByNorm,
                     deckNormNames = deckNormNames,
                     isAlmostIncluded = false,
@@ -242,6 +247,7 @@ class CommanderSpellbookClient(
             }
             .sortedWith(
                 compareByDescending<DeckComboModel> { it.isTwoCard }
+                    .thenByDescending { it.includesCommander }
                     .thenByDescending { it.popularity }
                     .thenBy { it.cardNames.size },
             )
@@ -252,6 +258,7 @@ class CommanderSpellbookClient(
                 variant.toDeckComboModel(
                     meta = null,
                     hasEstimate = hasEstimate,
+                    commanderNormNames = commanderNormNames,
                     localImageByNorm = localImageByNorm,
                     deckNormNames = deckNormNames,
                     isAlmostIncluded = true,
@@ -262,6 +269,7 @@ class CommanderSpellbookClient(
             .take(15)
 
         val twoCardCombos = includedCombos.filter { it.isTwoCard }
+        val commanderCombos = includedCombos.filter { it.includesCommander && !it.isTwoCard }
 
         val classifiedByNorm = estimate?.cards.orEmpty()
             .associateBy { CommanderBracketKnowledge.normalizeCardName(it.card.name) }
@@ -341,6 +349,7 @@ class CommanderSpellbookClient(
             bannedCards = bannedCards,
             hasMldCombo = hasMldCombo,
             hasExtraTurnCombo = hasExtraTurnCombo,
+            commanderCombos = commanderCombos,
         )
 
         return CommanderDeckAnalysis(
@@ -354,6 +363,7 @@ class CommanderSpellbookClient(
             nonlandTutors = nonlandTutors,
             bannedCards = bannedCards,
             twoCardCombos = twoCardCombos,
+            commanderCombos = commanderCombos,
             includedCombos = includedCombos,
             almostIncludedCombos = almostIncludedCombos,
             averageComboSalt = avgSalt,
@@ -366,6 +376,7 @@ class CommanderSpellbookClient(
     private fun SpellbookVariantDto.toDeckComboModel(
         meta: SpellbookClassifiedVariantDto?,
         hasEstimate: Boolean,
+        commanderNormNames: Set<String>,
         localImageByNorm: Map<String, String?>,
         deckNormNames: Set<String>,
         isAlmostIncluded: Boolean,
@@ -390,8 +401,12 @@ class CommanderSpellbookClient(
             .joinToString("\n")
             .takeIf { it.isNotEmpty() }
 
+        val includesCommanderFlag = names.any {
+            CommanderBracketKnowledge.normalizeCardName(it) in commanderNormNames
+        }
+
         val isTwoCardFlag = when {
-            meta != null -> meta.definitelyTwoCard || meta.arguablyTwoCard
+            meta != null -> meta.definitelyTwoCard && names.size <= 2 && (meta.relevant || meta.borderlineRelevant)
             hasEstimate -> false
             else -> names.size == 2 && bracketTag?.trim()?.uppercase() in setOf("P", "S", "R", "B")
         }
@@ -407,6 +422,7 @@ class CommanderSpellbookClient(
             results = produces.map { it.feature.name }.distinct(),
             bracketTag = bracketTag,
             isTwoCard = isTwoCardFlag,
+            includesCommander = includesCommanderFlag,
             speed = meta?.speed,
             isMassLandDenial = meta?.massLandDenial == true,
             isExtraTurn = meta?.extraTurn == true,

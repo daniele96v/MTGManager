@@ -69,6 +69,7 @@ enum class AppDestination(
     CATALOG("Catalogo", "Catalogo", "Catalog", "Catalog"),
     COLLECTION("Collezione", "Collezione", "Collection", "Collection"),
     DECKS("Mazzi", "Mazzi", "Decks", "Decks"),
+    BRACKETS("Bracket", "Bracket", "Brackets", "Brackets"),
     SETTINGS("Impostazioni", "Impostazioni", "Settings", "Settings");
 
     fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =

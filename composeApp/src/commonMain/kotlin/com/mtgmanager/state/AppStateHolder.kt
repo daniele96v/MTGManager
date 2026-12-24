@@ -15,6 +15,7 @@ import com.mtgmanager.core.model.tr
 import com.mtgmanager.core.model.AppUpdateUiState
 import com.mtgmanager.core.model.AppVersionComparator
 import com.mtgmanager.core.model.BinderType
+import com.mtgmanager.core.model.BracketReferenceSnapshot
 import com.mtgmanager.core.model.BuildCollectionDeckPlan
 import com.mtgmanager.core.model.CardCondition
 import com.mtgmanager.core.model.CardFinish
@@ -74,6 +75,7 @@ import com.mtgmanager.core.model.WebCardDropParser
 import com.mtgmanager.core.model.WebCardDropPayload
 import com.mtgmanager.core.model.currentEpochMillis
 import com.mtgmanager.core.network.AppUpdateClient
+import com.mtgmanager.core.network.BracketReferenceClient
 import com.mtgmanager.core.network.CommanderSpellbookClient
 import com.mtgmanager.core.network.DeckUrlImportClient
 import com.mtgmanager.core.network.EdhrecCommanderClient
@@ -225,6 +227,9 @@ data class AppUiState(
     // Commander Bracket & Spellbook Combo Analysis (per deckId)
     val deckBracketAnalyses: Map<String, CommanderDeckAnalysis> = emptyMap(),
     val deckAnalysisLoadingIds: Set<String> = emptySet(),
+    // Commander Bracket Rules & Live Scryfall Reference Lists
+    val bracketReference: BracketReferenceSnapshot = CommanderBracketKnowledge.defaultOfflineReferenceSnapshot(),
+    val isBracketReferenceLoading: Boolean = false,
     // EDHREC Commander Profile, Type Averages & Categorized Card Recommendations (per deckId)
     val edhrecCommanderProfiles: Map<String, EdhrecCommanderProfile> = emptyMap(),
     val edhrecRecommendationsByDeck: Map<String, List<ResolvedEdhrecRecommendation>> = emptyMap(),
@@ -252,6 +257,7 @@ class AppStateHolder(
     private val localBackupRepository: LocalBackupRepository? = null,
     private val scryfallLocalizedLookupClient: ScryfallLocalizedLookupClient? = null,
     private val commanderSpellbookClient: CommanderSpellbookClient? = null,
+    private val bracketReferenceClient: BracketReferenceClient? = null,
     private val edhrecCommanderClient: EdhrecCommanderClient? = null,
     private val appUpdateClient: AppUpdateClient? = null,
     private val appUpdateInstaller: AppUpdateInstaller? = null,
@@ -614,6 +620,12 @@ class AppStateHolder(
 
     fun selectDestination(destination: AppDestination) {
         _uiState.update { it.copy(currentDestination = destination) }
+        if (destination == AppDestination.BRACKETS &&
+            !_uiState.value.bracketReference.isFromLiveScryfall &&
+            !_uiState.value.isBracketReferenceLoading
+        ) {
+            refreshBracketReference(showToastOnComplete = false)
+        }
     }
 
     /** Re-tapping an active destination pops back to its root list (and guarantees navigation if not active). */
@@ -627,7 +639,59 @@ class AppStateHolder(
             AppDestination.CATALOG -> selectCard(null)
             AppDestination.COLLECTION -> selectBinder(null)
             AppDestination.DECKS -> selectDeck(null)
+            AppDestination.BRACKETS -> Unit
             AppDestination.SETTINGS -> Unit
+        }
+    }
+
+    fun refreshBracketReference(showToastOnComplete: Boolean = true) {
+        val client = bracketReferenceClient ?: return
+        if (_uiState.value.isBracketReferenceLoading) return
+        _uiState.update {
+            it.copy(
+                isBracketReferenceLoading = true,
+                bracketReference = it.bracketReference.copy(errorMessage = null),
+            )
+        }
+        scope.launch(Dispatchers.IO) {
+            val result = client.fetchLiveSnapshot(currentEpochMillis())
+            result.fold(
+                onSuccess = { snapshot ->
+                    _uiState.update {
+                        it.copy(
+                            bracketReference = snapshot,
+                            isBracketReferenceLoading = false,
+                        )
+                    }
+                    if (showToastOnComplete) {
+                        val diffCount = snapshot.addedGameChangersLive.size + snapshot.removedGameChangersLive.size
+                        val msg = if (diffCount > 0) {
+                            tr(
+                                "Liste Bracket aggiornate da Scryfall live: rilevate $diffCount variazioni Game Changers rispetto al ${CommanderBracketKnowledge.RULES_UPDATED_DATE_IT}.",
+                                "Bracket lists updated from live Scryfall: $diffCount Game Changer change(s) detected vs ${CommanderBracketKnowledge.RULES_UPDATED_DATE_EN}.",
+                            )
+                        } else {
+                            tr(
+                                "Liste Bracket aggiornate da Scryfall live (${snapshot.gameChangers.size} Game Changers, ${snapshot.massLandDenial.size} MLD, ${snapshot.commanderBanned.size} bandite). Allineato a WotC CFP ${CommanderBracketKnowledge.RULES_UPDATED_DATE_IT}.",
+                                "Bracket lists updated from live Scryfall (${snapshot.gameChangers.size} Game Changers, ${snapshot.massLandDenial.size} MLD, ${snapshot.commanderBanned.size} banned). Aligned with WotC CFP ${CommanderBracketKnowledge.RULES_UPDATED_DATE_EN}.",
+                            )
+                        }
+                        showBannerMessage(msg)
+                    }
+                },
+                onFailure = { err ->
+                    val errMsg = err.message ?: tr(
+                        "Connessione a Scryfall non disponibile",
+                        "Scryfall connection unavailable",
+                    )
+                    _uiState.update {
+                        it.copy(
+                            bracketReference = it.bracketReference.copy(errorMessage = errMsg),
+                            isBracketReferenceLoading = false,
+                        )
+                    }
+                },
+            )
         }
     }
 
@@ -656,6 +720,9 @@ class AppStateHolder(
                             twoCardCombos = analysis.twoCardCombos,
                             nonlandTutors = analysis.nonlandTutors,
                             bannedCards = analysis.bannedCards,
+                            hasMldCombo = analysis.includedCombos.any { it.isMassLandDenial },
+                            hasExtraTurnCombo = analysis.includedCombos.any { it.isExtraTurn },
+                            commanderCombos = analysis.commanderCombos,
                         ),
                     )
                 } else {
@@ -677,6 +744,9 @@ class AppStateHolder(
                                 twoCardCombos = analysis.twoCardCombos,
                                 nonlandTutors = analysis.nonlandTutors,
                                 bannedCards = analysis.bannedCards,
+                                hasMldCombo = analysis.includedCombos.any { it.isMassLandDenial },
+                                hasExtraTurnCombo = analysis.includedCombos.any { it.isExtraTurn },
+                                commanderCombos = analysis.commanderCombos,
                             ),
                         )
                     }

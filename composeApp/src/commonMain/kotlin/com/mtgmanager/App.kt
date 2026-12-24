@@ -83,6 +83,7 @@ import com.mtgmanager.platform.rememberNotificationPermissionRequester
 import com.mtgmanager.platform.saveExportTextFile
 import com.mtgmanager.preview.Fase1PreviewCards
 import com.mtgmanager.screens.AddToDeckDialog
+import com.mtgmanager.screens.BracketsReferenceScreen
 import com.mtgmanager.screens.BuildCollectionDeckDialog
 import com.mtgmanager.screens.CardInspectorOverlayDialog
 import com.mtgmanager.screens.CardScannerOverlay
@@ -380,6 +381,18 @@ fun MtgManagerApp(
                         onGridSizeChange = { size ->
                             stateHolder.updateDeckViewPrefs(gridSize = size.toSavedGridSize())
                         },
+                    )
+
+                    AppDestination.BRACKETS -> BracketsReferenceScreen(
+                        snapshot = uiState.bracketReference,
+                        isLoading = uiState.isBracketReferenceLoading,
+                        lastLegalitySyncAt = uiState.catalogStats.lastLegalitySyncAt,
+                        onRefreshLive = { stateHolder.refreshBracketReference(showToastOnComplete = true) },
+                        onRefreshLegality = {
+                            requestNotificationsThenRun { stateHolder.syncLegalitiesOnly(forceRefresh = true) }
+                        },
+                        onOpenCardInCatalog = stateHolder::searchFromHome,
+                        onCopyCardName = copyCardName,
                     )
 
                     AppDestination.SETTINGS -> SettingsSkeletonScreen(

@@ -486,6 +486,15 @@ fun CommanderBracketBreakdownDialog(
                         accentColor = Color(0xFFC4B5FD),
                         onCopyItem = onCopyCardName,
                     )
+                    if (analysis.commanderCombos.isNotEmpty()) {
+                        BracketCategorySection(
+                            category = BracketCardCategory.COMMANDER_COMBO,
+                            items = analysis.commanderCombos.map { it.cardNames.joinToString(" + ") },
+                            accentColor = Color(0xFF93C5FD),
+                            onCopyItem = onCopyCardName,
+                            modifier = Modifier.padding(start = 12.dp),
+                        )
+                    }
                     BracketCategorySection(
                         category = BracketCardCategory.NONLAND_TUTOR,
                         items = analysis.nonlandTutors,
@@ -552,11 +561,12 @@ private fun BracketCategorySection(
     items: List<String>,
     accentColor: Color,
     onCopyItem: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -721,6 +731,12 @@ fun DeckCombosTab(
                                     value = analysis.twoCardCombos.size.toString(),
                                 )
                             }
+                            if (analysis.commanderCombos.isNotEmpty()) {
+                                ComboMetricChip(
+                                    label = t("Con Comandante", "With Commander"),
+                                    value = analysis.commanderCombos.size.toString(),
+                                )
+                            }
                             if (format.usesCommanderBrackets) {
                                 ComboMetricChip(
                                     label = "Game Changers",
@@ -821,20 +837,62 @@ fun DeckCombosTab(
                     }
                 }
             } else {
-                item(key = "included-title") {
-                    Text(
-                        text = t("Combo presenti nel mazzo (${analysis.includedCombos.size})", "Combos in deck (${analysis.includedCombos.size})"),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
+                val combosWithCommander = analysis.includedCombos.filter { it.includesCommander }
+                val otherIncludedCombos = analysis.includedCombos.filterNot { it.includesCommander }
 
-                items(analysis.includedCombos, key = { "inc-${it.id}" }) { combo ->
-                    ComboCardItem(
-                        combo = combo,
-                        onCopyCardName = onCopyCardName,
-                    )
+                if (combosWithCommander.isNotEmpty()) {
+                    item(key = "included-cmdr-title") {
+                        Text(
+                            text = t(
+                                "Combo con il Comandante (${combosWithCommander.size})",
+                                "Combos with Commander (${combosWithCommander.size})",
+                            ),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    items(combosWithCommander, key = { "inc-cmdr-${it.id}" }) { combo ->
+                        ComboCardItem(
+                            combo = combo,
+                            onCopyCardName = onCopyCardName,
+                        )
+                    }
+                    if (otherIncludedCombos.isNotEmpty()) {
+                        item(key = "included-other-title") {
+                            Text(
+                                text = t(
+                                    "Altre combo nel mazzo (${otherIncludedCombos.size})",
+                                    "Other combos in deck (${otherIncludedCombos.size})",
+                                ),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        items(otherIncludedCombos, key = { "inc-other-${it.id}" }) { combo ->
+                            ComboCardItem(
+                                combo = combo,
+                                onCopyCardName = onCopyCardName,
+                            )
+                        }
+                    }
+                } else {
+                    item(key = "included-title") {
+                        Text(
+                            text = t("Combo presenti nel mazzo (${analysis.includedCombos.size})", "Combos in deck (${analysis.includedCombos.size})"),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+
+                    items(analysis.includedCombos, key = { "inc-${it.id}" }) { combo ->
+                        ComboCardItem(
+                            combo = combo,
+                            onCopyCardName = onCopyCardName,
+                        )
+                    }
                 }
             }
 
