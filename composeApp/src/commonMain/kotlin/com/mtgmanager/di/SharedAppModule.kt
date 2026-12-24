@@ -26,6 +26,7 @@ import org.koin.dsl.module
 
 const val QUALIFIER_CATALOG_SOURCE = "catalog_source"
 const val QUALIFIER_MTGJSON_SOURCE = "mtgjson_source"
+const val QUALIFIER_LEGALITY_SOURCE = "legality_source"
 
 expect fun platformDiModule(): Module
 
@@ -96,6 +97,9 @@ val sharedAppModule: Module = module {
             priceOnlySources = listOf(
                 get<PriceSource>(named(QUALIFIER_MTGJSON_SOURCE)),
                 get<SupabasePriceDeltaSource>(),
+            ),
+            legalityOnlySources = listOf(
+                get<PriceSource>(named(QUALIFIER_LEGALITY_SOURCE)),
             ),
             onPostSync = {
                 val settings = settingsRepo.getCurrentSettings()

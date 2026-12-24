@@ -88,7 +88,9 @@ class CatalogRepository(
     ) { cardCount, setCount, priceCount, legalityCount, metas ->
         val catalogSync = metas.firstOrNull { it.source_key == SOURCE_SCRYFALL_DEFAULT_CARDS }?.local_synced_at
         val mtgJsonSync = metas.firstOrNull { it.source_key == SOURCE_MTGJSON_PRICES_TODAY }?.local_synced_at
+        val legalitySync = metas.firstOrNull { it.source_key == SOURCE_SCRYFALL_LEGALITIES }?.local_synced_at
         val lastPriceSync = listOfNotNull(catalogSync, mtgJsonSync).maxOrNull()
+        val lastLegalitySync = listOfNotNull(catalogSync, legalitySync).maxOrNull()
         val eurToUsd = queries.selectFxRate(FX_PAIR_EUR_USD).executeAsOneOrNull() ?: DEFAULT_EUR_TO_USD
         CatalogStats(
             cardCount = cardCount,
@@ -97,6 +99,7 @@ class CatalogRepository(
             legalityCount = legalityCount,
             lastCatalogSyncAt = catalogSync,
             lastPriceSyncAt = lastPriceSync,
+            lastLegalitySyncAt = lastLegalitySync,
             eurToUsdRate = eurToUsd,
         )
     }
@@ -266,6 +269,25 @@ class CatalogRepository(
                         price_avg = price.priceAvg,
                         price_buylist = price.priceBuylist,
                         updated_at = price.updatedAt,
+                    )
+                }
+            }
+        }
+    }
+
+    suspend fun upsertLegalitiesBatch(
+        entries: List<Pair<String, Map<String, String>>>,
+        updatedAtMillis: Long,
+    ) = withContext(ioDispatcher) {
+        if (entries.isEmpty()) return@withContext
+        db.transaction {
+            entries.forEach { (oracleId, legalities) ->
+                legalities.forEach { (format, status) ->
+                    queries.upsertLegality(
+                        oracle_id = oracleId,
+                        format = format,
+                        status = status,
+                        updated_at = updatedAtMillis,
                     )
                 }
             }
@@ -853,7 +875,9 @@ class CatalogRepository(
             }
         }
 
-        val nameLower = line.cardName.trim().lowercase()
+        val normalizedRawName = line.cardName.trim()
+            .replace(Regex("""(?<!/)\s*/\s*(?!/)"""), " // ")
+        val nameLower = normalizedRawName.lowercase()
         if (nameLower.isEmpty()) return null
         val frontFaceLike = "$nameLower // %"
 
@@ -1296,6 +1320,7 @@ class CatalogRepository(
     companion object {
         const val SOURCE_SCRYFALL_SETS = "scryfall_sets"
         const val SOURCE_SCRYFALL_DEFAULT_CARDS = "scryfall_default_cards"
+        const val SOURCE_SCRYFALL_LEGALITIES = "scryfall_legalities"
         const val SOURCE_MTGJSON_IDENTIFIERS = "mtgjson_identifiers"
         const val SOURCE_MTGJSON_PRICES_TODAY = "mtgjson_prices_today"
         const val SOURCE_SUPABASE_PRICE_DELTA = "supabase_price_delta"

@@ -250,6 +250,13 @@ data class ScryfallCardDto(
 }
 
 @Serializable
+data class ScryfallCardLegalityDto(
+    val id: String,
+    @SerialName("oracle_id") val oracleId: String? = null,
+    val legalities: Map<String, String> = emptyMap(),
+)
+
+@Serializable
 data class MtgJsonMetaEnvelopeDto(
     val data: MtgJsonMetaDataDto,
 )

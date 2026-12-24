@@ -265,6 +265,28 @@ data class CommanderDeckAnalysis(
  * Commander Spellbook online enrichment completes.
  */
 object CommanderBracketKnowledge {
+    const val RULES_UPDATED_DATE_IT = "14 dicembre 2026"
+    const val RULES_UPDATED_DATE_EN = "December 14, 2026"
+    const val RULES_UPDATED_SHORT_IT = "14 Dic 2026"
+    const val RULES_UPDATED_SHORT_EN = "Dec 14, 2026"
+    const val RULES_SOURCE_SHORT_IT = "Wizards of the Coast (Commander Format Panel) + Commander Spellbook + Scryfall"
+    const val RULES_SOURCE_SHORT_EN = "Wizards of the Coast (Commander Format Panel) + Commander Spellbook + Scryfall"
+
+    fun localizedRulesUpdatedDate(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) RULES_UPDATED_DATE_EN else RULES_UPDATED_DATE_IT
+
+    fun localizedRulesSourceShort(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) RULES_SOURCE_SHORT_EN else RULES_SOURCE_SHORT_IT
+
+    fun localizedLegalityRefreshPopup(
+        lang: ResolvedAppLanguage = AppLocalization.current,
+        startedOnlineSync: Boolean = true,
+    ): String = if (lang == ResolvedAppLanguage.EN) {
+        "${if (startedOnlineSync) "Legality refresh started. " else "Legality checked. "}Bracket rules from Wizards of the Coast (Commander Format Panel), Commander Spellbook API & Scryfall · Updated $RULES_UPDATED_DATE_EN."
+    } else {
+        "${if (startedOnlineSync) "Aggiornamento legalità avviato. " else "Legalità verificata. "}Regole Bracket da Wizards of the Coast (Commander Format Panel), Commander Spellbook API e Scryfall · Aggiornate al $RULES_UPDATED_DATE_IT."
+    }
+
     /** The 12 official WotC Permanent Fast Mana Game Changers (Dec 14, 2026: 0 in B1–B3, max 3 in B4, 4+ -> B5). */
     val PERMANENT_FAST_MANA_CARDS: Set<String> = setOf(
         "Ancient Tomb",
@@ -381,6 +403,7 @@ object CommanderBracketKnowledge {
         "Devastation",
         "Epicenter",
         "Fall of the Thran",
+        "Gilt-Leaf Archdruid",
         "Harbinger of the Seas",
         "Hokori, Dust Drinker",
         "Impending Disaster",
@@ -396,7 +419,6 @@ object CommanderBracketKnowledge {
         "Sunder",
         "Tectonic Break",
         "Thoughts of Ruin",
-        "Vorinclex, Voice of Hunger",
         "Wake of Destruction",
         "Winter Moon",
         "Winter Orb",
@@ -989,6 +1011,8 @@ object OfflineCommanderBracketEstimator {
         twoCardCombos: List<DeckComboModel>,
         nonlandTutors: List<String>,
         spellbookBracketTag: String?,
+        hasMldCombo: Boolean = false,
+        hasExtraTurnCombo: Boolean = false,
     ): CommanderBracket {
         val hasChainedExtraTurns = extraTurns.size >= 2 || extraTurns.any {
             val n = CommanderBracketKnowledge.normalizeCardName(it)
@@ -996,10 +1020,10 @@ object OfflineCommanderBracketEstimator {
         }
 
         return when {
-            massLandDenial.isNotEmpty() || gameChangers.size > 6 || permanentFastMana.size > 3 ->
+            massLandDenial.isNotEmpty() || hasMldCombo || gameChangers.size > 6 || permanentFastMana.size > 3 ->
                 CommanderBracket.UNLIMITED
 
-            gameChangers.size >= 4 || permanentFastMana.isNotEmpty() || twoCardCombos.isNotEmpty() || hasChainedExtraTurns ->
+            gameChangers.size >= 4 || permanentFastMana.isNotEmpty() || twoCardCombos.isNotEmpty() || hasChainedExtraTurns || hasExtraTurnCombo ->
                 CommanderBracket.HIGH_POWER
 
             gameChangers.isNotEmpty() ->
@@ -1046,6 +1070,8 @@ object OfflineCommanderBracketEstimator {
         nonlandTutors: List<String>,
         bannedCards: List<String>,
         lang: ResolvedAppLanguage = AppLocalization.current,
+        hasMldCombo: Boolean = false,
+        hasExtraTurnCombo: Boolean = false,
     ): List<String> = buildList {
         if (bannedCards.isNotEmpty()) {
             add(
@@ -1061,6 +1087,14 @@ object OfflineCommanderBracketEstimator {
                 tr(
                     "${massLandDenial.size} effetto/i di Mass Land Denial: vietati in B1–B4, collocano il mazzo in Bracket 5 · Unlimited.",
                     "${massLandDenial.size} Mass Land Denial effect(s): prohibited in B1–B4, placing the deck in Bracket 5 · Unlimited.",
+                    lang,
+                ),
+            )
+        } else if (hasMldCombo) {
+            add(
+                tr(
+                    "Combo di Mass Land Denial rilevata: vietata in B1–B4, colloca il mazzo in Bracket 5 · Unlimited.",
+                    "Mass Land Denial combo detected: prohibited in B1–B4, placing the deck in Bracket 5 · Unlimited.",
                     lang,
                 ),
             )
@@ -1140,6 +1174,15 @@ object OfflineCommanderBracketEstimator {
                     ),
                 )
             }
+        }
+        if (hasExtraTurnCombo && extraTurns.size < 2) {
+            add(
+                tr(
+                    "Combo per turni extra ripetibili/infiniti rilevata → almeno Bracket 4 · High-Power.",
+                    "Repeatable/infinite extra-turn combo detected → at least Bracket 4 · High-Power.",
+                    lang,
+                ),
+            )
         }
         if (nonlandTutors.isNotEmpty()) {
             add(

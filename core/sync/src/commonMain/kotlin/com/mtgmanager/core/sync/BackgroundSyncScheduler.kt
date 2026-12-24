@@ -5,5 +5,6 @@ interface BackgroundSyncScheduler {
     fun triggerStartupCheckIfStale(wifiOnly: Boolean)
     fun cancelPeriodicSync()
     fun triggerImmediateSync(pricesOnly: Boolean, forceRefresh: Boolean = false)
+    fun triggerImmediateLegalitySync(forceRefresh: Boolean = false) {}
     fun cancelImmediateSync()
 }

@@ -47,7 +47,8 @@ class CatalogSyncWorker(
     override suspend fun getForegroundInfo(): ForegroundInfo {
         ensureNotificationChannels(applicationContext)
         val pricesOnly = inputData.getBoolean(KEY_PRICES_ONLY, false)
-        val title = notificationTitle(pricesOnly)
+        val legalitiesOnly = inputData.getBoolean(KEY_LEGALITIES_ONLY, false)
+        val title = notificationTitle(pricesOnly, legalitiesOnly)
         val notification = buildProgressNotification(
             title = title,
             message = tr("Preparazione aggiornamento in background…", "Preparing background update…"),
@@ -58,19 +59,20 @@ class CatalogSyncWorker(
 
     override suspend fun doWork(): Result {
         val pricesOnly = inputData.getBoolean(KEY_PRICES_ONLY, false)
+        val legalitiesOnly = inputData.getBoolean(KEY_LEGALITIES_ONLY, false)
         val forceRefresh = inputData.getBoolean(KEY_FORCE_REFRESH, false)
         val runAsForeground = inputData.getBoolean(KEY_RUN_AS_FOREGROUND, false)
-        val title = notificationTitle(pricesOnly)
+        val title = notificationTitle(pricesOnly, legalitiesOnly)
 
         var promotedToForeground = false
         if (runAsForeground) {
             ensureNotificationChannels(applicationContext)
             val initialNotification = buildProgressNotification(
                 title = title,
-                message = if (pricesOnly) {
-                    tr("Aggiornamento prezzi e tassi di cambio…", "Updating prices and exchange rates…")
-                } else {
-                    tr("Avvio download catalogo e prezzi…", "Starting catalog and price download…")
+                message = when {
+                    legalitiesOnly -> tr("Aggiornamento legalità da Scryfall…", "Updating legalities from Scryfall…")
+                    pricesOnly -> tr("Aggiornamento prezzi e tassi di cambio…", "Updating prices and exchange rates…")
+                    else -> tr("Avvio download catalogo e prezzi…", "Starting catalog and price download…")
                 },
                 progressFraction = null,
             )
@@ -109,10 +111,10 @@ class CatalogSyncWorker(
 
                 try {
                     withContext(Dispatchers.IO) {
-                        if (pricesOnly) {
-                            orchestrator.syncPricesAndFxOnly(forceRefresh = forceRefresh)
-                        } else {
-                            orchestrator.syncAll(forceRefresh = forceRefresh)
+                        when {
+                            legalitiesOnly -> orchestrator.syncLegalitiesOnly(forceRefresh = forceRefresh)
+                            pricesOnly -> orchestrator.syncPricesAndFxOnly(forceRefresh = forceRefresh)
+                            else -> orchestrator.syncAll(forceRefresh = forceRefresh)
                         }
                     }
                 } finally {
@@ -125,7 +127,11 @@ class CatalogSyncWorker(
                     val summary = orchestrator.progress.value.message
                         .ifBlank { tr("Aggiornamento completato", "Update complete") }
                     notifyResultIfPermitted(
-                        title = if (pricesOnly) tr("Prezzi MTG aggiornati", "MTG prices updated") else tr("Catalogo MTG aggiornato", "MTG catalog updated"),
+                        title = when {
+                            legalitiesOnly -> tr("Legalità MTG aggiornate", "MTG legalities updated")
+                            pricesOnly -> tr("Prezzi MTG aggiornati", "MTG prices updated")
+                            else -> tr("Catalogo MTG aggiornato", "MTG catalog updated")
+                        },
                         message = summary,
                     )
                 }
@@ -256,14 +262,18 @@ class CatalogSyncWorker(
         )
     }
 
-    private fun notificationTitle(pricesOnly: Boolean): String =
-        if (pricesOnly) tr("Aggiornamento prezzi MTG", "MTG price update") else tr("Aggiornamento catalogo MTG", "MTG catalog update")
+    private fun notificationTitle(pricesOnly: Boolean, legalitiesOnly: Boolean = false): String = when {
+        legalitiesOnly -> tr("Aggiornamento legalità MTG", "MTG legality update")
+        pricesOnly -> tr("Aggiornamento prezzi MTG", "MTG price update")
+        else -> tr("Aggiornamento catalogo MTG", "MTG catalog update")
+    }
 
     companion object {
         private const val TAG = "CatalogSyncWorker"
         private const val PROGRESS_NOTIFY_THROTTLE_MS = 450L
 
         internal const val KEY_PRICES_ONLY = "prices_only"
+        internal const val KEY_LEGALITIES_ONLY = "legalities_only"
         internal const val KEY_FORCE_REFRESH = "force_refresh"
         internal const val KEY_RUN_AS_FOREGROUND = "run_as_foreground"
 
@@ -364,6 +374,33 @@ class AndroidBackgroundSyncScheduler(
             .setInputData(
                 workDataOf(
                     CatalogSyncWorker.KEY_PRICES_ONLY to pricesOnly,
+                    CatalogSyncWorker.KEY_FORCE_REFRESH to forceRefresh,
+                    CatalogSyncWorker.KEY_RUN_AS_FOREGROUND to true,
+                ),
+            )
+            .addTag(TAG_IMMEDIATE_SYNC)
+            .build()
+
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            UNIQUE_IMMEDIATE_WORK_NAME,
+            ExistingWorkPolicy.KEEP,
+            request,
+        )
+    }
+
+    override fun triggerImmediateLegalitySync(forceRefresh: Boolean) {
+        if (orchestrator.isRunning) return
+
+        CatalogSyncWorker.ensureNotificationChannels(context)
+        orchestrator.markQueued(
+            tr("Avvio aggiornamento legalità in background…", "Starting background legality update…"),
+        )
+
+        val request = OneTimeWorkRequestBuilder<CatalogSyncWorker>()
+            .setInputData(
+                workDataOf(
+                    CatalogSyncWorker.KEY_PRICES_ONLY to false,
+                    CatalogSyncWorker.KEY_LEGALITIES_ONLY to true,
                     CatalogSyncWorker.KEY_FORCE_REFRESH to forceRefresh,
                     CatalogSyncWorker.KEY_RUN_AS_FOREGROUND to true,
                 ),

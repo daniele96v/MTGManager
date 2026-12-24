@@ -93,8 +93,8 @@ jobs:
           python3 - <<'PY'
           import json, os, re, subprocess
           gradle = open("composeApp/build.gradle.kts", encoding="utf-8").read()
-          vc = int(re.search(r"versionCode\s*=\s*(\d+)", gradle).group(1))
-          vn = re.search(r'versionName\s*=\s*"([^"]+)"', gradle).group(1)
+          vc = int(re.search(r"(?:appVersionCode|versionCode)\s*=\s*(\d+)", gradle).group(1))
+          vn = re.search(r'(?:appVersionName|versionName)\s*=\s*"([^"]+)"', gradle).group(1)
           commit = os.environ.get("GITHUB_SHA", "")[:7]
           subject = subprocess.check_output(["git", "log", "-1", "--pretty=%s"], text=True).strip()
           repo = os.environ.get("PUBLIC_RELEASES_REPO", "daniele96v/MTGManager-releases")

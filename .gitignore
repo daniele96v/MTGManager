@@ -31,3 +31,6 @@ Thumbs.db
 
 .kotlin/
 supabase/.temp/
+
+# Personal local guides
+guida da mettere nel gitignore/

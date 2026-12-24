@@ -196,6 +196,7 @@ fun DecksScreen(
     deckBracketAnalyses: Map<String, CommanderDeckAnalysis> = emptyMap(),
     deckAnalysisLoadingIds: Set<String> = emptySet(),
     onRefreshDeckBracketAndCombos: () -> Unit = {},
+    lastLegalitySyncAt: Long? = null,
     edhrecCommanderProfiles: Map<String, EdhrecCommanderProfile> = emptyMap(),
     edhrecRecommendationsByDeck: Map<String, List<ResolvedEdhrecRecommendation>> = emptyMap(),
     edhrecLoadingIds: Set<String> = emptySet(),
@@ -777,7 +778,7 @@ fun DecksScreen(
                                         )
                                     }
                                     DropdownMenuItem(
-                                        text = { Text(t("Controlla legalità", "Check legality")) },
+                                        text = { Text(t("Aggiorna legalità", "Refresh legality")) },
                                         leadingIcon = { Icon(Icons.Outlined.Refresh, contentDescription = null) },
                                         onClick = {
                                             showOverflowMenu = false
@@ -1176,6 +1177,8 @@ fun DecksScreen(
                 analysis = analysis,
                 isLoading = effectiveDeck.deck.id in deckAnalysisLoadingIds,
                 onRefreshOnline = onRefreshDeckBracketAndCombos,
+                onRefreshLegality = onCheckLegalityNow,
+                lastLegalitySyncAt = lastLegalitySyncAt,
                 onCopyCardName = onCopyCardName,
                 onDismiss = { showBracketBreakdownDialog = false },
             )

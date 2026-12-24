@@ -8,6 +8,24 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
+val appVersionCode = 52
+val appVersionName = "1.25.0"
+
+val generatedDesktopVersionResDir = layout.buildDirectory.dir("generated/desktopVersionResources")
+val generateDesktopVersionResources by tasks.registering {
+    inputs.property("versionCode", appVersionCode)
+    inputs.property("versionName", appVersionName)
+    outputs.dir(generatedDesktopVersionResDir)
+    doLast {
+        val outDir = generatedDesktopVersionResDir.get().asFile
+        outDir.mkdirs()
+        outDir.resolve("mtgmanager-version.properties").writeText(
+            "versionCode=$appVersionCode\nversionName=$appVersionName\n",
+            Charsets.UTF_8,
+        )
+    }
+}
+
 kotlin {
     androidTarget {
         compilerOptions {
@@ -22,7 +40,9 @@ kotlin {
     }
 
     sourceSets {
-        val desktopMain by getting
+        val desktopMain by getting {
+            resources.srcDir(generateDesktopVersionResources)
+        }
 
         commonMain.dependencies {
             implementation(projects.core.model)
@@ -83,8 +103,8 @@ android {
         applicationId = "com.mtgmanager"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 50
-        versionName = "1.24.1"
+        versionCode = appVersionCode
+        versionName = appVersionName
     }
 
     val releaseKeystoreFile = System.getenv("ANDROID_KEYSTORE_FILE")
@@ -140,7 +160,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "MTGManager"
-            packageVersion = "1.24.1"
+            packageVersion = appVersionName
             vendor = "MTGManager"
             description = "Cross-platform Magic: The Gathering Collection & Deck Manager"
             includeAllModules = true

@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import com.mtgmanager.core.model.AppAccentColor
 import com.mtgmanager.core.model.AppLanguage
 import com.mtgmanager.core.model.AppThemeMode
+import com.mtgmanager.core.model.CommanderBracketKnowledge
 import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.PriceMetric
 import com.mtgmanager.core.model.PriceStore
@@ -104,6 +105,7 @@ fun SettingsSkeletonScreen(
     onLegalityAlertsChanged: (Boolean) -> Unit,
     onSyncAllClick: () -> Unit,
     onSyncPricesOnlyClick: () -> Unit,
+    onSyncLegalitiesOnlyClick: () -> Unit = {},
     onCancelSyncClick: () -> Unit = {},
     onSaveSupabaseConfig: (projectUrl: String, publishableKey: String) -> Unit = { _, _ -> },
     onSignInCloud: (email: String, password: String) -> Unit = { _, _ -> },
@@ -469,7 +471,7 @@ fun SettingsSkeletonScreen(
         }
 
         // Catalog & Multi-Store Prices Sync Engine (Fase 2)
-        SettingsCard(title = t("Catalogo Offline & Motore Prezzi (Scryfall + MTGJSON)", "Offline Catalog & Price Engine (Scryfall + MTGJSON)")) {
+        SettingsCard(title = t("Catalogo Offline, Prezzi & Legalità (Scryfall + MTGJSON)", "Offline Catalog, Prices & Legality (Scryfall + MTGJSON)")) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -492,6 +494,16 @@ fun SettingsSkeletonScreen(
             Text(
                 text = "${t("Ultimo aggiornamento prezzi", "Last prices update")}: ${formatTimestamp(stats.lastPriceSyncAt)}",
                 style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = "${t("Ultimo aggiornamento legalità", "Last legalities update")}: ${formatTimestamp(stats.lastLegalitySyncAt)}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = "${t("Regole Commander Bracket", "Commander Bracket rules")}: ${CommanderBracketKnowledge.localizedRulesSourceShort(lang)} · ${t("Aggiornate al", "Updated")} ${CommanderBracketKnowledge.localizedRulesUpdatedDate(lang)}",
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
@@ -555,6 +567,14 @@ fun SettingsSkeletonScreen(
                     Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.size(6.dp))
                     Text(t("Solo Prezzi & FX", "Prices & FX Only"))
+                }
+                OutlinedButton(
+                    onClick = onSyncLegalitiesOnlyClick,
+                    enabled = !syncProgress.isRunning && stats.cardCount > 0L,
+                ) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text(t("Aggiorna Legalità", "Refresh Legality"))
                 }
                 if (syncProgress.isRunning) {
                     OutlinedButton(

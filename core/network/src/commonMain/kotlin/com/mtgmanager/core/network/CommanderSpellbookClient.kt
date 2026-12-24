@@ -6,6 +6,7 @@ import com.mtgmanager.core.model.CommanderDeckAnalysis
 import com.mtgmanager.core.model.DeckBoard
 import com.mtgmanager.core.model.DeckCardView
 import com.mtgmanager.core.model.DeckComboModel
+import com.mtgmanager.core.model.LegalityStatus
 import com.mtgmanager.core.model.OfflineCommanderBracketEstimator
 import com.mtgmanager.core.model.tr
 import io.ktor.client.HttpClient
@@ -221,6 +222,7 @@ class CommanderSpellbookClient(
         val deckNormNames = localImageByNorm.keys
 
         val classifiedById = estimate?.combos.orEmpty().associateBy { it.combo.id }
+        val hasEstimate = estimate != null
 
         val rawIncluded = buildList {
             addAll(combosResponse?.results?.included.orEmpty())
@@ -232,6 +234,7 @@ class CommanderSpellbookClient(
                 val meta = classifiedById[variant.id]
                 variant.toDeckComboModel(
                     meta = meta,
+                    hasEstimate = hasEstimate,
                     localImageByNorm = localImageByNorm,
                     deckNormNames = deckNormNames,
                     isAlmostIncluded = false,
@@ -248,6 +251,7 @@ class CommanderSpellbookClient(
             .map { variant ->
                 variant.toDeckComboModel(
                     meta = null,
+                    hasEstimate = hasEstimate,
                     localImageByNorm = localImageByNorm,
                     deckNormNames = deckNormNames,
                     isAlmostIncluded = true,
@@ -259,10 +263,17 @@ class CommanderSpellbookClient(
 
         val twoCardCombos = includedCombos.filter { it.isTwoCard }
 
-        val gameChangers = (
-            estimate?.cards.orEmpty().filter { it.gameChanger }.map { it.card.name } +
-                cards.filter { CommanderBracketKnowledge.isGameChanger(it.cardName) }.map { it.cardName }
-            ).distinctBy { CommanderBracketKnowledge.normalizeCardName(it) }.sorted()
+        val classifiedByNorm = estimate?.cards.orEmpty()
+            .associateBy { CommanderBracketKnowledge.normalizeCardName(it.card.name) }
+        val trustOnlineCards = estimate != null && estimate.cards.isNotEmpty()
+
+        val gameChangers = cards.filter { card ->
+            val norm = CommanderBracketKnowledge.normalizeCardName(card.cardName)
+            val onlineCard = if (trustOnlineCards) classifiedByNorm[norm] else null
+            onlineCard?.gameChanger ?: CommanderBracketKnowledge.isGameChanger(card.cardName)
+        }.map { it.cardName }
+            .distinctBy { CommanderBracketKnowledge.normalizeCardName(it) }
+            .sorted()
 
         val permanentFastMana = cards
             .filter { CommanderBracketKnowledge.isPermanentFastMana(it.cardName) }
@@ -270,20 +281,28 @@ class CommanderSpellbookClient(
             .distinctBy { CommanderBracketKnowledge.normalizeCardName(it) }
             .sorted()
 
-        val massLandDenial = (
-            estimate?.cards.orEmpty().filter { it.massLandDenial }.map { it.card.name } +
-                cards.filter { CommanderBracketKnowledge.isMassLandDenial(it.cardName) }.map { it.cardName }
-            ).distinctBy { CommanderBracketKnowledge.normalizeCardName(it) }.sorted()
+        val massLandDenial = cards.filter { card ->
+            val norm = CommanderBracketKnowledge.normalizeCardName(card.cardName)
+            val onlineCard = if (trustOnlineCards) classifiedByNorm[norm] else null
+            onlineCard?.massLandDenial ?: CommanderBracketKnowledge.isMassLandDenial(card.cardName)
+        }.map { it.cardName }
+            .distinctBy { CommanderBracketKnowledge.normalizeCardName(it) }
+            .sorted()
 
-        val extraTurns = (
-            estimate?.cards.orEmpty().filter { it.extraTurn }.map { it.card.name } +
-                cards.filter { CommanderBracketKnowledge.isExtraTurn(it.cardName) }.map { it.cardName }
-            ).distinctBy { CommanderBracketKnowledge.normalizeCardName(it) }.sorted()
+        val extraTurns = cards.filter { card ->
+            val norm = CommanderBracketKnowledge.normalizeCardName(card.cardName)
+            val onlineCard = if (trustOnlineCards) classifiedByNorm[norm] else null
+            onlineCard?.extraTurn ?: CommanderBracketKnowledge.isExtraTurn(card.cardName)
+        }.map { it.cardName }
+            .distinctBy { CommanderBracketKnowledge.normalizeCardName(it) }
+            .sorted()
 
-        val bannedCards = estimate?.cards.orEmpty()
-            .filter { it.banned }
-            .map { it.card.name }
-            .distinct()
+        val bannedCards = cards.filter { card ->
+            val norm = CommanderBracketKnowledge.normalizeCardName(card.cardName)
+            val onlineCard = if (trustOnlineCards) classifiedByNorm[norm] else null
+            onlineCard?.banned ?: (card.legalityStatus == LegalityStatus.BANNED)
+        }.map { it.cardName }
+            .distinctBy { CommanderBracketKnowledge.normalizeCardName(it) }
             .sorted()
 
         val nonlandTutors = cards
@@ -291,6 +310,9 @@ class CommanderSpellbookClient(
             .map { it.cardName }
             .distinct()
             .sorted()
+
+        val hasMldCombo = includedCombos.any { it.isMassLandDenial }
+        val hasExtraTurnCombo = includedCombos.any { it.isExtraTurn }
 
         // Apply official Dec 14, 2026 WotC Bracket rules on top of live Spellbook cards & combos
         val calculatedBracket = OfflineCommanderBracketEstimator.evaluateBracketDec2026(
@@ -301,6 +323,8 @@ class CommanderSpellbookClient(
             twoCardCombos = twoCardCombos,
             nonlandTutors = nonlandTutors,
             spellbookBracketTag = estimate?.bracketTag,
+            hasMldCombo = hasMldCombo,
+            hasExtraTurnCombo = hasExtraTurnCombo,
         )
 
         val saltValues = includedCombos.mapNotNull { it.salt }
@@ -315,6 +339,8 @@ class CommanderSpellbookClient(
             twoCardCombos = twoCardCombos,
             nonlandTutors = nonlandTutors,
             bannedCards = bannedCards,
+            hasMldCombo = hasMldCombo,
+            hasExtraTurnCombo = hasExtraTurnCombo,
         )
 
         return CommanderDeckAnalysis(
@@ -339,6 +365,7 @@ class CommanderSpellbookClient(
 
     private fun SpellbookVariantDto.toDeckComboModel(
         meta: SpellbookClassifiedVariantDto?,
+        hasEstimate: Boolean,
         localImageByNorm: Map<String, String?>,
         deckNormNames: Set<String>,
         isAlmostIncluded: Boolean,
@@ -363,8 +390,11 @@ class CommanderSpellbookClient(
             .joinToString("\n")
             .takeIf { it.isNotEmpty() }
 
-        val isTwoCardFlag = meta?.let { it.definitelyTwoCard || it.arguablyTwoCard }
-            ?: (names.size == 2)
+        val isTwoCardFlag = when {
+            meta != null -> meta.definitelyTwoCard || meta.arguablyTwoCard
+            hasEstimate -> false
+            else -> names.size == 2 && bracketTag?.trim()?.uppercase() in setOf("P", "S", "R", "B")
+        }
 
         return DeckComboModel(
             id = id,

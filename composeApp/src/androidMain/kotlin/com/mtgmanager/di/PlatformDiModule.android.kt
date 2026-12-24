@@ -15,6 +15,7 @@ import com.mtgmanager.core.sync.CloudSessionStore
 import com.mtgmanager.core.sync.MtgJsonMultiStorePriceSource
 import com.mtgmanager.core.sync.PriceSource
 import com.mtgmanager.core.sync.ScryfallCatalogPriceSource
+import com.mtgmanager.core.sync.ScryfallLegalitySource
 import com.mtgmanager.platform.AndroidAppUpdateInstaller
 import com.mtgmanager.platform.AndroidScanSessionStore
 import com.mtgmanager.platform.AppUpdateInstaller
@@ -41,6 +42,9 @@ actual fun platformDiModule(): Module = module {
     }
     single<PriceSource>(named(QUALIFIER_MTGJSON_SOURCE)) {
         MtgJsonMultiStorePriceSource(get(), get())
+    }
+    single<PriceSource>(named(QUALIFIER_LEGALITY_SOURCE)) {
+        ScryfallLegalitySource(get(), get())
     }
 
     single<BackgroundSyncScheduler> { AndroidBackgroundSyncScheduler(androidContext(), get()) }

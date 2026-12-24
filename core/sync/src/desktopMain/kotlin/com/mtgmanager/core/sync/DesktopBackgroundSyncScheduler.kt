@@ -58,6 +58,13 @@ class DesktopBackgroundSyncScheduler(
         }
     }
 
+    override fun triggerImmediateLegalitySync(forceRefresh: Boolean) {
+        if (orchestrator.isRunning) return
+        immediateJob = scope.launch {
+            orchestrator.syncLegalitiesOnly(forceRefresh = forceRefresh)
+        }
+    }
+
     override fun cancelImmediateSync() {
         immediateJob?.cancel()
         immediateJob = null

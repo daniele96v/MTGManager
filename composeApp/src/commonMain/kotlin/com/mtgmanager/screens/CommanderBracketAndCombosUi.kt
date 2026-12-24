@@ -67,7 +67,11 @@ import com.mtgmanager.core.model.MtgFormat
 import com.mtgmanager.core.ui.components.CardThumbnail
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import kotlin.math.roundToInt
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 
 private data class BracketPalette(
     val container: Color,
@@ -202,13 +206,15 @@ fun GameChangerBadge(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalTime::class)
 @Composable
 fun CommanderBracketBreakdownDialog(
     deckName: String,
     analysis: CommanderDeckAnalysis,
     isLoading: Boolean,
     onRefreshOnline: () -> Unit,
+    onRefreshLegality: (() -> Unit)? = null,
+    lastLegalitySyncAt: Long? = null,
     onCopyCardName: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -309,10 +315,15 @@ fun CommanderBracketBreakdownDialog(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                val sourceLabel = if (analysis.isFromOnlineSpellbook) {
-                                    t("Regole WotC 14 Dic 2026 + Commander Spellbook", "WotC Dec 14, 2026 Rules + Commander Spellbook")
+                                val rulesShort = if (lang == com.mtgmanager.core.model.ResolvedAppLanguage.EN) {
+                                    CommanderBracketKnowledge.RULES_UPDATED_SHORT_EN
                                 } else {
-                                    t("Regole WotC 14 Dic 2026 (Stima Offline)", "WotC Dec 14, 2026 Rules (Offline Estimate)")
+                                    CommanderBracketKnowledge.RULES_UPDATED_SHORT_IT
+                                }
+                                val sourceLabel = if (analysis.isFromOnlineSpellbook) {
+                                    t("Regole WotC $rulesShort + Commander Spellbook", "WotC $rulesShort Rules + Commander Spellbook")
+                                } else {
+                                    t("Regole WotC $rulesShort (Stima Offline)", "WotC $rulesShort Rules (Offline Estimate)")
                                 }
                                 Text(
                                     text = sourceLabel,
@@ -356,7 +367,59 @@ fun CommanderBracketBreakdownDialog(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = t("Il bracket calcolato è solo un minimo (aggiornamento ufficiale WotC 14 Dic 2026): l'intento, la sinergia e la velocità del mazzo possono collocarlo in un bracket superiore (es. Bracket 4 High-Power o Bracket 5 Unlimited).", "The calculated bracket is only a floor (official WotC Dec 14, 2026 update): deck intent, synergy, and speed may place it in a higher bracket (e.g. Bracket 4 High-Power or Bracket 5 Unlimited)."),
+                                text = t(
+                                    "Il bracket calcolato è solo un minimo (aggiornamento ufficiale WotC ${CommanderBracketKnowledge.RULES_UPDATED_DATE_IT}): l'intento, la sinergia e la velocità del mazzo possono collocarlo in un bracket superiore (es. Bracket 4 High-Power o Bracket 5 Unlimited).",
+                                    "The calculated bracket is only a floor (official WotC ${CommanderBracketKnowledge.RULES_UPDATED_DATE_EN} update): deck intent, synergy, and speed may place it in a higher bracket (e.g. Bracket 4 High-Power or Bracket 5 Unlimited).",
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    // Rules Source & Update Date Card
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(12.dp),
+                        ) {
+                            Text(
+                                text = t("Fonte delle regole Bracket", "Bracket Rules Source"),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = t(
+                                    "• Regole ufficiali & Game Changers: Wizards of the Coast — Commander Format Panel (aggiornate al ${CommanderBracketKnowledge.RULES_UPDATED_DATE_IT})",
+                                    "• Official rules & Game Changers: Wizards of the Coast — Commander Format Panel (updated ${CommanderBracketKnowledge.RULES_UPDATED_DATE_EN})",
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = t(
+                                    "• Analisi combo & classificazione live: Commander Spellbook API (backend.commanderspellbook.com)",
+                                    "• Live combo & card classification: Commander Spellbook API (backend.commanderspellbook.com)",
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            val legalityDateLabel = lastLegalitySyncAt?.let { millis ->
+                                val dt = Instant.fromEpochMilliseconds(millis).toLocalDateTime(TimeZone.currentSystemDefault())
+                                val day = dt.day.toString().padStart(2, '0')
+                                val month = dt.month.ordinal.plus(1).toString().padStart(2, '0')
+                                "$day/$month/${dt.year}"
+                            } ?: t("non ancora sincronizzata", "not synced yet")
+                            Text(
+                                text = t(
+                                    "• Banlist & legalità formati: Scryfall (api.scryfall.com · ultimo sync locale: $legalityDateLabel)",
+                                    "• Banlist & format legalities: Scryfall (api.scryfall.com · last local sync: $legalityDateLabel)",
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -447,18 +510,32 @@ fun CommanderBracketBreakdownDialog(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                 ) {
-                    OutlinedButton(
-                        enabled = !isLoading,
-                        onClick = onRefreshOnline,
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f),
                     ) {
-                        if (isLoading) {
-                            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
-                        } else {
-                            Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        OutlinedButton(
+                            enabled = !isLoading,
+                            onClick = onRefreshOnline,
+                        ) {
+                            if (isLoading) {
+                                CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+                            } else {
+                                Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text(t("Aggiorna da Spellbook", "Refresh from Spellbook"))
                         }
-                        Spacer(modifier = Modifier.size(6.dp))
-                        Text(t("Aggiorna da Spellbook", "Refresh from Spellbook"))
+                        if (onRefreshLegality != null) {
+                            OutlinedButton(onClick = onRefreshLegality) {
+                                Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.size(6.dp))
+                                Text(t("Aggiorna legalità", "Refresh legality"))
+                            }
+                        }
                     }
+                    Spacer(modifier = Modifier.size(8.dp))
                     Button(onClick = onDismiss) {
                         Text(t("Chiudi", "Close"))
                     }
@@ -672,7 +749,7 @@ fun DeckCombosTab(
                             Text(
                                 text = when {
                                     isLoading -> t("Interrogazione Commander Spellbook in corso…", "Querying Commander Spellbook…")
-                                    analysis.isFromOnlineSpellbook -> t("Dati live da Commander Spellbook + WotC", "Live data from Commander Spellbook + WotC")
+                                    analysis.isFromOnlineSpellbook -> t("Dati live: WotC CFP (${CommanderBracketKnowledge.RULES_UPDATED_SHORT_IT}) + Commander Spellbook + Scryfall", "Live data: WotC CFP (${CommanderBracketKnowledge.RULES_UPDATED_SHORT_EN}) + Commander Spellbook + Scryfall")
                                     analysis.onlineError != null -> t("Modalità offline (rilevate solo combo iconiche locali)", "Offline mode (local iconic combos only)")
                                     else -> t("Analisi locale istantanea", "Instant local analysis")
                                 },

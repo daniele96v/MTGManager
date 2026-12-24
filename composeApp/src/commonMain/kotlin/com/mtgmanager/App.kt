@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -294,6 +295,7 @@ fun MtgManagerApp(
                         deckBracketAnalyses = uiState.deckBracketAnalyses,
                         deckAnalysisLoadingIds = uiState.deckAnalysisLoadingIds,
                         onRefreshDeckBracketAndCombos = stateHolder::refreshSelectedDeckBracketAndCombos,
+                        lastLegalitySyncAt = uiState.catalogStats.lastLegalitySyncAt,
                         edhrecCommanderProfiles = uiState.edhrecCommanderProfiles,
                         edhrecRecommendationsByDeck = uiState.edhrecRecommendationsByDeck,
                         edhrecLoadingIds = uiState.edhrecLoadingIds,
@@ -396,6 +398,9 @@ fun MtgManagerApp(
                         },
                         onSyncPricesOnlyClick = {
                             requestNotificationsThenRun { stateHolder.syncPricesOnly(forceRefresh = false) }
+                        },
+                        onSyncLegalitiesOnlyClick = {
+                            requestNotificationsThenRun { stateHolder.syncLegalitiesOnly(forceRefresh = true) }
                         },
                         onCancelSyncClick = stateHolder::cancelCatalogSync,
                         onSaveSupabaseConfig = stateHolder::saveSupabaseConfig,
@@ -671,10 +676,12 @@ fun MtgManagerApp(
             // Status toast banner (auto-dismisses after a few seconds; X still closes immediately)
             LaunchedEffect(uiState.importStatusBanner) {
                 val msg = uiState.importStatusBanner ?: return@LaunchedEffect
-                val durationMs = if (
+                val durationMs = when {
+                    msg.length > 80 -> 6500L
                     msg.startsWith("Errore", ignoreCase = true) ||
-                    msg.startsWith("Error", ignoreCase = true)
-                ) 5500L else 3200L
+                        msg.startsWith("Error", ignoreCase = true) -> 5500L
+                    else -> 3200L
+                }
                 delay(durationMs)
                 if (uiState.importStatusBanner == msg) {
                     stateHolder.clearImportStatusBanner()
@@ -689,14 +696,19 @@ fun MtgManagerApp(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(20.dp),
+                        .padding(20.dp)
+                        .widthIn(max = 560.dp),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                     ) {
-                        Text(text = banner, style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = banner,
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
                         IconButton(onClick = stateHolder::clearImportStatusBanner, modifier = Modifier.size(28.dp)) {
                             Icon(Icons.Outlined.Close, contentDescription = t("Chiudi", "Close"), modifier = Modifier.size(16.dp))
                         }

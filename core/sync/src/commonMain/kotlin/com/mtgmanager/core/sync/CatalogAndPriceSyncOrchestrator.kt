@@ -19,6 +19,7 @@ class CatalogAndPriceSyncOrchestrator(
     private val fxRatesApiClient: FxRatesApiClient,
     private val catalogSources: List<PriceSource>,
     private val priceOnlySources: List<PriceSource>,
+    private val legalityOnlySources: List<PriceSource> = emptyList(),
     private val onPostSync: suspend () -> Unit = {},
     private val clockMillis: () -> Long = ::currentEpochMillis,
 ) {
@@ -81,6 +82,19 @@ class CatalogAndPriceSyncOrchestrator(
             val results = mutableListOf<PriceSourceSyncResult>()
             refreshFxRatesSafe()
             priceOnlySources.forEach { source ->
+                results += source.sync(forceRefresh = forceRefresh) { p -> _progress.value = p }
+            }
+            results
+        }
+
+    /**
+     * Lightweight update focused on card legalities (Scryfall `oracle_cards` bulk).
+     * Automatically reconciles saved decks legality via [onPostSync].
+     */
+    suspend fun syncLegalitiesOnly(forceRefresh: Boolean = false): Result<List<PriceSourceSyncResult>> =
+        runGuarded {
+            val results = mutableListOf<PriceSourceSyncResult>()
+            legalityOnlySources.forEach { source ->
                 results += source.sync(forceRefresh = forceRefresh) { p -> _progress.value = p }
             }
             results

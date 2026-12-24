@@ -283,6 +283,7 @@ data class CatalogStats(
     val legalityCount: Long = 0L,
     val lastCatalogSyncAt: Long? = null,
     val lastPriceSyncAt: Long? = null,
+    val lastLegalitySyncAt: Long? = null,
     val eurToUsdRate: Double = 1.08,
 )
 
@@ -294,6 +295,7 @@ enum class CatalogSyncStage(val labelIt: String, val labelEn: String) {
     SYNCING_FX("Aggiornamento tassi di cambio EUR/USD…", "Updating EUR/USD exchange rates…"),
     SYNCING_IDENTIFIERS("Mappatura identificatori MTGJSON…", "Mapping MTGJSON identifiers…"),
     SYNCING_PRICES("Aggiornamento listini multi-negozio (MTGJSON)…", "Updating multi-store price lists (MTGJSON)…"),
+    SYNCING_LEGALITIES("Aggiornamento legalità da Scryfall…", "Updating legalities from Scryfall…"),
     COMPLETED("Aggiornamento completato", "Update complete"),
     ERROR("Errore durante l'aggiornamento", "Update failed");
 

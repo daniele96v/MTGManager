@@ -54,7 +54,7 @@ object CardListImportParser {
         """^(?:(SB|CMDR|COMMANDER)\s*:\s*)?(\d+)\s*[xX]?\s+(.+?)\s*$""",
         RegexOption.IGNORE_CASE,
     )
-    private val SET_AND_COLLECTOR_REGEX = Regex("""\(([A-Za-z0-9]{2,6})\)(?:\s+([A-Za-z0-9★-]+))?""")
+    private val SET_AND_COLLECTOR_REGEX = Regex("""\(([A-Za-z0-9]{2,6})\)(?:\s+([^\s]+))?\s*$""")
     private val TAG_REGEX = Regex("""\[([^\]]+)]|#([A-Za-z0-9_-]+)""")
 
     fun parse(content: String, fileName: String? = null): CardListParseResult {
@@ -86,32 +86,33 @@ object CardListImportParser {
         val items = mutableListOf<ParsedCardLine>()
         val skipped = mutableListOf<String>()
         var currentBoard = DeckBoard.MAIN
-        var seenCardsInMain = false
-        var previousLineBlank = false
+        var seenCardsInCurrentBoard = false
 
         content.lines().forEachIndexed { index, raw ->
-            val trimmed = raw.trim()
+            val trimmed = raw.replace('\u00A0', ' ').trim()
             if (trimmed.isEmpty()) {
-                previousLineBlank = true
+                // ManaBox (and similar exporters) put a blank line after // COMMANDER (or // COMPANION)
+                // with no explicit Mainboard header before the rest of the deck.
+                if (seenCardsInCurrentBoard && (currentBoard == DeckBoard.COMMANDER || currentBoard == DeckBoard.COMPANION)) {
+                    currentBoard = DeckBoard.MAIN
+                    seenCardsInCurrentBoard = false
+                }
                 return@forEachIndexed
             }
 
-            // Section headers (e.g. "Commander", "Sideboard:", "// Sideboard", "Maybeboard")
+            // Section headers (e.g. "Commander", "Sideboard:", "// COMMANDER", "Maybeboard")
             val headerBoard = detectSectionHeader(trimmed)
             if (headerBoard != null) {
                 currentBoard = headerBoard
-                previousLineBlank = false
+                seenCardsInCurrentBoard = false
                 return@forEachIndexed
             }
 
             // Skip pure comments
             if (trimmed.startsWith("//") || trimmed.startsWith("#")) {
-                previousLineBlank = false
                 return@forEachIndexed
             }
 
-            // Classic MTGO/Arena convention: blank line after mainboard without explicit header -> Sideboard
-            // Only apply if line looks like a card and we haven't explicitly switched boards yet
             val match = TXT_LINE_REGEX.matchEntire(trimmed)
             if (match == null) {
                 // Allow bare card name without quantity (defaults to 1) if it doesn't look like noise
@@ -124,11 +125,10 @@ object CardListImportParser {
                         board = currentBoard,
                     )
                     items += parsed
-                    if (currentBoard == DeckBoard.MAIN) seenCardsInMain = true
+                    if (parsed.board == currentBoard) seenCardsInCurrentBoard = true
                 } else {
                     skipped += trimmed
                 }
-                previousLineBlank = false
                 return@forEachIndexed
             }
 
@@ -142,19 +142,17 @@ object CardListImportParser {
                 else -> currentBoard
             }
 
-            items += parseCardRemainder(
+            val parsed = parseCardRemainder(
                 lineNumber = index + 1,
                 rawLine = raw,
                 quantity = qty,
                 remainder = remainder,
                 board = board,
             )
-            if (board == DeckBoard.MAIN) seenCardsInMain = true
-            previousLineBlank = false
+            items += parsed
+            if (parsed.board == currentBoard) seenCardsInCurrentBoard = true
         }
 
-        // Keep reference to seenCardsInMain/previousLineBlank clean (avoid unused warnings)
-        val _unused = seenCardsInMain && previousLineBlank
         return CardListParseResult(
             items = items,
             skippedLines = skipped,
@@ -235,11 +233,11 @@ object CardListImportParser {
             .lowercase()
 
         return when (cleaned) {
-            "commander", "comandante", "commanders" -> DeckBoard.COMMANDER
+            "commander", "comandante", "commanders", "cmdr" -> DeckBoard.COMMANDER
             "companion", "compagno" -> DeckBoard.COMPANION
-            "deck", "main", "mainboard", "maindeck", "mazzo", "mazzo principale" -> DeckBoard.MAIN
-            "sideboard", "side" -> DeckBoard.SIDEBOARD
-            "maybeboard", "maybe", "considering" -> DeckBoard.MAYBEBOARD
+            "deck", "main", "mainboard", "maindeck", "main deck", "mazzo", "mazzo principale" -> DeckBoard.MAIN
+            "sideboard", "side", "side board" -> DeckBoard.SIDEBOARD
+            "maybeboard", "maybe", "maybe board", "considering" -> DeckBoard.MAYBEBOARD
             else -> null
         }
     }

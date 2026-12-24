@@ -131,4 +131,147 @@ class CommanderSpellbookParsingTest {
         assertEquals(1, analysis.almostIncludedCombos.size)
         assertEquals(listOf("Tainted Pact"), analysis.almostIncludedCombos.first().missingCardNames)
     }
+
+    @Test
+    fun `trusts online Spellbook card flags and avoids inflating benign two-card synergies`() {
+        val estimateJson = """
+            {
+              "bracketTag": "P",
+              "cards": [
+                {"card": {"name": "Teval, the Balanced Scale"}, "quantity": 1, "banned": false, "gameChanger": false, "massLandDenial": false, "extraTurn": false},
+                {"card": {"name": "Armageddon"}, "quantity": 1, "banned": false, "gameChanger": false, "massLandDenial": false, "extraTurn": false},
+                {"card": {"name": "Kheru Goldkeeper"}, "quantity": 1, "banned": false, "gameChanger": false, "massLandDenial": false, "extraTurn": false},
+                {"card": {"name": "Tortured Existence"}, "quantity": 1, "banned": false, "gameChanger": false, "massLandDenial": false, "extraTurn": false}
+              ],
+              "combos": [
+                {
+                  "combo": {
+                    "id": "1445-6462",
+                    "uses": [
+                      {"card": {"name": "Kheru Goldkeeper"}, "quantity": 1},
+                      {"card": {"name": "Tortured Existence"}, "quantity": 1}
+                    ],
+                    "produces": [{"feature": {"name": "Synergy"}, "quantity": 1}],
+                    "bracketTag": "E"
+                  },
+                  "relevant": false,
+                  "definitelyTwoCard": false,
+                  "arguablyTwoCard": false,
+                  "speed": 4,
+                  "massLandDenial": false,
+                  "extraTurn": false,
+                  "lock": false
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val combosJson = """
+            {
+              "count": 1,
+              "results": {
+                "identity": "UBG",
+                "included": [
+                  {
+                    "id": "1445-6462",
+                    "uses": [
+                      {"card": {"name": "Kheru Goldkeeper"}, "quantity": 1},
+                      {"card": {"name": "Tortured Existence"}, "quantity": 1}
+                    ],
+                    "produces": [{"feature": {"name": "Synergy"}, "quantity": 1}],
+                    "bracketTag": "E"
+                  }
+                ],
+                "almostIncluded": []
+              }
+            }
+        """.trimIndent()
+
+        val client = CommanderSpellbookClient(HttpClient())
+        val analysis = client.parseAndMergeForTest(
+            cards = listOf(
+                deckCard("Teval, the Balanced Scale", DeckBoard.COMMANDER),
+                deckCard("Armageddon"),
+                deckCard("Kheru Goldkeeper"),
+                deckCard("Tortured Existence"),
+            ),
+            estimateJson = estimateJson,
+            combosJson = combosJson,
+        )
+
+        // Online estimate says Armageddon is NOT MLD in this mock response -> trust online response
+        assertTrue(analysis.massLandDenial.isEmpty())
+        // Benign 2-card synergy with definitelyTwoCard=false, arguablyTwoCard=false -> NOT a Bracket 4 combo
+        assertTrue(analysis.twoCardCombos.isEmpty())
+        assertEquals(CommanderBracket.BATTLECRUISER, analysis.calculatedBracket)
+    }
+
+    @Test
+    fun `elevates bracket for online MLD and extra turn combos`() {
+        val mldEstimateJson = """
+            {
+              "bracketTag": "R",
+              "cards": [
+                {"card": {"name": "Card A"}, "quantity": 1, "banned": false, "gameChanger": false, "massLandDenial": false, "extraTurn": false},
+                {"card": {"name": "Card B"}, "quantity": 1, "banned": false, "gameChanger": false, "massLandDenial": false, "extraTurn": false}
+              ],
+              "combos": [
+                {
+                  "combo": {
+                    "id": "mld-1",
+                    "uses": [
+                      {"card": {"name": "Card A"}, "quantity": 1},
+                      {"card": {"name": "Card B"}, "quantity": 1}
+                    ],
+                    "produces": [{"feature": {"name": "Destroy all lands"}, "quantity": 1}],
+                    "bracketTag": "R"
+                  },
+                  "relevant": true,
+                  "definitelyTwoCard": false,
+                  "arguablyTwoCard": false,
+                  "massLandDenial": true,
+                  "extraTurn": false
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val extraTurnEstimateJson = """
+            {
+              "bracketTag": "R",
+              "cards": [
+                {"card": {"name": "Card A"}, "quantity": 1, "banned": false, "gameChanger": false, "massLandDenial": false, "extraTurn": false},
+                {"card": {"name": "Card B"}, "quantity": 1, "banned": false, "gameChanger": false, "massLandDenial": false, "extraTurn": false}
+              ],
+              "combos": [
+                {
+                  "combo": {
+                    "id": "xt-1",
+                    "uses": [
+                      {"card": {"name": "Card A"}, "quantity": 1},
+                      {"card": {"name": "Card B"}, "quantity": 1}
+                    ],
+                    "produces": [{"feature": {"name": "Infinite turns"}, "quantity": 1}],
+                    "bracketTag": "R"
+                  },
+                  "relevant": true,
+                  "definitelyTwoCard": false,
+                  "arguablyTwoCard": false,
+                  "massLandDenial": false,
+                  "extraTurn": true
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val emptyCombos = """{"count": 0, "results": {"identity": "U", "included": [], "almostIncluded": []}}"""
+        val client = CommanderSpellbookClient(HttpClient())
+        val deck = listOf(deckCard("Card A"), deckCard("Card B"))
+
+        val mldAnalysis = client.parseAndMergeForTest(deck, mldEstimateJson, emptyCombos)
+        assertEquals(CommanderBracket.UNLIMITED, mldAnalysis.calculatedBracket)
+
+        val xtAnalysis = client.parseAndMergeForTest(deck, extraTurnEstimateJson, emptyCombos)
+        assertEquals(CommanderBracket.HIGH_POWER, xtAnalysis.calculatedBracket)
+    }
 }

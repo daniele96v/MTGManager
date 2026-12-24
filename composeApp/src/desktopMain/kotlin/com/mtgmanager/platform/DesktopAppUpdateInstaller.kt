@@ -3,6 +3,7 @@ package com.mtgmanager.platform
 import com.mtgmanager.core.model.tr
 import java.awt.Desktop
 import java.net.URI
+import java.util.Properties
 
 class DesktopAppUpdateInstaller(
     override val currentVersionCode: Int = CURRENT_VERSION_CODE,
@@ -34,7 +35,20 @@ class DesktopAppUpdateInstaller(
     }.getOrDefault(false)
 
     companion object {
-        const val CURRENT_VERSION_CODE = 43
-        const val CURRENT_VERSION_NAME = "1.20.0"
+        private val versionProps: Properties by lazy {
+            Properties().apply {
+                DesktopAppUpdateInstaller::class.java
+                    .getResourceAsStream("/mtgmanager-version.properties")
+                    ?.use { load(it) }
+            }
+        }
+
+        val CURRENT_VERSION_CODE: Int
+            get() = versionProps.getProperty("versionCode")?.trim()?.toIntOrNull() ?: 0
+
+        val CURRENT_VERSION_NAME: String
+            get() = versionProps.getProperty("versionName")?.trim()?.takeIf { it.isNotEmpty() }
+                ?: System.getProperty("jpackage.app-version")?.trim()?.takeIf { it.isNotEmpty() }
+                ?: "0.0.0"
     }
 }

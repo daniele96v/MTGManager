@@ -166,4 +166,58 @@ class CommanderBracketEstimatorTest {
         assertFalse(CommanderBracketKnowledge.isGameChanger("Consecrated Sphinx"))
         assertFalse(CommanderBracketKnowledge.isGameChanger("Sol Ring"))
     }
+
+    @Test
+    fun `vorinclex is not MLD or game changer while gilt-leaf archdruid is MLD`() {
+        assertFalse(CommanderBracketKnowledge.isMassLandDenial("Vorinclex, Voice of Hunger"))
+        assertFalse(CommanderBracketKnowledge.isGameChanger("Vorinclex, Voice of Hunger"))
+        assertTrue(CommanderBracketKnowledge.isMassLandDenial("Gilt-Leaf Archdruid"))
+
+        val vorinclexDeck = listOf(
+            fakeCard("Teval, the Balanced Scale", DeckBoard.COMMANDER),
+            fakeCard("Vorinclex, Voice of Hunger"),
+        )
+        assertEquals(
+            CommanderBracket.BATTLECRUISER,
+            OfflineCommanderBracketEstimator.estimate(vorinclexDeck).calculatedBracket,
+        )
+
+        val archdruidDeck = listOf(
+            fakeCard("Teval, the Balanced Scale", DeckBoard.COMMANDER),
+            fakeCard("Gilt-Leaf Archdruid"),
+        )
+        val archdruidResult = OfflineCommanderBracketEstimator.estimate(archdruidDeck)
+        assertEquals(CommanderBracket.UNLIMITED, archdruidResult.calculatedBracket)
+        assertEquals(listOf("Gilt-Leaf Archdruid"), archdruidResult.massLandDenial)
+    }
+
+    @Test
+    fun `mld and extra turn combos elevate bracket appropriately`() {
+        assertEquals(
+            CommanderBracket.UNLIMITED,
+            OfflineCommanderBracketEstimator.evaluateBracketDec2026(
+                gameChangers = emptyList(),
+                permanentFastMana = emptyList(),
+                massLandDenial = emptyList(),
+                extraTurns = emptyList(),
+                twoCardCombos = emptyList(),
+                nonlandTutors = emptyList(),
+                spellbookBracketTag = "C",
+                hasMldCombo = true,
+            ),
+        )
+        assertEquals(
+            CommanderBracket.HIGH_POWER,
+            OfflineCommanderBracketEstimator.evaluateBracketDec2026(
+                gameChangers = emptyList(),
+                permanentFastMana = emptyList(),
+                massLandDenial = emptyList(),
+                extraTurns = emptyList(),
+                twoCardCombos = emptyList(),
+                nonlandTutors = emptyList(),
+                spellbookBracketTag = "P",
+                hasExtraTurnCombo = true,
+            ),
+        )
+    }
 }

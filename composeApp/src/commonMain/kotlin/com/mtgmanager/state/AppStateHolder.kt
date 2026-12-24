@@ -1049,6 +1049,27 @@ class AppStateHolder(
         }
     }
 
+    fun syncLegalitiesOnly(forceRefresh: Boolean = true) {
+        val canSyncOnline = backgroundSyncScheduler != null || syncOrchestrator != null
+        showBannerMessage(
+            CommanderBracketKnowledge.localizedLegalityRefreshPopup(
+                startedOnlineSync = canSyncOnline,
+            ),
+        )
+        if (_uiState.value.selectedDeckId != null && _uiState.value.selectedDeckCards.isNotEmpty()) {
+            refreshSelectedDeckBracketAndCombos()
+        }
+        val scheduler = backgroundSyncScheduler
+        if (scheduler != null) {
+            scheduler.triggerImmediateLegalitySync(forceRefresh = forceRefresh)
+            return
+        }
+        val orchestrator = syncOrchestrator ?: return
+        scope.launch(Dispatchers.IO) {
+            orchestrator.syncLegalitiesOnly(forceRefresh = forceRefresh)
+        }
+    }
+
     fun cancelCatalogSync() {
         backgroundSyncScheduler?.cancelImmediateSync()
     }
@@ -1636,6 +1657,19 @@ class AppStateHolder(
     }
 
     fun checkDecksLegalityNow() {
+        val canSyncOnline = backgroundSyncScheduler != null || syncOrchestrator != null
+        if (canSyncOnline) {
+            syncLegalitiesOnly(forceRefresh = true)
+            return
+        }
+        showBannerMessage(
+            CommanderBracketKnowledge.localizedLegalityRefreshPopup(
+                startedOnlineSync = false,
+            ),
+        )
+        if (_uiState.value.selectedDeckId != null && _uiState.value.selectedDeckCards.isNotEmpty()) {
+            refreshSelectedDeckBracketAndCombos()
+        }
         val repo = deckRepository ?: return
         scope.launch(Dispatchers.IO) {
             repo.reconcileAllDecksLegality()

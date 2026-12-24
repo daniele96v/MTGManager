@@ -6,6 +6,7 @@ import com.mtgmanager.core.model.tr
 import com.mtgmanager.core.network.dto.ScryfallBulkDataItemDto
 import com.mtgmanager.core.network.dto.ScryfallBulkDataListDto
 import com.mtgmanager.core.network.dto.ScryfallCardDto
+import com.mtgmanager.core.network.dto.ScryfallCardLegalityDto
 import com.mtgmanager.core.network.dto.ScryfallSetListDto
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -58,6 +59,45 @@ object ScryfallBulkStreamParser {
             }.getOrNull() ?: continue
 
             batch.add(dto.toImportItem(updatedAtMillis))
+            total++
+
+            if (batch.size >= batchSize) {
+                onBatch(batch.toList(), total)
+                batch.clear()
+            }
+        }
+
+        if (batch.isNotEmpty()) {
+            onBatch(batch.toList(), total)
+            batch.clear()
+        }
+        return total
+    }
+
+    suspend fun parseLegalitiesJsonLinesStream(
+        inputStream: InputStream,
+        batchSize: Int = 2000,
+        onBatch: suspend (batch: List<Pair<String, Map<String, String>>>, totalParsed: Long) -> Unit,
+    ): Long {
+        val reader = BufferedReader(InputStreamReader(inputStream, StandardCharsets.UTF_8), 64 * 1024)
+        val batch = ArrayList<Pair<String, Map<String, String>>>(batchSize)
+        var total = 0L
+
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val rawLine = reader.readLine() ?: break
+            val trimmed = rawLine.trim()
+            if (trimmed.isEmpty() || trimmed == "[" || trimmed == "]") continue
+            val cleanLine = if (trimmed.endsWith(",")) trimmed.dropLast(1) else trimmed
+            if (!cleanLine.startsWith("{")) continue
+
+            val dto = runCatching {
+                json.decodeFromString(ScryfallCardLegalityDto.serializer(), cleanLine)
+            }.getOrNull() ?: continue
+
+            val oracleId = dto.oracleId ?: dto.id
+            if (dto.legalities.isEmpty()) continue
+            batch.add(oracleId to dto.legalities)
             total++
 
             if (batch.size >= batchSize) {
@@ -137,6 +177,50 @@ class ScryfallApiClient(
                         ScryfallBulkStreamParser.parseJsonLinesStream(
                             inputStream = stream,
                             updatedAtMillis = updatedAtMillis,
+                            batchSize = batchSize,
+                            onBatch = onBatch,
+                        )
+                    }
+                    StreamSyncOutcome(
+                        notModified = false,
+                        recordCount = total,
+                        etag = downloaded.etag,
+                        lastModified = downloaded.lastModified,
+                    )
+                } finally {
+                    runCatching { downloaded.file.delete() }
+                }
+            }
+        }
+    }
+
+    suspend fun streamOracleCardsLegalities(
+        downloadUrl: String,
+        ifNoneMatch: String?,
+        batchSize: Int = 2000,
+        onDownloadProgress: (bytesRead: Long, totalBytes: Long) -> Unit = { _, _ -> },
+        onBatch: suspend (batch: List<Pair<String, Map<String, String>>>, totalParsed: Long) -> Unit,
+    ): StreamSyncOutcome = withContext(Dispatchers.IO) {
+        when (
+            val downloaded = streamDownloadClient.downloadToTempFile(
+                url = downloadUrl,
+                prefix = "scryfall-oracle-legalities-",
+                ifNoneMatch = ifNoneMatch,
+                onProgress = onDownloadProgress,
+            )
+        ) {
+            is FileDownloadResult.NotModified -> StreamSyncOutcome(
+                notModified = true,
+                recordCount = 0L,
+                etag = ifNoneMatch,
+                lastModified = null,
+            )
+
+            is FileDownloadResult.Downloaded -> {
+                try {
+                    val total = streamDownloadClient.openDecodedFile(downloaded.file).use { stream ->
+                        ScryfallBulkStreamParser.parseLegalitiesJsonLinesStream(
+                            inputStream = stream,
                             batchSize = batchSize,
                             onBatch = onBatch,
                         )
