@@ -63,6 +63,7 @@ import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Search
@@ -1373,6 +1374,8 @@ fun DecksScreen(
                         )
 
                         DeckDetailTab.HAND -> OpeningHandSimulatorTab(
+                            deckName = effectiveDeck.deck.name,
+                            format = effectiveDeck.deck.format,
                             cards = selectedDeckCards,
                         )
                     }
@@ -2925,11 +2928,14 @@ private fun StatSummaryBox(label: String, value: String) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OpeningHandSimulatorTab(
+    deckName: String,
+    format: MtgFormat,
     cards: List<DeckCardView>,
 ) {
     var library by remember(cards) { mutableStateOf(DeckStatsCalculator.buildShuffledLibrary(cards)) }
     var handSize by remember(cards) { mutableStateOf(7) }
     var mulliganCount by remember(cards) { mutableStateOf(0) }
+    var showPlaytestSimulator by remember(deckName) { mutableStateOf(false) }
 
     val drawnHand = library.take(handSize.coerceAtMost(library.size))
 
@@ -2940,12 +2946,20 @@ private fun OpeningHandSimulatorTab(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Button(
+                enabled = library.isNotEmpty(),
+                onClick = { showPlaytestSimulator = true },
+            ) {
+                Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.size(6.dp))
+                Text(t("Simula Partita", "Playtest Deck"))
+            }
+            FilledTonalButton(
                 enabled = library.isNotEmpty(),
                 onClick = {
                     library = DeckStatsCalculator.buildShuffledLibrary(cards)
@@ -3020,6 +3034,15 @@ private fun OpeningHandSimulatorTab(
                 }
             }
         }
+    }
+
+    if (showPlaytestSimulator) {
+        DeckPlaytestDialog(
+            deckName = deckName,
+            format = format,
+            cards = cards,
+            onDismiss = { showPlaytestSimulator = false },
+        )
     }
 }
 

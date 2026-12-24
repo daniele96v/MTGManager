@@ -79,6 +79,7 @@ import com.mtgmanager.core.ui.components.CompactToolbarSearchField
 import com.mtgmanager.core.ui.components.ManaCostRow
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
+import com.mtgmanager.platform.getPlatformInfo
 import com.mtgmanager.state.CardInspectorNavItem
 import com.mtgmanager.state.CardInspectorOrigin
 import kotlinx.datetime.TimeZone
@@ -232,6 +233,7 @@ fun BracketsReferenceScreen(
 ) {
     val lang = currentAppLanguage()
     val widthClass = LocalWindowWidthClass.current
+    val isDesktop = remember { getPlatformInfo().isDesktop }
     var selectedTab by remember { mutableStateOf(BracketReferenceTab.RULES) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedPillar by remember { mutableStateOf<GameChangerPillar?>(null) }
@@ -335,14 +337,16 @@ fun BracketsReferenceScreen(
 
         // 4. Content
         if (selectedTab == BracketReferenceTab.RULES) {
-            // Iconic Gradient Progression Ribbon (1 → Synergy → 2 → Game Changers → 3 → Fast Mana → 4 → No Restrictions → 5)
-            item(key = "progression-ribbon") {
-                BracketProgressionRibbon(
-                    onJumpToTab = { target ->
-                        selectedTab = target
-                        selectedPillar = null
-                    },
-                )
+            if (isDesktop) {
+                // Iconic Gradient Progression Ribbon (1 → Synergy → 2 → Game Changers → 3 → Fast Mana → 4 → No Restrictions → 5)
+                item(key = "progression-ribbon") {
+                    BracketProgressionRibbon(
+                        onJumpToTab = { target ->
+                            selectedTab = target
+                            selectedPillar = null
+                        },
+                    )
+                }
             }
 
             // 5 Framed Bracket Infographic Columns (5-up on desktop, smooth horizontal carousel on mobile)
