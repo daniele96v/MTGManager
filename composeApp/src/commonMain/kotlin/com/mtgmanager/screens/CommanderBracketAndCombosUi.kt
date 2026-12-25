@@ -60,15 +60,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.mtgmanager.core.model.BracketCardCategory
+import com.mtgmanager.core.model.ComboCategoryFilter
 import com.mtgmanager.core.model.CommanderBracket
 import com.mtgmanager.core.model.CommanderBracketKnowledge
 import com.mtgmanager.core.model.CommanderDeckAnalysis
 import com.mtgmanager.core.model.DeckComboModel
+import com.mtgmanager.core.model.DeckComboReport
 import com.mtgmanager.core.model.MtgFormat
+import androidx.compose.material3.FilterChip
 import com.mtgmanager.core.ui.components.CardArtThumbnail
 import com.mtgmanager.core.ui.components.CardZoomLightbox
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
+import com.mtgmanager.core.ui.theme.MtgTheme
 import com.mtgmanager.state.CardInspectorNavItem
 import com.mtgmanager.state.CardInspectorOrigin
 import kotlinx.datetime.TimeZone
@@ -83,36 +87,10 @@ private data class BracketPalette(
     val border: Color,
 )
 
-private fun bracketPalette(bracket: CommanderBracket): BracketPalette = when (bracket) {
-    CommanderBracket.EXHIBITION -> BracketPalette(
-        container = Color(0xFF153429),
-        content = Color(0xFF6EE7B7),
-        border = Color(0xFF285E4B),
-    )
-
-    CommanderBracket.BATTLECRUISER -> BracketPalette(
-        container = Color(0xFF132F3D),
-        content = Color(0xFF67E8F9),
-        border = Color(0xFF25556B),
-    )
-
-    CommanderBracket.CLASH -> BracketPalette(
-        container = Color(0xFF1B2B4B),
-        content = Color(0xFF93C5FD),
-        border = Color(0xFF324F87),
-    )
-
-    CommanderBracket.HIGH_POWER -> BracketPalette(
-        container = Color(0xFF3E2912),
-        content = Color(0xFFFCD34D),
-        border = Color(0xFF6E4B1F),
-    )
-
-    CommanderBracket.UNLIMITED -> BracketPalette(
-        container = Color(0xFF421825),
-        content = Color(0xFFFDA4AF),
-        border = Color(0xFF7A2D45),
-    )
+@Composable
+private fun bracketPalette(bracket: CommanderBracket): BracketPalette {
+    val (bg, fg, border) = MtgTheme.extendedColors.bracketColors(bracket.level)
+    return BracketPalette(container = bg, content = fg, border = border)
 }
 
 @Composable
@@ -181,11 +159,12 @@ fun GameChangerBadge(
         pillar != null -> "Game Changer · ${pillar.localizedShortTag(lang)}"
         else -> "Game Changer"
     }
+    val (gcBg, gcFg, gcBorder) = MtgTheme.extendedColors.bracketColors(if (isFastMana) 5 else 4)
     Surface(
         shape = RoundedCornerShape(999.dp),
-        color = if (isFastMana) Color(0xFF421825) else Color(0xFF3E2912),
-        contentColor = if (isFastMana) Color(0xFFFDA4AF) else Color(0xFFFCD34D),
-        border = BorderStroke(1.dp, if (isFastMana) Color(0xFF7A2D45) else Color(0xFF6E4B1F)),
+        color = gcBg,
+        contentColor = gcFg,
+        border = BorderStroke(1.dp, gcBorder),
         modifier = modifier,
     ) {
         Row(
@@ -657,9 +636,13 @@ fun DeckCombosTab(
     onCopyCardName: (String) -> Unit,
     onInspectCard: (cardName: String, onNotFound: () -> Unit) -> Unit = { _, _ -> },
     onInspectCardList: ((items: List<CardInspectorNavItem>, index: Int, onNotFound: () -> Unit) -> Unit)? = null,
+    comboReport: DeckComboReport? = null,
 ) {
+    val lang = currentAppLanguage()
     var showAlmostIncluded by remember { mutableStateOf(false) }
     var fallbackZoomCard by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var categoryFilter by remember { mutableStateOf(ComboCategoryFilter.ALL) }
+    var selectedOutcomeKey by remember { mutableStateOf<String?>(null) }
 
     val handleInspectComboCard: (DeckComboModel, String, String?) -> Unit = { combo, cardName, imageUrl ->
         val onFallback: () -> Unit = {
@@ -688,6 +671,92 @@ fun DeckCombosTab(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
+        val visibleIncludedCombos = analysis?.includedCombos.orEmpty().filter { combo ->
+            val catOk = categoryFilter == ComboCategoryFilter.ALL ||
+                comboReport?.comboCategoryById?.get(combo.id) == categoryFilter
+            val outcomeOk = selectedOutcomeKey == null ||
+                comboReport?.outcomeBuckets?.firstOrNull { it.key == selectedOutcomeKey }?.comboIds?.contains(combo.id) == true
+            catOk && outcomeOk
+        }
+
+        if (comboReport != null && comboReport.totalCombos > 0) {
+            item(key = "combo-profile-card") {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(14.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${comboReport.localizedVerdictLabel(lang)} · ${comboReport.comboScore} pts",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = "${comboReport.localizedVerdictSummary(lang)} · ${comboReport.localizedSpeedLabel(lang)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                                Text(
+                                    text = comboReport.letterGrade.code,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+
+                        comboReport.primaryAnchor?.let { anchor ->
+                            Text(
+                                text = t(
+                                    "Ancora principale: ${anchor.cardName} (${anchor.comboCount} combo)",
+                                    "Primary anchor: ${anchor.cardName} (${anchor.comboCount} combos)",
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            ComboCategoryFilter.entries.forEach { cat ->
+                                FilterChip(
+                                    selected = categoryFilter == cat,
+                                    onClick = { categoryFilter = cat },
+                                    label = { Text(cat.localizedLabel(lang), style = MaterialTheme.typography.labelSmall) },
+                                )
+                            }
+                        }
+
+                        if (comboReport.outcomeBuckets.isNotEmpty()) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                comboReport.outcomeBuckets.forEach { bucket ->
+                                    FilterChip(
+                                        selected = selectedOutcomeKey == bucket.key,
+                                        onClick = { selectedOutcomeKey = if (selectedOutcomeKey == bucket.key) null else bucket.key },
+                                        label = {
+                                            Text(
+                                                text = "${bucket.localizedLabel(lang)} (${bucket.count} · ${bucket.sharePercent.roundToInt()}%)",
+                                                style = MaterialTheme.typography.labelSmall,
+                                            )
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // 1. Summary & Bracket Header Card
         item(key = "combo-header") {
             Surface(
@@ -866,8 +935,8 @@ fun DeckCombosTab(
                     }
                 }
             } else {
-                val combosWithCommander = analysis.includedCombos.filter { it.includesCommander }
-                val otherIncludedCombos = analysis.includedCombos.filterNot { it.includesCommander }
+                val combosWithCommander = visibleIncludedCombos.filter { it.includesCommander }
+                val otherIncludedCombos = visibleIncludedCombos.filterNot { it.includesCommander }
 
                 if (combosWithCommander.isNotEmpty()) {
                     item(key = "included-cmdr-title") {
@@ -909,14 +978,14 @@ fun DeckCombosTab(
                 } else {
                     item(key = "included-title") {
                         Text(
-                            text = t("Combo presenti nel mazzo (${analysis.includedCombos.size})", "Combos in deck (${analysis.includedCombos.size})"),
+                            text = t("Combo presenti nel mazzo (${visibleIncludedCombos.size})", "Combos in deck (${visibleIncludedCombos.size})"),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
 
-                    items(analysis.includedCombos, key = { "inc-${it.id}" }) { combo ->
+                    items(visibleIncludedCombos, key = { "inc-${it.id}" }) { combo ->
                         ComboCardItem(
                             combo = combo,
                             onInspectCard = { name, url -> handleInspectComboCard(combo, name, url) },
@@ -1022,7 +1091,7 @@ private fun ComboCardItem(
             color = if (combo.isAlmostIncluded) {
                 MaterialTheme.colorScheme.outlineVariant
             } else if (combo.isTwoCard) {
-                Color(0xFF6E4B1F)
+                MtgTheme.extendedColors.bracketColors(4).third
             } else {
                 MaterialTheme.colorScheme.outlineVariant
             },
@@ -1041,8 +1110,8 @@ private fun ComboCardItem(
                 if (combo.isTwoCard) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = Color(0xFF3E2912),
-                        contentColor = Color(0xFFFCD34D),
+                        color = MtgTheme.extendedColors.restrictedBg,
+                        contentColor = MtgTheme.extendedColors.restrictedFg,
                     ) {
                         Text(
                             text = t("2 Carte", "2-Card"),
@@ -1086,8 +1155,8 @@ private fun ComboCardItem(
                     val saltRounded = (salt * 10.0).roundToInt() / 10.0
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = Color(0xFF3A1D2E),
-                        contentColor = Color(0xFFF9A8D4),
+                        color = MtgTheme.extendedColors.bannedBg,
+                        contentColor = MtgTheme.extendedColors.bannedFg,
                     ) {
                         Text(
                             text = "Salt $saltRounded",

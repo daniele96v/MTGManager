@@ -1,6 +1,7 @@
 package com.mtgmanager.core.ui.adaptive
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +18,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.MenuOpen
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search
@@ -253,131 +262,173 @@ private fun DesktopSidebar(
     shortcutHint: String?,
     onQuickSearchClick: () -> Unit,
 ) {
+    var collapsed by remember { mutableStateOf(false) }
+    val sidebarWidth by animateDpAsState(targetValue = if (collapsed) 76.dp else 240.dp)
+
     Surface(
-        color = MaterialTheme.colorScheme.surface,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier
-            .width(248.dp)
+            .width(sidebarWidth)
             .fillMaxHeight(),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 12.dp, vertical = 16.dp),
+                .padding(horizontal = if (collapsed) 8.dp else 12.dp, vertical = 14.dp),
+            horizontalAlignment = if (collapsed) Alignment.CenterHorizontally else Alignment.Start,
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            ) {
-                BrandLogoMark()
-                Column {
-                    Text(
-                        text = "MTGManager",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = "${activeStore.displayName} · ${activeCurrency.code}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Desktop quick search bar button (Ctrl/Cmd+K)
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onQuickSearchClick),
+                horizontalArrangement = if (collapsed) Arrangement.Center else Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = if (collapsed) 0.dp else 4.dp, vertical = 4.dp),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Search,
-                            contentDescription = t("Ricerca rapida", "Quick search"),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = t("Cerca carta…", "Search card…"),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (shortcutHint != null) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        ) {
+                    BrandLogoMark()
+                    if (!collapsed) {
+                        Column {
                             Text(
-                                text = shortcutHint,
-                                style = MaterialTheme.typography.labelSmall,
+                                text = "MTGManager",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = "${activeStore.displayName} · ${activeCurrency.code}",
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
                     }
                 }
+                if (!collapsed) {
+                    IconButton(onClick = { collapsed = true }, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.AutoMirrored.Outlined.MenuOpen, contentDescription = t("Comprimi barra", "Collapse sidebar"), modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+            if (collapsed) {
+                IconButton(onClick = { collapsed = false }, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Outlined.Menu, contentDescription = t("Espandi barra", "Expand sidebar"), modifier = Modifier.size(18.dp))
+                }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+
+            if (!collapsed) {
+                // Desktop quick search bar button (Ctrl/Cmd+K)
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onQuickSearchClick),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Search,
+                                contentDescription = t("Ricerca rapida", "Quick search"),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = t("Cerca carta…", "Search card…"),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (shortcutHint != null) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            ) {
+                                Text(
+                                    text = shortcutHint,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+            }
 
             AppDestination.entries.forEach { destination ->
                 val badgeCount = if (destination == AppDestination.DECKS) legalityAlertCount else 0
                 val isSelected = destination == currentDestination
                 val lang = currentAppLanguage()
-                NavigationDrawerItem(
-                    label = { Text(destination.localizedLabel(lang)) },
-                    selected = isSelected,
-                    onClick = {
-                        if (isSelected) {
-                            onDestinationReselected(destination)
-                        } else {
-                            onDestinationSelected(destination)
-                        }
-                    },
-                    icon = {
-                        Icon(
-                            imageVector = destination.icon(),
-                            contentDescription = destination.localizedLabel(lang),
-                        )
-                    },
-                    badge = if (badgeCount > 0) {
-                        {
-                            Badge(containerColor = MaterialTheme.colorScheme.error) {
-                                Text(badgeCount.toString())
+                if (collapsed) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 3.dp)
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                            .clickable {
+                                if (isSelected) onDestinationReselected(destination) else onDestinationSelected(destination)
+                            },
+                    ) {
+                        DestinationIconWithBadge(destination.icon(), destination.localizedLabel(lang), badgeCount)
+                    }
+                } else {
+                    NavigationDrawerItem(
+                        label = { Text(destination.localizedLabel(lang)) },
+                        selected = isSelected,
+                        onClick = {
+                            if (isSelected) {
+                                onDestinationReselected(destination)
+                            } else {
+                                onDestinationSelected(destination)
                             }
-                        }
-                    } else null,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = NavigationDrawerItemDefaults.colors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-                    modifier = Modifier.padding(vertical = 2.dp),
-                )
+                        },
+                        icon = {
+                            Icon(
+                                imageVector = destination.icon(),
+                                contentDescription = destination.localizedLabel(lang),
+                            )
+                        },
+                        badge = if (badgeCount > 0) {
+                            {
+                                Badge(containerColor = MaterialTheme.colorScheme.error) {
+                                    Text(badgeCount.toString())
+                                }
+                            }
+                        } else null,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        ),
+                        modifier = Modifier.padding(vertical = 2.dp),
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.weight(1f))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Spacer(modifier = Modifier.height(12.dp))
-            SyncStatusChip(
-                state = syncState,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (!collapsed) {
+                SyncStatusChip(
+                    state = syncState,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }

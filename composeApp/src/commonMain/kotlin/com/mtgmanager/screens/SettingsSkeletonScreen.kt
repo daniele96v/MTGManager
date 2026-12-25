@@ -82,6 +82,7 @@ import com.mtgmanager.core.model.PriceStore
 import com.mtgmanager.core.ui.components.SyncStatusChip
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
+import com.mtgmanager.core.ui.theme.MtgTheme
 import com.mtgmanager.platform.PlatformInfo
 import com.mtgmanager.state.AppUiState
 import kotlinx.datetime.TimeZone
@@ -1014,10 +1015,11 @@ fun SettingsSkeletonScreen(
 }
 
 @Composable
-private fun MetricPill(label: String, value: String) {
+private fun MetricPill(label: String, value: String, highlightValue: Boolean = true) {
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Text(
@@ -1029,6 +1031,7 @@ private fun MetricPill(label: String, value: String) {
                 text = value,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
+                color = if (highlightValue) MtgTheme.extendedColors.metricHighlight else MaterialTheme.colorScheme.onSurface,
             )
         }
     }
@@ -1061,13 +1064,14 @@ private fun SettingsCard(
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(text = title, style = MaterialTheme.typography.titleMedium)
+            Text(text = title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             content()
         }
     }

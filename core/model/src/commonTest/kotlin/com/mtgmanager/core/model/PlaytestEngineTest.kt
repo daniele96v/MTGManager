@@ -254,4 +254,23 @@ class PlaytestEngineTest {
         assertNotNull(state.lastRollLabel)
         assertTrue(state.lastRollLabel!!.startsWith("d20"))
     }
+
+    @Test
+    fun snapBattlefieldPositionDiscretizesAndClampsCleanly() {
+        val (sx, sy) = PlaytestEngine.snapBattlefieldPosition(0.32f, 0.51f)
+        assertEquals(10f / 32f, sx) // 0.3125f
+        assertEquals(8f / 16f, sy) // 0.50f
+
+        val (cx, cy) = PlaytestEngine.snapBattlefieldPosition(-0.2f, 1.4f)
+        assertEquals(0f, cx)
+        assertEquals(1f, cy)
+
+        val deck = listOf(cardView("a", "Sol Ring", "Artifact", DeckBoard.MAIN, 1))
+        var state = PlaytestEngine.newGame(deck, MtgFormat.COMMANDER, Random(5))
+        val ring = state.cardsIn(PlayZone.HAND).first()
+        state = PlaytestEngine.moveCardToBattlefieldPosition(state, ring.instanceId, 0.32f, 0.19f, snapToGrid = true)
+        val placed = state.cards.first { it.instanceId == ring.instanceId }
+        assertEquals(10f / 32f, placed.posX)
+        assertEquals(3f / 16f, placed.posY)
+    }
 }

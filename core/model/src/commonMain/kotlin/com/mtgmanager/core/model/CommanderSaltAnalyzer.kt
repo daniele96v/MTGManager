@@ -185,6 +185,14 @@ data class SaltFamilyBreakdown(
     val cards: List<SaltyCardContribution>,
 )
 
+data class SaltSwapImpact(
+    val topCards: List<SaltyCardContribution> = emptyList(),
+    val totalSaltReduction: Double = 0.0,
+    val percentReduction: Int = 0,
+    val resultingSaltScore: Double = 0.0,
+    val resultingTier: SaltTier = SaltTier.LOW,
+)
+
 data class DeckSaltReport(
     val totalSaltScore: Double = 0.0,
     val averageSaltScore: Double = 0.0,
@@ -194,7 +202,23 @@ data class DeckSaltReport(
     val topSaltyCards: List<SaltyCardContribution> = emptyList(),
     val familyBreakdowns: List<SaltFamilyBreakdown> = emptyList(),
     val saltyCardCount: Int = 0,
-)
+    val rageMeterPercent: Int = 0,
+    val rageVerdictIt: String = "Tavolo tranquillo",
+    val rageVerdictEn: String = "Chill pod",
+    val secondaryBadges: List<Pair<String, String>> = emptyList(),
+    val compoundingFamilyCount: Int = 0,
+    val compoundingWarningIt: String? = null,
+    val compoundingWarningEn: String? = null,
+    val swapImpactDropTop3: SaltSwapImpact = SaltSwapImpact(),
+    val mellowOutSuggestions: List<Pair<String, String>> = emptyList(),
+    val ruleZeroDisclosures: List<Pair<String, String>> = emptyList(),
+) {
+    fun localizedRageVerdict(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) rageVerdictEn else rageVerdictIt
+
+    fun localizedCompoundingWarning(lang: ResolvedAppLanguage = AppLocalization.current): String? =
+        if (lang == ResolvedAppLanguage.EN) compoundingWarningEn else compoundingWarningIt
+}
 
 /**
  * Pure Kotlin Commander Salt engine (100% offline-capable, zero UI dependencies).
@@ -335,7 +359,6 @@ object CommanderSaltAnalyzer {
         "exquisite blood" to CuratedSaltEntry(2.25, listOf(SaltFamily.FAST_COMBO_LOCK), "Combo infinita a 2 carte con effetti di drain", "2-card infinite combo with drain effects"),
         "sanguine bond" to CuratedSaltEntry(1.85, listOf(SaltFamily.FAST_COMBO_LOCK), "Pezzo classico di combo infinita drain", "Classic infinite drain combo piece"),
         "kiki-jiki, mirror breaker" to CuratedSaltEntry(2.00, listOf(SaltFamily.FAST_COMBO_LOCK), "Chiusura combo immediata a 2 carte", "Immediate 2-card combo finisher"),
-        "helio, sun-crowned" to CuratedSaltEntry(2.00, listOf(SaltFamily.FAST_COMBO_LOCK), "Combo infinita con Walking Ballista", "Infinite combo with Walking Ballista"),
         "heliod, sun-crowned" to CuratedSaltEntry(2.00, listOf(SaltFamily.FAST_COMBO_LOCK), "Combo infinita a 2 carte con Walking Ballista", "2-card infinite combo with Walking Ballista"),
         "walking ballista" to CuratedSaltEntry(1.90, listOf(SaltFamily.FAST_COMBO_LOCK), "Outlet universale per mana infinito", "Universal infinite-mana outlet"),
         "knowledge pool" to CuratedSaltEntry(2.45, listOf(SaltFamily.FAST_COMBO_LOCK, SaltFamily.CHAOS_GROUP_SLUG), "Hard-lock immediato con Drannith/Teferi/Lavinia", "Instant hard-lock with Drannith/Teferi/Lavinia"),
@@ -487,6 +510,30 @@ object CommanderSaltAnalyzer {
                     reasonsIt += "Contromagia efficiente a basso costo"
                     reasonsEn += "Efficient low-cost counterspell"
                 }
+                if (Regex("""unless [^.]*pays?""").containsMatchIn(oracleLower)) {
+                    score = maxOf(score, 0.90)
+                    families += SaltFamily.STAX_TAX
+                    reasonsIt += "Tassa continua sulle azioni avversarie"
+                    reasonsEn += "Recurring \"pay the tax\" trigger"
+                }
+                if (oracleLower.contains("can't cast") || oracleLower.contains("can't activate") || oracleLower.contains("can't untap") || oracleLower.contains("can't draw")) {
+                    score = maxOf(score, 1.45)
+                    families += SaltFamily.STAX_TAX
+                    reasonsIt += "Blocco / restrizione delle azioni avversarie"
+                    reasonsEn += "Lockout / action restriction effect"
+                }
+                if (oracleLower.contains("each player discards their hand") || (oracleLower.contains("discard") && oracleLower.contains("draws seven"))) {
+                    score = maxOf(score, 1.35)
+                    families += SaltFamily.HAND_HATE
+                    reasonsIt += "Effetto Wheel / reset delle mani"
+                    reasonsEn += "Wheel / hand-reset effect"
+                }
+                if (oracleLower.contains("each opponent sacrifices")) {
+                    score = maxOf(score, 0.95)
+                    families += SaltFamily.CHAOS_GROUP_SLUG
+                    reasonsIt += "Sacrificio forzato per tutti gli avversari"
+                    reasonsEn += "Forced sacrifice for all opponents"
+                }
                 if (isBoardWipeText(oracleLower) && oracleLower.contains("exile all")) {
                     score = maxOf(score, 1.35)
                     families += SaltFamily.BOARD_WIPE_SPAM
@@ -606,6 +653,73 @@ object CommanderSaltAnalyzer {
 
         val personality = resolvePersonality(totalSalt, familyBreakdowns)
 
+        val rageMeterPercent = ((totalSalt / 55.0) * 100.0).roundToInt().coerceIn(0, 100)
+        val (rageIt, rageEn) = when {
+            rageMeterPercent >= 80 -> "ALLERTA MASSIMA" to "CHEF'S KISS"
+            rageMeterPercent >= 55 -> "ALTO RISCHIO" to "HIGH HEAT"
+            rageMeterPercent >= 25 -> "PEPERONCINO" to "SPICY"
+            else -> "TRANQUILLO" to "MILD"
+        }
+
+        val secondaryBadges = mutableListOf<Pair<String, String>>()
+        val famMap = familyBreakdowns.associateBy { it.family }
+        if ((famMap[SaltFamily.WALLET_PRESSURE]?.totalScore ?: 0.0) >= 3.0) secondaryBadges += "Wallet Flex" to "Wallet Flex"
+        if ((famMap[SaltFamily.STAX_TAX]?.totalScore ?: 0.0) >= 3.0) secondaryBadges += "Barone Tasse" to "Tax Baron"
+        if ((famMap[SaltFamily.COUNTER_PERMISSION]?.totalScore ?: 0.0) >= 2.5) secondaryBadges += "Guardiano Stack" to "Cast Warden"
+        if ((famMap[SaltFamily.FAST_COMBO_LOCK]?.totalScore ?: 0.0) >= 3.0) secondaryBadges += "Cacciatore Combo" to "Combo Hunter"
+        if ((famMap[SaltFamily.BOARD_WIPE_SPAM]?.totalScore ?: 0.0) >= 3.0) secondaryBadges += "Re dei Wipe" to "Wipe Enthusiast"
+        if ((famMap[SaltFamily.EXTRA_TURNS]?.totalScore ?: 0.0) >= 2.0) secondaryBadges += "Turni Solitari" to "Turn Hog"
+        if ((famMap[SaltFamily.LAND_DENIAL]?.totalScore ?: 0.0) >= 2.5) secondaryBadges += "Terre Negate" to "Land Scorcher"
+        if (sortedContributions.any { it.cardName.equals("Rhystic Study", ignoreCase = true) || it.cardName.equals("Smothering Tithe", ignoreCase = true) }) {
+            secondaryBadges += "Paghi l'1?" to "Rhystic Enjoyer"
+        }
+
+        val compoundingCount = familyBreakdowns.count { it.totalScore >= 2.5 }
+        val (compIt, compEn) = if (compoundingCount >= 3) {
+            "Il salt arriva da $compoundingCount direzioni diverse: l'effetto cumulativo può risultare più opprimente dei singoli pezzi." to
+                "Salt arrives from $compoundingCount distinct directions: the compounding effect can feel harsher than individual cards."
+        } else {
+            null to null
+        }
+
+        val top3 = sortedContributions.take(3)
+        val reduction = (top3.sumOf { it.saltScore } * 10.0).roundToInt() / 10.0
+        val resultingSalt = ((totalSalt - reduction).coerceAtLeast(0.0) * 10.0).roundToInt() / 10.0
+        val pctReduction = if (totalSalt > 0.0) ((reduction / totalSalt) * 100.0).roundToInt().coerceIn(0, 100) else 0
+        val resultingTier = when {
+            resultingSalt < 12.0 -> SaltTier.LOW
+            resultingSalt < 26.0 -> SaltTier.MODERATE
+            resultingSalt < 42.0 -> SaltTier.HIGH
+            else -> SaltTier.EXTREME
+        }
+        val swapImpact = SaltSwapImpact(
+            topCards = top3,
+            totalSaltReduction = reduction,
+            percentReduction = pctReduction,
+            resultingSaltScore = resultingSalt,
+            resultingTier = resultingTier,
+        )
+
+        val mellowOut = mutableListOf<Pair<String, String>>()
+        if (top3.isNotEmpty() && reduction >= 3.0) {
+            mellowOut += "Rimuovere le 3 carte più salty (${top3.joinToString(", ") { it.cardName }}) riduce il Salt di $reduction (-$pctReduction%)." to
+                "Cutting the top 3 salt cards (${top3.joinToString(", ") { it.cardName }}) drops Salt by $reduction (-$pctReduction%)."
+        }
+        if ((famMap[SaltFamily.LAND_DENIAL]?.totalScore ?: 0.0) >= 2.0) {
+            mellowOut += "Sostituisci gli effetti di Land Denial con rimozioni mirate o ramp." to
+                "Swap mass land denial effects for targeted removal or ramp."
+        }
+        if ((famMap[SaltFamily.STAX_TAX]?.totalScore ?: 0.0) >= 4.0) {
+            mellowOut += "Riduci le tasse simmetriche se vuoi partite più scorrevoli." to
+                "Trim symmetric tax pieces if you want smoother casual games."
+        }
+
+        val disclosures = mutableListOf<Pair<String, String>>()
+        familyBreakdowns.take(3).forEach { fb ->
+            disclosures += "Segnala ${fb.family.labelIt} (${fb.cardCount} carte)." to
+                "Mention ${fb.family.labelEn} (${fb.cardCount} cards)."
+        }
+
         return DeckSaltReport(
             totalSaltScore = totalSalt,
             averageSaltScore = avgSalt,
@@ -615,6 +729,16 @@ object CommanderSaltAnalyzer {
             topSaltyCards = sortedContributions.take(5),
             familyBreakdowns = familyBreakdowns,
             saltyCardCount = sortedContributions.size,
+            rageMeterPercent = rageMeterPercent,
+            rageVerdictIt = rageIt,
+            rageVerdictEn = rageEn,
+            secondaryBadges = secondaryBadges.take(5),
+            compoundingFamilyCount = compoundingCount,
+            compoundingWarningIt = compIt,
+            compoundingWarningEn = compEn,
+            swapImpactDropTop3 = swapImpact,
+            mellowOutSuggestions = mellowOut,
+            ruleZeroDisclosures = disclosures,
         )
     }
 

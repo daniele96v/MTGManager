@@ -414,12 +414,10 @@ fun MtgManagerApp(
                         onOpenSmartShoppingBinder = stateHolder::openSmartShoppingBinder,
                         hasCameraScanner = platformInfo.hasCameraScanner,
                         onOpenScanner = { stateHolder.openCardScanner(ScannerTargetMode.DECK) },
-                        isGridView = uiState.uiViewPrefs.deckViewMode == SavedCardViewMode.GRID,
+                        displayMode = uiState.uiViewPrefs.deckViewMode.toCardDisplayMode(),
                         gridSize = uiState.uiViewPrefs.deckGridSize.toCardGridSize(),
-                        onToggleGridView = { isGrid ->
-                            stateHolder.updateDeckViewPrefs(
-                                mode = if (isGrid) SavedCardViewMode.GRID else SavedCardViewMode.LIST,
-                            )
+                        onDisplayModeChange = { mode ->
+                            stateHolder.updateDeckViewPrefs(mode = mode.toSavedCardViewMode())
                         },
                         onGridSizeChange = { size ->
                             stateHolder.updateDeckViewPrefs(gridSize = size.toSavedGridSize())
@@ -1478,12 +1476,14 @@ private fun QuickSearchDialog(
 }
 
 private fun SavedCardViewMode.toCardDisplayMode(): CardDisplayMode = when (this) {
+    SavedCardViewMode.STACKS -> CardDisplayMode.STACKS
     SavedCardViewMode.GRID -> CardDisplayMode.GRID
     SavedCardViewMode.LIST -> CardDisplayMode.LIST
     SavedCardViewMode.TABLE -> CardDisplayMode.TABLE
 }
 
 private fun CardDisplayMode.toSavedCardViewMode(): SavedCardViewMode = when (this) {
+    CardDisplayMode.STACKS -> SavedCardViewMode.STACKS
     CardDisplayMode.GRID -> SavedCardViewMode.GRID
     CardDisplayMode.LIST -> SavedCardViewMode.LIST
     CardDisplayMode.TABLE -> SavedCardViewMode.TABLE

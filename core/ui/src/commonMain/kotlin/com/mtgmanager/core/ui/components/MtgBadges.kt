@@ -1,5 +1,7 @@
 package com.mtgmanager.core.ui.components
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,7 +30,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import com.mtgmanager.core.model.CardFinish
+import com.mtgmanager.core.model.CardRarity
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -223,24 +229,81 @@ fun ManaCostRow(
                     "G" -> ManaPip(color = ManaColor.GREEN, size = symbolSize)
                     "C" -> ManaPip(color = null, size = symbolSize)
                     else -> {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(symbolSize)
-                                .clip(CircleShape)
-                                .background(Color(0xFFCAC5C0))
-                                .border(0.75.dp, Color.Black.copy(alpha = 0.30f), CircleShape),
-                        ) {
-                            Text(
-                                text = token,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = if (token.length > 1) 8.sp else 10.sp,
-                                    lineHeight = 10.sp,
-                                ),
-                                color = Color(0xFF0D0F0F),
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                            )
+                        val parts = token.split('/')
+                        if (parts.size == 2 && parts[1] == "P") {
+                            val phyColor = manaTokenColor(parts[0])
+                            Canvas(
+                                modifier = Modifier
+                                    .size(symbolSize)
+                                    .clip(CircleShape)
+                                    .border(0.75.dp, Color.Black.copy(alpha = 0.35f), CircleShape),
+                            ) {
+                                drawCircle(color = phyColor)
+                                val r = size.minDimension * 0.24f
+                                drawCircle(
+                                    color = Color(0xFF141414),
+                                    radius = r,
+                                    style = Stroke(width = size.minDimension * 0.11f),
+                                )
+                                drawLine(
+                                    color = Color(0xFF141414),
+                                    start = Offset(center.x, size.height * 0.14f),
+                                    end = Offset(center.x, size.height * 0.86f),
+                                    strokeWidth = size.minDimension * 0.11f,
+                                )
+                            }
+                        } else if (parts.size == 2) {
+                            val leftColor = manaTokenColor(parts[0])
+                            val rightColor = manaTokenColor(parts[1])
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(symbolSize)
+                                    .clip(CircleShape)
+                                    .border(0.75.dp, Color.Black.copy(alpha = 0.35f), CircleShape),
+                            ) {
+                                Canvas(modifier = Modifier.matchParentSize()) {
+                                    drawArc(
+                                        color = leftColor,
+                                        startAngle = 135f,
+                                        sweepAngle = 180f,
+                                        useCenter = true,
+                                    )
+                                    drawArc(
+                                        color = rightColor,
+                                        startAngle = 315f,
+                                        sweepAngle = 180f,
+                                        useCenter = true,
+                                    )
+                                }
+                                Text(
+                                    text = if (parts[0].all { it.isDigit() }) parts[0] else "",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, lineHeight = 8.sp),
+                                    color = Color(0xFF111111),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                )
+                            }
+                        } else {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(symbolSize)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFCAC5C0))
+                                    .border(0.75.dp, Color.Black.copy(alpha = 0.30f), CircleShape),
+                            ) {
+                                Text(
+                                    text = token,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = if (token.length > 1) 8.sp else 10.sp,
+                                        lineHeight = 10.sp,
+                                    ),
+                                    color = Color(0xFF0D0F0F),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
@@ -316,7 +379,8 @@ fun PriceBadge(
     val ext = MtgTheme.extendedColors
     Surface(
         shape = RoundedCornerShape(8.dp),
-        color = ext.priceTrendBg,
+        color = ext.metricHighlight.copy(alpha = 0.14f),
+        border = BorderStroke(0.75.dp, ext.metricHighlight.copy(alpha = 0.35f)),
         modifier = modifier,
     ) {
         Row(
@@ -327,12 +391,12 @@ fun PriceBadge(
             Text(
                 text = store.shortCode,
                 style = MaterialTheme.typography.labelSmall,
-                color = ext.priceTrendFg.copy(alpha = 0.8f),
+                color = ext.metricHighlight.copy(alpha = 0.85f),
             )
             Text(
                 text = MoneyFormatter.format(amount, currency),
                 style = MaterialTheme.typography.labelLarge,
-                color = ext.priceTrendFg,
+                color = ext.metricHighlight,
                 fontWeight = FontWeight.Bold,
             )
         }
@@ -356,6 +420,7 @@ fun SyncStatusChip(
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier,
     ) {
         Row(
@@ -455,6 +520,81 @@ fun DeckOwnershipStatusBadge(
                 horizontal = if (compact) 5.dp else 7.dp,
                 vertical = if (compact) 1.5.dp else 2.5.dp,
             ),
+        )
+    }
+}
+
+private fun manaTokenColor(token: String): Color = when (token.uppercase()) {
+    "W" -> Color(0xFFFBF6D3)
+    "U" -> Color(0xFF96C4D4)
+    "B" -> Color(0xFFB0A8A3)
+    "R" -> Color(0xFFD88F73)
+    "G" -> Color(0xFF93CBA4)
+    else -> Color(0xFFCAC5C0)
+}
+
+@Composable
+fun RarityBadge(
+    rarity: CardRarity,
+    compact: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val ext = MtgTheme.extendedColors
+    val color = when (rarity) {
+        CardRarity.COMMON -> ext.rarityCommon
+        CardRarity.UNCOMMON -> ext.rarityUncommon
+        CardRarity.RARE -> ext.rarityRare
+        CardRarity.MYTHIC -> ext.rarityMythic
+        CardRarity.SPECIAL, CardRarity.BONUS -> ext.foilAccent
+    }
+    if (compact) {
+        Box(
+            modifier = modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(color)
+                .border(0.5.dp, Color.Black.copy(alpha = 0.28f), CircleShape),
+        )
+    } else {
+        Surface(
+            shape = RoundedCornerShape(5.dp),
+            color = color.copy(alpha = 0.16f),
+            border = BorderStroke(0.75.dp, color.copy(alpha = 0.45f)),
+            modifier = modifier,
+        ) {
+            Text(
+                text = rarity.name.first().toString(),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = color,
+                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+            )
+        }
+    }
+}
+
+@Composable
+fun FinishBadge(
+    finish: CardFinish,
+    modifier: Modifier = Modifier,
+) {
+    if (finish == CardFinish.NONFOIL) return
+    val ext = MtgTheme.extendedColors
+    val accent = if (finish == CardFinish.ETCHED) ext.etchedAccent else ext.foilAccent
+    val label = if (finish == CardFinish.ETCHED) "Etched" else "Foil"
+    Surface(
+        shape = RoundedCornerShape(5.dp),
+        color = accent.copy(alpha = 0.16f),
+        border = BorderStroke(0.75.dp, accent.copy(alpha = 0.45f)),
+        modifier = modifier,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = accent,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
         )
     }
 }

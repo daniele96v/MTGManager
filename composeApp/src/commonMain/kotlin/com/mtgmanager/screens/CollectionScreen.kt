@@ -1,6 +1,7 @@
 package com.mtgmanager.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -113,6 +114,9 @@ import com.mtgmanager.core.ui.components.CardSortSelector
 import com.mtgmanager.core.ui.components.CardThumbnail
 import com.mtgmanager.core.ui.components.CardViewOptionsMenu
 import com.mtgmanager.core.ui.components.CardVisualGridTile
+import com.mtgmanager.core.ui.components.FinishBadge
+import com.mtgmanager.core.ui.components.RarityBadge
+import com.mtgmanager.core.ui.components.parseHexColorOrNull
 import com.mtgmanager.core.ui.components.CollectionDeckStatusBadge
 import com.mtgmanager.core.ui.components.CompactToolbarSearchField
 import com.mtgmanager.core.ui.components.ManaCostRow
@@ -228,8 +232,8 @@ fun CollectionScreen(
 
     MasterDetailLayout(
         hasSelection = selectedSmartBinder != null || (selectedBinderId != null && effectiveBinder != null),
-        masterWeight = 0.20f,
-        minMasterWeight = 0.16f,
+        masterWeight = 0.27f,
+        minMasterWeight = 0.22f,
         maxMasterWeight = 0.55f,
         splitKey = "collection",
         masterPane = {
@@ -282,6 +286,7 @@ fun CollectionScreen(
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
@@ -297,7 +302,7 @@ fun CollectionScreen(
                                 text = MoneyFormatter.format(overview.totalValue, currency),
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MtgTheme.extendedColors.metricHighlight,
                             )
                             Text(
                                 text = t("${overview.totalCards} carte · ${overview.uniqueCards} stampe uniche", "${overview.totalCards} cards · ${overview.uniqueCards} unique printings"),
@@ -772,6 +777,8 @@ fun CollectionScreen(
                                         onIncrement = { onAdjustQuantity(item.entry.id, +1) },
                                         onDecrement = { onAdjustQuantity(item.entry.id, -1) },
                                         compactTile = isCompactTile,
+                                        finish = item.entry.finish,
+                                        rarity = item.rarity,
                                     )
                                 }
                             }
@@ -911,26 +918,35 @@ private fun BinderRowCard(
         BinderType.CUSTOM -> Icons.Outlined.FolderOpen
         BinderType.DECK_BINDER -> Icons.Outlined.Style
     }
+    val binderAccent = remember(summary.binder.colorHex) {
+        parseHexColorOrNull(summary.binder.colorHex)
+    } ?: MaterialTheme.colorScheme.primary
     Card(
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (selected) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.32f)
+                binderAccent.copy(alpha = 0.14f)
             } else {
                 MaterialTheme.colorScheme.surfaceContainerLow
             },
         ),
-        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+        border = if (selected) BorderStroke(1.5.dp, binderAccent) else BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(62.dp)
+                    .background(binderAccent),
+            )
+            Icon(icon, contentDescription = null, tint = binderAccent)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -958,6 +974,7 @@ private fun BinderRowCard(
                     text = MoneyFormatter.format(summary.totalValue, summary.currency),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
+                    color = MtgTheme.extendedColors.metricHighlight,
                 )
                 if (!summary.binder.includeInTotalValue) {
                     Text(
@@ -972,6 +989,7 @@ private fun BinderRowCard(
                     Icon(Icons.Outlined.Edit, contentDescription = t("Modifica", "Edit"), modifier = Modifier.size(16.dp))
                 }
             }
+            Spacer(modifier = Modifier.width(8.dp))
         }
     }
 }

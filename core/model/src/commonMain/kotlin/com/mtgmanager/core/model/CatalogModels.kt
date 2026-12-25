@@ -21,6 +21,7 @@ data class UserSettingsModel(
 }
 
 enum class SavedCardViewMode(val dbKey: String) {
+    STACKS("stacks"),
     GRID("grid"),
     LIST("list"),
     TABLE("table");

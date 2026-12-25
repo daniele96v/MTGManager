@@ -662,13 +662,18 @@ class CatalogAndUserDatabaseTest {
             catalogGridSize = SavedGridSize.LARGE,
             collectionViewMode = SavedCardViewMode.LIST,
             collectionGridSize = SavedGridSize.SMALL,
-            deckViewMode = SavedCardViewMode.LIST,
+            deckViewMode = SavedCardViewMode.STACKS,
             deckGridSize = SavedGridSize.LARGE,
         )
         settingsRepo.saveLocalUiViewPrefs(updated)
 
         assertEquals(updated, settingsRepo.getLocalUiViewPrefs())
         assertEquals(updated, settingsRepo.observeLocalUiViewPrefs().first())
+        assertEquals(0L, bundle.userDatabase.userDataQueries.countOutboxPending().executeAsOne())
+
+        val tableUpdated = updated.copy(deckViewMode = SavedCardViewMode.TABLE)
+        settingsRepo.saveLocalUiViewPrefs(tableUpdated)
+        assertEquals(SavedCardViewMode.TABLE, settingsRepo.getLocalUiViewPrefs().deckViewMode)
         assertEquals(0L, bundle.userDatabase.userDataQueries.countOutboxPending().executeAsOne())
     }
 }

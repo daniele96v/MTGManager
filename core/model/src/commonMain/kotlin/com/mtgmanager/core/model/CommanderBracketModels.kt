@@ -1398,3 +1398,256 @@ object OfflineCommanderBracketEstimator {
         }
     }
 }
+
+enum class ComboCategoryFilter(val labelIt: String, val labelEn: String) {
+    ALL("Tutte", "All"),
+    WINCON("Wincon", "Wincons"),
+    LOCK("Lock", "Locks"),
+    ENABLER("Enabler", "Enablers");
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
+}
+
+data class ComboOutcomeBucket(
+    val key: String,
+    val labelIt: String,
+    val labelEn: String,
+    val count: Int,
+    val sharePercent: Double,
+    val comboIds: List<String>,
+) {
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
+}
+
+data class ComboAnchorStat(
+    val cardName: String,
+    val comboCount: Int,
+    val isCommander: Boolean,
+)
+
+data class DeckComboReport(
+    val comboScore: Double = 0.0,
+    val letterGrade: ReportLetterGrade = ReportLetterGrade.C,
+    val verdictLabelIt: String = "Nessuna combo rilevata",
+    val verdictLabelEn: String = "No combos detected",
+    val verdictSummaryIt: String = "Il mazzo vince tramite combattimento o valore incrementale.",
+    val verdictSummaryEn: String = "The deck wins via combat or incremental value.",
+    val characteristicTags: List<Pair<String, String>> = emptyList(),
+    val totalCombos: Int = 0,
+    val twoCardCount: Int = 0,
+    val threePlusCardCount: Int = 0,
+    val winconCount: Int = 0,
+    val lockCount: Int = 0,
+    val enablerCount: Int = 0,
+    val nonLandCardsTouchingCombo: Int = 0,
+    val nonLandComboTouchPercent: Double = 0.0,
+    val avgCombosPerComboCard: Double = 0.0,
+    val primaryAnchor: ComboAnchorStat? = null,
+    val topAnchors: List<ComboAnchorStat> = emptyList(),
+    val outcomeBuckets: List<ComboOutcomeBucket> = emptyList(),
+    val speedLabelIt: String = "—",
+    val speedLabelEn: String = "—",
+    val comboCategoryById: Map<String, ComboCategoryFilter> = emptyMap(),
+) {
+    fun localizedVerdictLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) verdictLabelEn else verdictLabelIt
+
+    fun localizedVerdictSummary(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) verdictSummaryEn else verdictSummaryIt
+
+    fun localizedSpeedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) speedLabelEn else speedLabelIt
+}
+
+/**
+ * Pure Kotlin mechanical combo-shape analyzer inspired by Commander Salt's Combos tab.
+ */
+object DeckComboAnalyzer {
+    fun analyze(
+        cards: List<DeckCardView>,
+        analysis: CommanderDeckAnalysis?,
+        lang: ResolvedAppLanguage = AppLocalization.current,
+    ): DeckComboReport {
+        val combos = analysis?.includedCombos.orEmpty()
+        if (combos.isEmpty()) {
+            return DeckComboReport()
+        }
+
+        val playableNonLand = cards.filter { it.entry.board.countsTowardPlayableDeck && !it.isLand && it.entry.totalQuantity > 0 }
+        val nonLandNames = playableNonLand.map { it.cardName.trim().lowercase() }.toSet()
+        val commanderNames = cards
+            .filter { it.entry.board == DeckBoard.COMMANDER }
+            .map { it.cardName.trim().lowercase() }
+            .toSet()
+
+        val categoryById = mutableMapOf<String, ComboCategoryFilter>()
+        val anchorCounts = mutableMapOf<String, Pair<String, Int>>()
+        val touchingNonLand = mutableSetOf<String>()
+        val outcomeIds = mutableMapOf<String, MutableList<String>>()
+        var twoCard = 0
+        var threePlus = 0
+        var wincons = 0
+        var locks = 0
+        var enablers = 0
+        var rawComboScore = 0.0
+
+        val cardCmcByName = cards.associate { it.cardName.trim().lowercase() to it.cmc }
+
+        var totalAvgPieceMv = 0.0
+        combos.forEachIndexed { idx, combo ->
+            val producesLower = combo.results.joinToString(" ").lowercase()
+            val cat = when {
+                combo.isExtraTurn ||
+                    producesLower.contains("win the game") ||
+                    producesLower.contains("infinite damage") ||
+                    producesLower.contains("infinite life loss") ||
+                    producesLower.contains("infinite mill") ||
+                    producesLower.contains("infinite turns") -> ComboCategoryFilter.WINCON
+                combo.isLock ||
+                    combo.isMassLandDenial ||
+                    producesLower.contains("lock") ||
+                    producesLower.contains("opponents can't") ||
+                    producesLower.contains("destroy all lands") -> ComboCategoryFilter.LOCK
+                else -> ComboCategoryFilter.ENABLER
+            }
+            categoryById[combo.id] = cat
+            when (cat) {
+                ComboCategoryFilter.WINCON -> wincons++
+                ComboCategoryFilter.LOCK -> locks++
+                else -> enablers++
+            }
+
+            if (combo.isTwoCard) twoCard++ else threePlus++
+
+            val basePts = when (cat) {
+                ComboCategoryFilter.WINCON -> 25.0
+                ComboCategoryFilter.LOCK -> 14.0
+                else -> 10.0
+            }
+            val speedMult = if (combo.isTwoCard) 1.25 else 1.0
+            val redundancyDecay = 1.0 / (1.0 + idx * 0.14)
+            rawComboScore += basePts * speedMult * redundancyDecay
+
+            val pieceMvs = combo.cardNames.mapNotNull { cardCmcByName[it.trim().lowercase()] }
+            totalAvgPieceMv += if (pieceMvs.isNotEmpty()) pieceMvs.average() else 3.5
+
+            combo.cardNames.forEach { name ->
+                val norm = name.trim().lowercase()
+                if (norm in nonLandNames) touchingNonLand += norm
+                val prev = anchorCounts[norm]
+                anchorCounts[norm] = name to ((prev?.second ?: 0) + 1)
+            }
+
+            val buckets = mutableSetOf<String>()
+            if (producesLower.contains("win the game")) buckets += "win_game"
+            if (producesLower.contains("infinite mana") || producesLower.contains("infinite colored mana")) buckets += "inf_mana"
+            if (producesLower.contains("infinite damage") || producesLower.contains("infinite life loss")) buckets += "inf_damage"
+            if (producesLower.contains("infinite draw") || producesLower.contains("draw your library")) buckets += "inf_draw"
+            if (producesLower.contains("infinite etb") || producesLower.contains("infinite ltb") || producesLower.contains("infinite dies")) buckets += "inf_etb"
+            if (producesLower.contains("infinite token") || producesLower.contains("infinite creature")) buckets += "inf_tokens"
+            if (producesLower.contains("infinite turns")) buckets += "inf_turns"
+            if (producesLower.contains("lock") || producesLower.contains("opponents can't")) buckets += "lock"
+            if (producesLower.contains("infinite mill")) buckets += "inf_mill"
+            if (buckets.isEmpty()) buckets += "other"
+            buckets.forEach { b -> outcomeIds.getOrPut(b) { mutableListOf() } += combo.id }
+        }
+
+        val outcomeLabels = mapOf(
+            "win_game" to ("Vince la partita" to "Win Game"),
+            "inf_mana" to ("Mana Infinito" to "Infinite Mana"),
+            "inf_damage" to ("Danno / Drain Infinito" to "Infinite Damage"),
+            "inf_draw" to ("Pesca Infinita" to "Infinite Draw"),
+            "inf_etb" to ("ETB / LTB Infiniti" to "Infinite ETB/LTB"),
+            "inf_tokens" to ("Token Infiniti" to "Infinite Tokens"),
+            "inf_turns" to ("Turni Infiniti" to "Infinite Turns"),
+            "lock" to ("Lock del Tavolo" to "Table Lock"),
+            "inf_mill" to ("Mill Infinito" to "Infinite Mill"),
+            "other" to ("Altro Motore" to "Other Engine"),
+        )
+        val outcomeBuckets = outcomeIds.entries
+            .map { (key, ids) ->
+                val labels = outcomeLabels[key] ?: (key to key)
+                ComboOutcomeBucket(
+                    key = key,
+                    labelIt = labels.first,
+                    labelEn = labels.second,
+                    count = ids.size,
+                    sharePercent = ((ids.size.toDouble() / combos.size) * 100.0 * 10.0).roundToInt() / 10.0,
+                    comboIds = ids,
+                )
+            }
+            .sortedByDescending { it.count }
+
+        val topAnchors = anchorCounts.entries
+            .sortedByDescending { it.value.second }
+            .take(5)
+            .map { (norm, pair) ->
+                ComboAnchorStat(
+                    cardName = pair.first,
+                    comboCount = pair.second,
+                    isCommander = norm in commanderNames,
+                )
+            }
+
+        val touchPct = if (playableNonLand.isNotEmpty()) {
+            ((touchingNonLand.size.toDouble() / playableNonLand.size) * 100.0 * 10.0).roundToInt() / 10.0
+        } else {
+            0.0
+        }
+        val avgPerCard = if (touchingNonLand.isNotEmpty()) {
+            ((combos.size.toDouble() / touchingNonLand.size) * 10.0).roundToInt() / 10.0
+        } else {
+            0.0
+        }
+
+        val meanPieceMv = totalAvgPieceMv / combos.size
+        val (speedIt, speedEn) = when {
+            meanPieceMv <= 3.0 -> "Veloce (MV medio ≤3)" to "Fast (avg MV ≤3)"
+            meanPieceMv <= 4.5 -> "Moderata (MV medio ≤4.5)" to "Moderate (avg MV ≤4.5)"
+            else -> "Lenta (MV medio >4.5)" to "Slow (avg MV >4.5)"
+        }
+
+        val comboScoreRounded = (rawComboScore * 10.0).roundToInt() / 10.0
+        val normalized = (comboScoreRounded / 1.4).roundToInt().coerceIn(10, 100)
+        val (verdictIt, verdictEn) = when {
+            twoCard >= 2 && wincons >= 2 -> "Pacchetto Autowin" to "Autowin"
+            twoCard >= 1 -> "Chiusura Combo Compatta" to "Compact combo finisher"
+            locks >= 1 -> "Architettura Lock / Control" to "Lock-oriented combo"
+            combos.size >= 3 -> "Rete di Motori Infiniti" to "Dense engine package"
+            else -> "Combo Sinergica" to "Synergistic combo"
+        }
+
+        val tags = mutableListOf<Pair<String, String>>()
+        if (combos.size >= 4) tags += "Pacchetto combo denso" to "Dense combo package"
+        if (twoCard >= 1) tags += "Include combo da 2 carte" to "Two-card line included"
+        if (topAnchors.firstOrNull()?.comboCount ?: 0 >= 3) tags += "Wincon clusterizzate" to "Clustered wincons"
+        if (meanPieceMv <= 3.2) tags += "Rapida da assemblare" to "Quick to deploy"
+
+        return DeckComboReport(
+            comboScore = comboScoreRounded,
+            letterGrade = ReportLetterGrade.fromScore(normalized),
+            verdictLabelIt = verdictIt,
+            verdictLabelEn = verdictEn,
+            verdictSummaryIt = "${combos.size} combo (${twoCard} da 2 carte) · ${touchPct.roundToInt()}% delle magie non-terra coinvolte.",
+            verdictSummaryEn = "${combos.size} combo(s) (${twoCard} 2-card) · ${touchPct.roundToInt()}% of nonland spells touch a combo.",
+            characteristicTags = tags.take(4),
+            totalCombos = combos.size,
+            twoCardCount = twoCard,
+            threePlusCardCount = threePlus,
+            winconCount = wincons,
+            lockCount = locks,
+            enablerCount = enablers,
+            nonLandCardsTouchingCombo = touchingNonLand.size,
+            nonLandComboTouchPercent = touchPct,
+            avgCombosPerComboCard = avgPerCard,
+            primaryAnchor = topAnchors.firstOrNull(),
+            topAnchors = topAnchors,
+            outcomeBuckets = outcomeBuckets,
+            speedLabelIt = speedIt,
+            speedLabelEn = speedEn,
+            comboCategoryById = categoryById,
+        )
+    }
+}

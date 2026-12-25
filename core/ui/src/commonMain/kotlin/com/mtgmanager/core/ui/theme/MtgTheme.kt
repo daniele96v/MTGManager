@@ -55,6 +55,7 @@ fun MtgManagerTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = MtgTypography,
+            shapes = MtgShapes,
             content = content,
         )
     }

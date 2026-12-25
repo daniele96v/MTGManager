@@ -151,7 +151,7 @@ private fun RailButton(
 }
 
 /** Icon for well-known section titles produced by `CardSortAndGroupEngine`. */
-private fun sectionIconFor(title: String): ImageVector? = when (title) {
+fun sectionIconFor(title: String): ImageVector? = when (title) {
     "Comandante", "Commander" -> Icons.Outlined.WorkspacePremium
     "Creature", "Creatures" -> Icons.Outlined.Pets
     "Planeswalker", "Planeswalkers" -> Icons.Outlined.Person

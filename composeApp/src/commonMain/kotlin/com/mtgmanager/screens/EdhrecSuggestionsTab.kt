@@ -66,6 +66,7 @@ import com.mtgmanager.core.ui.components.CardZoomLightbox
 import com.mtgmanager.core.ui.components.ManaCostRow
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
+import com.mtgmanager.core.ui.theme.MtgTheme
 import com.mtgmanager.state.CardInspectorNavItem
 import com.mtgmanager.state.CardInspectorOrigin
 import kotlin.math.roundToInt
@@ -531,10 +532,11 @@ private fun EdhrecRecommendationRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
+                    val ext = MtgTheme.extendedColors
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = Color(0xFF1B2B4B),
-                        contentColor = Color(0xFF93C5FD),
+                        color = ext.priceTrendBg,
+                        contentColor = ext.priceTrendFg,
                     ) {
                         Text(
                             text = t("${rec.inclusionPercent}% mazzi", "${rec.inclusionPercent}% decks"),
@@ -547,8 +549,8 @@ private fun EdhrecRecommendationRow(
                         val synSign = if (rec.synergyPercent > 0) "+" else ""
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = if (rec.synergyPercent > 0) Color(0xFF153429) else MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = if (rec.synergyPercent > 0) Color(0xFF6EE7B7) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (rec.synergyPercent > 0) ext.legalBg else MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (rec.synergyPercent > 0) ext.legalFg else MaterialTheme.colorScheme.onSurfaceVariant,
                         ) {
                             Text(
                                 text = t("$synSign${rec.synergyPercent}% sin.", "$synSign${rec.synergyPercent}% syn."),
@@ -561,8 +563,8 @@ private fun EdhrecRecommendationRow(
                     if (item.ownedQuantity > 0) {
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = Color(0xFF3E2912),
-                            contentColor = Color(0xFFFCD34D),
+                            color = ext.restrictedBg,
+                            contentColor = ext.restrictedFg,
                         ) {
                             Text(
                                 text = t("Posseduta (${item.ownedQuantity}x)", "Owned (${item.ownedQuantity}x)"),
@@ -586,15 +588,16 @@ private fun EdhrecRecommendationRow(
                     Text(
                         text = MoneyFormatter.format(price, item.priceCurrency),
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
+                        color = MtgTheme.extendedColors.metricHighlight,
                     )
                 }
 
                 if (alreadyInDeck) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = Color(0xFF153429),
-                        contentColor = Color(0xFF6EE7B7),
+                        color = MtgTheme.extendedColors.legalBg,
+                        contentColor = MtgTheme.extendedColors.legalFg,
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,

@@ -1,5 +1,6 @@
 package com.mtgmanager.core.model
 
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 /**
@@ -260,6 +261,22 @@ object PlaytestEngine {
             effectEn = "Vigilance, menace, trample, haste.",
         ),
     )
+
+    const val BATTLEFIELD_GRID_COLS = 32
+    const val BATTLEFIELD_GRID_ROWS = 16
+
+    fun snapBattlefieldPosition(
+        posX: Float,
+        posY: Float,
+        cols: Int = BATTLEFIELD_GRID_COLS,
+        rows: Int = BATTLEFIELD_GRID_ROWS,
+    ): Pair<Float, Float> {
+        val clampedX = posX.coerceIn(0f, 1f)
+        val clampedY = posY.coerceIn(0f, 1f)
+        val snappedX = ((clampedX * cols).roundToInt().coerceIn(0, cols)).toFloat() / cols.toFloat()
+        val snappedY = ((clampedY * rows).roundToInt().coerceIn(0, rows)).toFloat() / rows.toFloat()
+        return snappedX to snappedY
+    }
 
     fun startingLifeFor(format: MtgFormat): Int = when (format) {
         MtgFormat.COMMANDER -> 40
@@ -669,10 +686,14 @@ object PlaytestEngine {
         instanceId: Int,
         posX: Float,
         posY: Float,
+        snapToGrid: Boolean = false,
     ): PlaytestState {
         val target = state.cards.firstOrNull { it.instanceId == instanceId } ?: return state
-        val clampedX = posX.coerceIn(0.01f, 0.88f)
-        val clampedY = posY.coerceIn(0.02f, 0.80f)
+        val (clampedX, clampedY) = if (snapToGrid) {
+            snapBattlefieldPosition(posX, posY)
+        } else {
+            posX.coerceIn(0f, 1f) to posY.coerceIn(0f, 1f)
+        }
         val targetZone = if (clampedY >= LAND_LANE_SPLIT_Y) {
             PlayZone.BATTLEFIELD_LANDS
         } else {

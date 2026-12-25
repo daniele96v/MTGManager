@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -46,7 +47,11 @@ import com.mtgmanager.core.model.ColorScrewRiskCard
 import com.mtgmanager.core.model.ColorSourceBreakdown
 import com.mtgmanager.core.model.DeckRadarAxis
 import com.mtgmanager.core.model.LandDropTurnOdds
+import com.mtgmanager.core.model.ManaSourceBreakdown
 import com.mtgmanager.core.model.ManabaseAnalysisReport
+import com.mtgmanager.core.model.OnCurveTurnPoint
+import com.mtgmanager.core.model.OpeningHandSourceOdds
+import com.mtgmanager.core.model.ReportLetterGrade
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
 import com.mtgmanager.core.ui.theme.MtgTheme
@@ -312,16 +317,65 @@ fun ManabaseGradesCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
+                    val verdictPrefix = report.localizedVerdictLabel(currentAppLanguage()).takeIf { it.isNotBlank() }?.let { "$it · " }.orEmpty()
                     Text(
                         text = t(
-                            "Probabilità ipergeometrica su ${report.librarySize} carte · ${report.totalLands} terre (${report.landRatioPercent.roundToInt()}%) + ${report.lowCmcManaRampCount} ramp ≤2",
-                            "Hypergeometric odds on ${report.librarySize} cards · ${report.totalLands} lands (${report.landRatioPercent.roundToInt()}%) + ${report.lowCmcManaRampCount} ramp ≤2",
+                            "${verdictPrefix}${report.nutritionTotal300}/300 · ${report.totalLands}/${report.sourceBreakdown.expectedLandsTarget} terre (${report.landRatioPercent.roundToInt()}%) + ${report.lowCmcManaRampCount} ramp ≤2",
+                            "${verdictPrefix}${report.nutritionTotal300}/300 · ${report.totalLands}/${report.sourceBreakdown.expectedLandsTarget} lands (${report.landRatioPercent.roundToInt()}%) + ${report.lowCmcManaRampCount} ramp ≤2",
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 ScoreGradePill(score = report.overallManabaseScore, suffix = "/100")
+            }
+
+            // Commander Castability Warning / Status Banner
+            report.commanderCastability?.let { cmd ->
+                val bannerColor = if (cmd.isFlaggedUncastable) {
+                    MtgTheme.extendedColors.bannedFg
+                } else if (cmd.onCurveProbability >= 0.70) {
+                    MtgTheme.extendedColors.legalFg
+                } else {
+                    MtgTheme.extendedColors.restrictedFg
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = bannerColor.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, bannerColor.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = t("Castabilità Comandante: ${cmd.commanderName}", "Commander Castability: ${cmd.commanderName}"),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = bannerColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = t(
+                                    "Turno ${cmd.onCurveTurn}: ${(cmd.onCurveProbability * 100).roundToInt()}% · Turno ${cmd.onCurveTurn + 1}: ${(cmd.plusOneTurnProbability * 100).roundToInt()}%",
+                                    "Turn ${cmd.onCurveTurn}: ${(cmd.onCurveProbability * 100).roundToInt()}% · Turn ${cmd.onCurveTurn + 1}: ${(cmd.plusOneTurnProbability * 100).roundToInt()}%",
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            text = "${cmd.efficiencyPercent}%",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = bannerColor,
+                        )
+                    }
+                }
             }
 
             // 3 Pillar Score Bars
@@ -358,6 +412,30 @@ fun ManabaseGradesCard(
                 if (report.utilityLands > 0) {
                     CompactCountChip("Utility", report.utilityLands)
                 }
+                if (report.mdfcLandCount > 0) {
+                    CompactCountChip("MDFC", report.mdfcLandCount)
+                }
+                if (report.earlyAccelerationBonus > 0) {
+                    CompactCountChip(t("Accel. Bonus", "Accel. Bonus"), report.earlyAccelerationBonus)
+                }
+            }
+
+            // On-Curve Castability Chart (T1..T8)
+            if (report.onCurveCastability.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                OnCurveCastabilityChart(points = report.onCurveCastability)
+            }
+
+            // Opening Hand Source Odds (7 cards)
+            if (report.openingHandOdds.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                OpeningHandOddsStrip(odds = report.openingHandOdds)
+            }
+
+            // Mana Source Breakdown
+            if (report.sourceBreakdown.totalManaSources > 0) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ManaSourceBreakdownSection(breakdown = report.sourceBreakdown)
             }
 
             // Land Drop Turn Odds (T1..T6)
@@ -484,7 +562,11 @@ private fun ManabaseGradeBar(
 private fun CompactCountChip(label: String, count: Int, warn: Boolean = false) {
     val bg = if (warn) MtgTheme.extendedColors.restrictedBg else MaterialTheme.colorScheme.surfaceContainerLow
     val fg = if (warn) MtgTheme.extendedColors.restrictedFg else MaterialTheme.colorScheme.onSurface
-    Surface(shape = RoundedCornerShape(8.dp), color = bg) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = bg,
+        border = BorderStroke(1.dp, if (warn) MtgTheme.extendedColors.restrictedFg.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant),
+    ) {
         Text(
             text = "$label: $count",
             style = MaterialTheme.typography.labelSmall,
@@ -552,33 +634,43 @@ private fun ColorSupportRow(breakdown: ColorSourceBreakdown) {
     val lang = currentAppLanguage()
     val effFormatted = ((breakdown.effectiveSources * 10.0).roundToInt() / 10.0).toString()
     val color = gradeColorForScore(breakdown.supportScore)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        ManaPip(color = breakdown.color, size = 18.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            ManaPip(color = breakdown.color, size = 18.dp)
+            Text(
+                text = breakdown.color.localizedLabel(lang),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.width(64.dp),
+            )
+            Text(
+                text = t(
+                    "$effFormatted / ${breakdown.recommendedSources} fonti · ${breakdown.pipCount} pip",
+                    "$effFormatted / ${breakdown.recommendedSources} sources · ${breakdown.pipCount} pips",
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${breakdown.supportScore}%",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = color,
+            )
+        }
+        val statusLabel = if (breakdown.isSurplus) t("Surplus", "Surplus") else t("Deficit", "Deficit")
         Text(
-            text = breakdown.color.localizedLabel(lang),
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.width(64.dp),
-        )
-        Text(
-            text = t(
-                "$effFormatted / ${breakdown.recommendedSources} fonti · ${breakdown.pipCount} pip",
-                "$effFormatted / ${breakdown.recommendedSources} sources · ${breakdown.pipCount} pips",
-            ),
-            style = MaterialTheme.typography.labelMedium,
+            text = "Req ${breakdown.pipRequirementSharePercent}% · Prod ${breakdown.sourceProductionSharePercent}% · $statusLabel · B:${breakdown.basicCount} F:${breakdown.fetchCount} R/D:${breakdown.nonLandSourceCount}" +
+                if (breakdown.commanderPips > 0) " · Cmd:${breakdown.commanderPips} pip" else "",
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = "${breakdown.supportScore}%",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-            color = color,
+            modifier = Modifier.padding(start = 28.dp),
         )
     }
 }
@@ -654,5 +746,297 @@ internal fun gradeColorForScore(score: Int): Color {
         score >= 78 -> ext.legalFg
         score >= 58 -> ext.restrictedFg
         else -> ext.bannedFg
+    }
+}
+
+@Composable
+fun PowerSegmentBar(
+    powerLevel: Double,
+    modifier: Modifier = Modifier,
+) {
+    val filled = powerLevel.roundToInt().coerceIn(0, 10)
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        modifier = modifier.fillMaxWidth().height(8.dp),
+    ) {
+        for (i in 1..10) {
+            val segColor = when {
+                i <= 3 -> Color(0xFF4CC38A)
+                i <= 5 -> Color(0xFFA3D95B)
+                i <= 7 -> Color(0xFFE6B83E)
+                i <= 8 -> Color(0xFFFF8A4C)
+                else -> Color(0xFFE05252)
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(if (i <= filled) segColor else MaterialTheme.colorScheme.surfaceVariant),
+            )
+        }
+    }
+}
+
+@Composable
+fun ReportGradeTile(
+    label: String,
+    grade: ReportLetterGrade,
+    rawValue: String,
+    accent: Color,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.40f)),
+        modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = label.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = grade.code,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = accent,
+                )
+                Text(
+                    text = rawValue,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun OnCurveCastabilityChart(
+    points: List<OnCurveTurnPoint>,
+    modifier: Modifier = Modifier,
+) {
+    if (points.isEmpty()) return
+    val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val actualColor = MtgTheme.extendedColors.metricHighlight
+    val expectedColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+    val textMeasurer = rememberTextMeasurer()
+    val axisStyle = TextStyle(color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = t("Castabilità in Curva (T1–T8)", "On-Curve Castability (T1–T8)"),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                LegendDot(actualColor, t("Attuale", "Actual"))
+                LegendDot(expectedColor, t("Atteso", "Expected"))
+            }
+        }
+
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(145.dp),
+        ) {
+            val padLeft = 32f
+            val padBottom = 22f
+            val padTop = 10f
+            val padRight = 10f
+            val chartW = (size.width - padLeft - padRight).coerceAtLeast(1f)
+            val chartH = (size.height - padTop - padBottom).coerceAtLeast(1f)
+
+            listOf(0, 50, 100).forEach { pct ->
+                val y = padTop + chartH * (1f - pct / 100f)
+                drawLine(gridColor.copy(alpha = 0.5f), Offset(padLeft, y), Offset(size.width - padRight, y), strokeWidth = 1f)
+                val lbl = textMeasurer.measure("$pct%", axisStyle)
+                drawText(lbl, topLeft = Offset(0f, y - lbl.size.height / 2f))
+            }
+
+            fun xAt(i: Int): Float = padLeft + chartW * (i.toFloat() / (points.size - 1).coerceAtLeast(1))
+            fun yAt(pct: Double): Float = padTop + chartH * (1f - (pct.toFloat().coerceIn(0f, 100f) / 100f))
+
+            val expPath = Path()
+            val actPath = Path()
+            val areaPath = Path()
+
+            points.forEachIndexed { idx, pt ->
+                val x = xAt(idx)
+                val ye = yAt(pt.expectedCastablePercent)
+                val ya = yAt(pt.actualCastablePercent)
+                if (idx == 0) {
+                    expPath.moveTo(x, ye)
+                    actPath.moveTo(x, ya)
+                    areaPath.moveTo(x, padTop + chartH)
+                    areaPath.lineTo(x, ya)
+                } else {
+                    expPath.lineTo(x, ye)
+                    actPath.lineTo(x, ya)
+                    areaPath.lineTo(x, ya)
+                }
+                val tLbl = textMeasurer.measure("T${pt.turn}", axisStyle)
+                drawText(tLbl, topLeft = Offset(x - tLbl.size.width / 2f, padTop + chartH + 4f))
+            }
+            areaPath.lineTo(xAt(points.lastIndex), padTop + chartH)
+            areaPath.close()
+
+            drawPath(areaPath, actualColor.copy(alpha = 0.16f))
+            drawPath(
+                path = expPath,
+                color = expectedColor,
+                style = Stroke(width = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))),
+            )
+            drawPath(actPath, actualColor, style = Stroke(width = 2.6f))
+            points.forEachIndexed { idx, pt ->
+                drawCircle(actualColor, radius = 3.5f, center = Offset(xAt(idx), yAt(pt.actualCastablePercent)))
+            }
+        }
+    }
+}
+
+@Composable
+private fun LegendDot(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+fun OpeningHandOddsStrip(
+    odds: List<OpeningHandSourceOdds>,
+    modifier: Modifier = Modifier,
+) {
+    val lang = currentAppLanguage()
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = t("Probabilità Fonti in Mano Iniziale (7 carte)", "Opening Hand Source Odds (7 cards)"),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+        odds.forEach { item ->
+            val p1 = (item.probAtLeastOne * 100.0).roundToInt().coerceIn(0, 100)
+            val p2 = (item.probAtLeastTwo * 100.0).roundToInt().coerceIn(0, 100)
+            val color = gradeColorForScore(p1)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (item.manaColor != null) {
+                    ManaPip(color = item.manaColor!!, size = 16.dp)
+                } else {
+                    Box(Modifier.size(16.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)))
+                }
+                Text(
+                    text = "${item.localizedLabel(lang)} (${item.sourceCount})",
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.width(105.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(7.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth((p1 / 100f).coerceIn(0.02f, 1f))
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(color),
+                    )
+                }
+                Text(
+                    text = "≥1: $p1% · ≥2: $p2%",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = color,
+                    modifier = Modifier.width(92.dp),
+                    textAlign = TextAlign.End,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ManaSourceBreakdownSection(
+    breakdown: ManaSourceBreakdown,
+    modifier: Modifier = Modifier,
+) {
+    val rows = listOf(
+        t("Terre", "Lands") to breakdown.lands,
+        t("Artefatti (Rocks)", "Mana Rocks") to breakdown.manaRocks,
+        t("Creature (Dorks)", "Mana Dorks") to breakdown.manaDorks,
+        t("Rituali", "Rituals") to breakdown.rituals,
+        t("Tesori", "Treasure") to breakdown.treasureProducers,
+        t("Land Ramp", "Land Ramp") to breakdown.landRampSpells,
+        t("Fast Mana", "Fast Mana") to breakdown.fastManaSources,
+    ).filter { it.second > 0 }
+    val maxVal = rows.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = t("Composizione Fonti di Mana", "Mana Source Breakdown"),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = t(
+                    "Totale: ${breakdown.totalManaSources} / target ${breakdown.expectedSourcesTarget}",
+                    "Total: ${breakdown.totalManaSources} / target ${breakdown.expectedSourcesTarget}",
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        rows.forEach { (lbl, count) ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(lbl, style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(115.dp))
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(7.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth((count.toFloat() / maxVal.toFloat()).coerceIn(0.03f, 1f))
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)),
+                    )
+                }
+                Text("$count", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.width(28.dp), textAlign = TextAlign.End)
+            }
+        }
     }
 }

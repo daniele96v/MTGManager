@@ -44,6 +44,108 @@ data class ConstructedConsistencyReport(
     val overallConstructedScore: Int,
 )
 
+enum class ReportLetterGrade(val code: String) {
+    A_PLUS("A+"),
+    A("A"),
+    A_MINUS("A-"),
+    B_PLUS("B+"),
+    B("B"),
+    B_MINUS("B-"),
+    C_PLUS("C+"),
+    C("C"),
+    D("D"),
+    F("F");
+
+    companion object {
+        fun fromScore(score: Int): ReportLetterGrade = when {
+            score >= 92 -> A_PLUS
+            score >= 85 -> A
+            score >= 78 -> A_MINUS
+            score >= 72 -> B_PLUS
+            score >= 65 -> B
+            score >= 58 -> B_MINUS
+            score >= 50 -> C_PLUS
+            score >= 42 -> C
+            score >= 30 -> D
+            else -> F
+        }
+    }
+}
+
+enum class PowerBand(
+    val labelIt: String,
+    val labelEn: String,
+    val subtitleIt: String,
+    val subtitleEn: String,
+) {
+    CASUAL("Casual", "Casual", "Tavolo rilassato e tematico", "Relaxed, theme-first table"),
+    UPGRADED_CASUAL("Casual Potenziato", "Upgraded Casual", "Oltre il livello precon medio", "A step above average precons"),
+    MID_POWER("Mid Power", "Mid Power", "Motori solidi e risposte mirate", "Cohesive engines and solid answers"),
+    HIGH_POWER("High Power", "High Power", "Chiusure rapide e ottimizzazione alta", "Fast finishes and high optimization"),
+    COMPETITIVE("Competitivo (cEDH)", "Competitive", "Velocità ed efficienza massime", "Maximum speed and efficiency");
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
+
+    fun localizedSubtitle(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) subtitleEn else subtitleIt
+
+    companion object {
+        fun fromPower(power: Double): PowerBand = when {
+            power >= 9.0 -> COMPETITIVE
+            power >= 7.6 -> HIGH_POWER
+            power >= 6.5 -> MID_POWER
+            power >= 5.0 -> UPGRADED_CASUAL
+            else -> CASUAL
+        }
+    }
+}
+
+enum class DriverSeverity(val labelIt: String, val labelEn: String) {
+    MAJOR("Maggiore", "Major"),
+    NOTABLE("Notevole", "Notable"),
+    MINOR("Minore", "Minor");
+
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
+}
+
+data class ScoreDriver(
+    val labelIt: String,
+    val labelEn: String,
+    val detailIt: String,
+    val detailEn: String,
+    val impact: Double,
+    val severity: DriverSeverity,
+    val isPositive: Boolean,
+) {
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
+
+    fun localizedDetail(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) detailEn else detailIt
+}
+
+data class PowerPillarComparison(
+    val id: String,
+    val labelIt: String,
+    val labelEn: String,
+    val score: Int,
+    val casualBaseline: Int,
+    val cedhBaseline: Int,
+) {
+    fun localizedLabel(lang: ResolvedAppLanguage = AppLocalization.current): String =
+        if (lang == ResolvedAppLanguage.EN) labelEn else labelIt
+}
+
+data class ReportCardGrades(
+    val saltinessGrade: ReportLetterGrade = ReportLetterGrade.C,
+    val interactionGrade: ReportLetterGrade = ReportLetterGrade.C,
+    val winconsGrade: ReportLetterGrade = ReportLetterGrade.C,
+    val synergyGrade: ReportLetterGrade = ReportLetterGrade.C,
+    val manabaseGrade: ReportLetterGrade = ReportLetterGrade.C,
+)
+
 data class DeckPowerProfile(
     val powerLevel: Double,
     val radarAxes: List<DeckRadarAxis>,
@@ -55,7 +157,23 @@ data class DeckPowerProfile(
     val rule0SummaryText: String,
     val isConstructedMode: Boolean = false,
     val constructedReport: ConstructedConsistencyReport? = null,
-)
+    val powerBand: PowerBand = PowerBand.fromPower(powerLevel),
+    val decimalBracket: Double? = null,
+    val practicalBracket: CommanderBracket? = null,
+    val bracketSyncLabelIt: String? = null,
+    val bracketSyncLabelEn: String? = null,
+    val reportCardGrades: ReportCardGrades = ReportCardGrades(),
+    val pillarComparisons: List<PowerPillarComparison> = emptyList(),
+    val scoreDriversUp: List<ScoreDriver> = emptyList(),
+    val scoreDriversDown: List<ScoreDriver> = emptyList(),
+    val synergyReport: DeckSynergyReport = DeckSynergyReport(),
+    val archetypeReport: DeckArchetypeReport? = null,
+    val deckFingerprint: DeckFingerprint = DeckFingerprint(),
+    val comboReport: DeckComboReport? = null,
+) {
+    fun localizedBracketSyncLabel(lang: ResolvedAppLanguage = AppLocalization.current): String? =
+        if (lang == ResolvedAppLanguage.EN) bracketSyncLabelEn else bracketSyncLabelIt
+}
 
 object DeckPowerProfileAnalyzer {
 
@@ -79,6 +197,10 @@ object DeckPowerProfileAnalyzer {
             edhrecCommanderSalt = edhrecProfile?.salt,
             lang = lang,
         )
+        val synergyReport = DeckSynergyAnalyzer.analyze(
+            cards = cards,
+            lang = lang,
+        )
 
         if (!format.usesCommander) {
             return analyzeConstructed(
@@ -89,11 +211,33 @@ object DeckPowerProfileAnalyzer {
                 roleAnalysis = roleAnalysis,
                 manabase = manabase,
                 salt = salt,
+                synergyReport = synergyReport,
                 lang = lang,
             )
         }
 
         val effectiveBracket = bracketAnalysis ?: OfflineCommanderBracketEstimator.estimate(cards)
+        val archetypeReport = DeckArchetypeAnalyzer.analyzeArchetypes(
+            cards = cards,
+            roleAnalysis = roleAnalysis,
+            bracketAnalysis = effectiveBracket,
+            synergyReport = synergyReport,
+            lang = lang,
+        )
+        val deckFingerprint = DeckArchetypeAnalyzer.buildFingerprint(
+            cards = cards,
+            stats = stats,
+            roleAnalysis = roleAnalysis,
+            bracketAnalysis = effectiveBracket,
+            synergyReport = synergyReport,
+            archetypeReport = archetypeReport,
+            lang = lang,
+        )
+        val comboReport = DeckComboAnalyzer.analyze(
+            cards = cards,
+            analysis = effectiveBracket,
+            lang = lang,
+        )
         val roleCount = { role: DeckCardRole ->
             roleAnalysis.buckets.firstOrNull { it.role == role }?.count ?: 0
         }
@@ -160,7 +304,8 @@ object DeckPowerProfileAnalyzer {
         val optimalRolesCount = roleAnalysis.buckets.count { it.status == RoleTargetStatus.OPTIMAL }
         val roleHarmonyPoints = (optimalRolesCount * 8.0).coerceAtMost(40.0)
         val gcSynergyBonus = (effectiveBracket.gameChangers.size * 3.5).coerceAtMost(20.0)
-        val synergyAxis = (edhrecOverlapScore + roleHarmonyPoints + gcSynergyBonus)
+        val edhrecRoleSynergy = (edhrecOverlapScore + roleHarmonyPoints + gcSynergyBonus).coerceIn(0.0, 100.0)
+        val synergyAxis = (synergyReport.normalizedScore * 0.65 + edhrecRoleSynergy * 0.35)
             .roundToInt()
             .coerceIn(0, 100)
 
@@ -263,7 +408,160 @@ object DeckPowerProfileAnalyzer {
             estimatedThreatTurn = estimatedThreatTurn,
             manabase = manabase,
             salt = salt,
+            synergyReport = synergyReport,
+            archetypeReport = archetypeReport,
             lang = lang,
+        )
+
+        val powerBand = PowerBand.fromPower(powerLevel)
+        val decimalOffset = ((powerLevel - bracketBase) / bracketSpan).coerceIn(0.0, 0.9)
+        val decimalBracket = ((effectiveBracket.calculatedBracket.level + decimalOffset) * 10.0).roundToInt() / 10.0
+        val powerMappedBracket = when {
+            powerLevel >= 9.0 -> CommanderBracket.UNLIMITED
+            powerLevel >= 7.6 -> CommanderBracket.HIGH_POWER
+            powerLevel >= 5.0 -> CommanderBracket.CLASH
+            else -> CommanderBracket.BATTLECRUISER
+        }
+        val practicalBracket = if (powerMappedBracket.level > effectiveBracket.calculatedBracket.level) {
+            powerMappedBracket
+        } else {
+            effectiveBracket.calculatedBracket
+        }
+        val (syncIt, syncEn) = when {
+            practicalBracket.level > effectiveBracket.calculatedBracket.level ->
+                "Gioca sopra la fascia WotC" to "Plays above WotC floor"
+            powerLevel < bracketBase + 0.3 && effectiveBracket.calculatedBracket.level >= 3 ->
+                "Sotto la media del Bracket" to "Below bracket average"
+            else -> "In linea" to "In sync"
+        }
+
+        val pillarComparisons = listOf(
+            PowerPillarComparison("consistency", "Consistenza", "Consistency", consistencyAxis, 52, 88),
+            PowerPillarComparison("efficiency", "Efficienza & Ramp", "Efficiency", speedAxis, 50, 90),
+            PowerPillarComparison("interaction", "Interazione", "Interaction", interactionAxis, 48, 86),
+            PowerPillarComparison("wincons", "Condizioni di Vittoria", "Win Conditions", closingAxis, 46, 92),
+        )
+
+        val driversUp = mutableListOf<ScoreDriver>()
+        val driversDown = mutableListOf<ScoreDriver>()
+        if (effectiveBracket.permanentFastMana.isNotEmpty()) {
+            driversUp += ScoreDriver(
+                "Permanent Fast Mana",
+                "Permanent Fast Mana",
+                "${effectiveBracket.permanentFastMana.size} fonti di accelerazione esplosiva nei primi turni.",
+                "${effectiveBracket.permanentFastMana.size} explosive early-turn mana source(s).",
+                effectiveBracket.permanentFastMana.size * 5.0,
+                if (effectiveBracket.permanentFastMana.size >= 2) DriverSeverity.MAJOR else DriverSeverity.NOTABLE,
+                true,
+            )
+        }
+        if (effectiveBracket.twoCardCombos.isNotEmpty()) {
+            driversUp += ScoreDriver(
+                "Combo da 2 carte",
+                "Two-card combos",
+                "${effectiveBracket.twoCardCombos.size} chiusura/e compatte da 2 carte.",
+                "${effectiveBracket.twoCardCombos.size} compact 2-card finish(es).",
+                effectiveBracket.twoCardCombos.size * 6.0,
+                DriverSeverity.MAJOR,
+                true,
+            )
+        }
+        if (tutorCount >= 3) {
+            driversUp += ScoreDriver(
+                "Densità di tutori",
+                "Tutor density",
+                "$tutorCount tutori non-terra aumentano la consistenza delle chiusure.",
+                "$tutorCount nonland tutors increase closing consistency.",
+                tutorCount * 1.8,
+                if (tutorCount >= 5) DriverSeverity.MAJOR else DriverSeverity.NOTABLE,
+                true,
+            )
+        }
+        if (synergyReport.normalizedScore >= 70) {
+            driversUp += ScoreDriver(
+                "Rete sinergica forte",
+                "Strong synergy web",
+                "Sinergia ${synergyReport.normalizedScore}/100 (${synergyReport.totalSynergyScore} pts raw).",
+                "Synergy ${synergyReport.normalizedScore}/100 (${synergyReport.totalSynergyScore} raw pts).",
+                (synergyReport.normalizedScore - 50) * 0.25,
+                if (synergyReport.normalizedScore >= 82) DriverSeverity.MAJOR else DriverSeverity.NOTABLE,
+                true,
+            )
+        }
+        if (manabase.overallManabaseScore >= 78) {
+            driversUp += ScoreDriver(
+                "Manabase ottimizzata",
+                "Tuned manabase",
+                "${manabase.overallManabaseScore}/100 · ${manabase.onTimeCastPercent.roundToInt()}% castabile in curva.",
+                "${manabase.overallManabaseScore}/100 · ${manabase.onTimeCastPercent.roundToInt()}% castable on curve.",
+                (manabase.overallManabaseScore - 65) * 0.2,
+                DriverSeverity.MINOR,
+                true,
+            )
+        }
+
+        if (manabase.commanderCastability?.isFlaggedUncastable == true) {
+            driversDown += ScoreDriver(
+                "Comandante difficile da lanciare",
+                "Uncastable commander",
+                "Meno del 50% di probabilità di lanciare ${manabase.commanderCastability.commanderName} entro MV+1.",
+                "Less than 50% chance to cast ${manabase.commanderCastability.commanderName} by MV+1.",
+                -8.0,
+                DriverSeverity.MAJOR,
+                false,
+            )
+        }
+        if (manabase.totalLands > 0 && manabase.alwaysTappedLands.toDouble() / manabase.totalLands >= 0.30) {
+            driversDown += ScoreDriver(
+                "Troppe terre tappate",
+                "Tapped-land drag",
+                "${manabase.alwaysTappedLands}/${manabase.totalLands} terre entrano sempre tappate.",
+                "${manabase.alwaysTappedLands}/${manabase.totalLands} lands always enter tapped.",
+                -5.0,
+                DriverSeverity.NOTABLE,
+                false,
+            )
+        }
+        if (rampCount < 8 && stats.mainCount >= 60) {
+            driversDown += ScoreDriver(
+                "Ramp insufficiente",
+                "Light ramp",
+                "Solo $rampCount fonti di accelerazione (target 10–12).",
+                "Only $rampCount ramp sources (target 10–12).",
+                -4.5,
+                DriverSeverity.NOTABLE,
+                false,
+            )
+        }
+        if (drawCount < 8 && stats.mainCount >= 60) {
+            driversDown += ScoreDriver(
+                "Pesca scarsa",
+                "Low card draw",
+                "Solo $drawCount motori di vantaggio carte (target 10–12).",
+                "Only $drawCount card-draw sources (target 10–12).",
+                -4.5,
+                DriverSeverity.NOTABLE,
+                false,
+            )
+        }
+        if (removalCount + wipeCount + protectionCount < 10 && stats.mainCount >= 60) {
+            driversDown += ScoreDriver(
+                "Interazione limitata",
+                "Light interaction",
+                "${removalCount + wipeCount + protectionCount} risposte totali nel mazzo.",
+                "${removalCount + wipeCount + protectionCount} total interaction pieces.",
+                -3.5,
+                DriverSeverity.MINOR,
+                false,
+            )
+        }
+
+        val reportCardGrades = ReportCardGrades(
+            saltinessGrade = ReportLetterGrade.fromScore(salt.rageMeterPercent.coerceIn(10, 100)),
+            interactionGrade = ReportLetterGrade.fromScore(interactionAxis),
+            winconsGrade = ReportLetterGrade.fromScore(closingAxis),
+            synergyGrade = synergyReport.letterGrade,
+            manabaseGrade = ReportLetterGrade.fromScore(manabase.overallManabaseScore),
         )
 
         return DeckPowerProfile(
@@ -275,6 +573,19 @@ object DeckPowerProfileAnalyzer {
             manabaseReport = manabase,
             saltReport = salt,
             rule0SummaryText = rule0Text,
+            powerBand = powerBand,
+            decimalBracket = decimalBracket,
+            practicalBracket = practicalBracket,
+            bracketSyncLabelIt = syncIt,
+            bracketSyncLabelEn = syncEn,
+            reportCardGrades = reportCardGrades,
+            pillarComparisons = pillarComparisons,
+            scoreDriversUp = driversUp.sortedByDescending { it.impact }.take(5),
+            scoreDriversDown = driversDown.sortedBy { it.impact }.take(5),
+            synergyReport = synergyReport,
+            archetypeReport = archetypeReport,
+            deckFingerprint = deckFingerprint,
+            comboReport = comboReport,
         )
     }
 
@@ -286,6 +597,7 @@ object DeckPowerProfileAnalyzer {
         roleAnalysis: DeckRoleAnalysis,
         manabase: ManabaseAnalysisReport,
         salt: DeckSaltReport,
+        synergyReport: DeckSynergyReport,
         lang: ResolvedAppLanguage,
     ): DeckPowerProfile {
         val mainPlayable = cards.filter { it.entry.board == DeckBoard.MAIN && it.entry.totalQuantity > 0 }
@@ -541,6 +853,15 @@ object DeckPowerProfileAnalyzer {
             )
         }.trim()
 
+        val fingerprint = DeckArchetypeAnalyzer.buildFingerprint(
+            cards = cards,
+            stats = stats,
+            roleAnalysis = roleAnalysis,
+            bracketAnalysis = null,
+            synergyReport = synergyReport,
+            archetypeReport = null,
+            lang = lang,
+        )
         return DeckPowerProfile(
             powerLevel = powerLevel,
             radarAxes = radarAxes,
@@ -552,6 +873,15 @@ object DeckPowerProfileAnalyzer {
             rule0SummaryText = summaryText,
             isConstructedMode = true,
             constructedReport = constructedReport,
+            synergyReport = synergyReport,
+            deckFingerprint = fingerprint,
+            reportCardGrades = ReportCardGrades(
+                saltinessGrade = ReportLetterGrade.fromScore(salt.rageMeterPercent.coerceIn(10, 100)),
+                interactionGrade = ReportLetterGrade.fromScore(interactionAxis),
+                winconsGrade = ReportLetterGrade.fromScore(gamePlanAxis),
+                synergyGrade = synergyReport.letterGrade,
+                manabaseGrade = ReportLetterGrade.fromScore(manabase.overallManabaseScore),
+            ),
         )
     }
 
@@ -697,6 +1027,8 @@ object DeckPowerProfileAnalyzer {
         estimatedThreatTurn: String,
         manabase: ManabaseAnalysisReport,
         salt: DeckSaltReport,
+        synergyReport: DeckSynergyReport,
+        archetypeReport: DeckArchetypeReport,
         lang: ResolvedAppLanguage,
     ): String = buildString {
         appendLine(tr("📋 Scheda Rule 0 — $deckName", "📋 Rule 0 Card — $deckName", lang))
@@ -715,6 +1047,7 @@ object DeckPowerProfileAnalyzer {
         } else {
             appendLine("🏆 ${tr("Formato", "Format", lang)}: ${format.displayName} · Power Level: $powerLevel / 10")
         }
+        appendLine("🎯 ${tr("Archetipo", "Archetype", lang)}: ${archetypeReport.localizedFlavorProfile(lang)} · ${tr("Sinergia", "Synergy", lang)}: ${synergyReport.totalSynergyScore} (${synergyReport.normalizedScore}/100 · ${synergyReport.letterGrade.code})")
         appendLine("⏱️ ${tr("Velocità stimata", "Estimated speed", lang)}: $estimatedThreatTurn")
         appendLine("🧂 Salt Score: ${salt.totalSaltScore} (${salt.tier.localizedLabel(lang)}) — \"${salt.personality.localizedTitle(lang)}\"")
         appendLine(

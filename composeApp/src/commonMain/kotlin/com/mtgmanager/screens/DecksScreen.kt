@@ -148,7 +148,13 @@ import com.mtgmanager.core.model.SmartShoppingBinderType
 import com.mtgmanager.core.model.ValidationSeverity
 import com.mtgmanager.core.ui.adaptive.LocalWindowWidthClass
 import com.mtgmanager.core.ui.adaptive.MasterDetailLayout
+import com.mtgmanager.core.ui.components.ArchidektCategoryHeader
 import com.mtgmanager.core.ui.components.ArtCropBackdrop
+import com.mtgmanager.core.ui.components.CommanderCrownButton
+import com.mtgmanager.core.ui.components.FinishBadge
+import com.mtgmanager.core.ui.components.ProportionalColorBar
+import com.mtgmanager.core.ui.components.RarityBadge
+import com.mtgmanager.core.ui.components.sectionIconFor
 import com.mtgmanager.core.ui.components.CardArtThumbnail
 import com.mtgmanager.core.ui.components.CardDisplayMode
 import com.mtgmanager.core.ui.components.CardGridSize
@@ -177,6 +183,7 @@ import kotlin.math.roundToInt
 private enum class DeckDetailTab(val labelIt: String, val labelEn: String) {
     LIST("Carte", "Cards"),
     REPORT("Report", "Report"),
+    SYNERGY("Sinergia", "Synergy"),
     EDHREC("EDHREC", "EDHREC"),
     COMBOS("Combo", "Combos"),
     STATS("Statistiche", "Stats"),
@@ -247,9 +254,9 @@ fun DecksScreen(
     onOpenSmartShoppingBinder: (SmartShoppingBinderType) -> Unit = {},
     hasCameraScanner: Boolean = false,
     onOpenScanner: () -> Unit = {},
-    isGridView: Boolean = true,
+    displayMode: CardDisplayMode = CardDisplayMode.GRID,
     gridSize: CardGridSize = CardGridSize.MEDIUM,
-    onToggleGridView: (Boolean) -> Unit = {},
+    onDisplayModeChange: (CardDisplayMode) -> Unit = {},
     onGridSizeChange: (CardGridSize) -> Unit = {},
 ) {
     val widthClass = LocalWindowWidthClass.current
@@ -334,8 +341,8 @@ fun DecksScreen(
 
     MasterDetailLayout(
         hasSelection = selectedDeckId != null && effectiveDeck != null,
-        masterWeight = 0.15f,
-        minMasterWeight = 0.13f,
+        masterWeight = 0.24f,
+        minMasterWeight = 0.20f,
         maxMasterWeight = 0.55f,
         splitKey = "decks",
         masterPane = {
@@ -805,7 +812,7 @@ fun DecksScreen(
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = titleMod) {
                             if (!widthClass.supportsMasterDetail) {
                                 IconButton(onClick = { onSelectDeck(null) }) {
-                                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = t("Indietro", "Back"))
+                                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = t("Indietro", "Back"), tint = Color.White)
                                 }
                             }
                             Column(modifier = Modifier.weight(1f)) {
@@ -816,7 +823,8 @@ fun DecksScreen(
                                     SelectionContainer(modifier = Modifier.weight(1f, fill = false)) {
                                         Text(
                                             text = effectiveDeck.deck.name,
-                                            style = MaterialTheme.typography.titleLarge,
+                                            style = MaterialTheme.typography.headlineSmall,
+                                            color = Color.White,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -829,15 +837,29 @@ fun DecksScreen(
                                 ) {
                                     Text(
                                         text = t(
-                                            "${effectiveDeck.deck.format.displayName} · ${stats.mainCount + stats.commanderCount}/${effectiveDeck.deck.format.minDeckSize} carte · ${MoneyFormatter.format(stats.estimatedValue, currency)}",
-                                            "${effectiveDeck.deck.format.displayName} · ${stats.mainCount + stats.commanderCount}/${effectiveDeck.deck.format.minDeckSize} cards · ${MoneyFormatter.format(stats.estimatedValue, currency)}",
+                                            "${effectiveDeck.deck.format.displayName} · ${stats.mainCount + stats.commanderCount}/${effectiveDeck.deck.format.minDeckSize} carte",
+                                            "${effectiveDeck.deck.format.displayName} · ${stats.mainCount + stats.commanderCount}/${effectiveDeck.deck.format.minDeckSize} cards",
                                         ) + if (validationIssues.isEmpty()) " · ✓" else "",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = Color.White.copy(alpha = 0.85f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f, fill = false),
                                     )
+                                    Text(
+                                        text = MoneyFormatter.format(stats.estimatedValue, currency),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MtgTheme.extendedColors.metricHighlight,
+                                    )
+                                    if (effectiveDeck.deck.format.usesCommander) {
+                                        Text(
+                                            text = "· Salt ${powerProfile.saltReport.totalSaltScore}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MtgTheme.extendedColors.metricHighlight,
+                                        )
+                                    }
                                     if (!widthClass.supportsMasterDetail && displayedBracket != null) {
                                         CommanderBracketBadge(
                                             bracket = displayedBracket,
@@ -872,7 +894,7 @@ fun DecksScreen(
                                     Icon(
                                         imageVector = Icons.Outlined.CameraAlt,
                                         contentDescription = t("Scansiona carta nel mazzo", "Scan card into deck"),
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = Color.White,
                                     )
                                 }
                             }
@@ -892,7 +914,7 @@ fun DecksScreen(
                             }
                             Box {
                                 IconButton(onClick = { showOverflowMenu = true }) {
-                                    Icon(Icons.Outlined.MoreVert, contentDescription = t("Altre azioni mazzo", "More deck actions"))
+                                    Icon(Icons.Outlined.MoreVert, contentDescription = t("Altre azioni mazzo", "More deck actions"), tint = Color.White)
                                 }
                                 DropdownMenu(
                                     expanded = showOverflowMenu,
@@ -1018,33 +1040,51 @@ fun DecksScreen(
                         }
                     }
 
-                    if (widthClass.supportsMasterDetail) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                        ) {
-                            deckTitleContent(Modifier.weight(1f))
-                            deckActionsContent(Modifier)
-                        }
-                    } else {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                        ) {
+                    // Archidekt-inspired Commander Art Hero Banner
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = if (widthClass.supportsMasterDetail) 92.dp else 84.dp),
+                    ) {
+                        ArtCropBackdrop(
+                            artCropUrl = effectiveDeck.coverArtCropUri,
+                            fallbackUrl = effectiveDeck.coverImageUri,
+                            contentDescription = effectiveDeck.deck.name,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                        if (widthClass.supportsMasterDetail) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
                             ) {
                                 deckTitleContent(Modifier.weight(1f))
                                 deckActionsContent(Modifier)
                             }
+                        } else {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    deckTitleContent(Modifier.weight(1f))
+                                    deckActionsContent(Modifier)
+                                }
+                            }
                         }
+                        ProportionalColorBar(
+                            colorIdentityMask = effectiveDeck.deck.colorIdentityMask,
+                            height = 4.dp,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
                     }
 
                     // Smart Ownership & Bracket Strip (uniform 28.dp compact pills, non-destructive)
@@ -1260,7 +1300,7 @@ fun DecksScreen(
                             )
                         }
                     }
-                    if (widthClass.supportsMasterDetail) {
+                    if (widthClass.supportsMasterDetail && availableTabs.size <= 6) {
                         PrimaryTabRow(selectedTabIndex = selectedTabIdx, tabs = tabItemsContent)
                     } else {
                         PrimaryScrollableTabRow(
@@ -1275,7 +1315,7 @@ fun DecksScreen(
                             deck = effectiveDeck.deck,
                             cards = selectedDeckCards,
                             issues = validationIssues,
-                            isGridView = isGridView,
+                            displayMode = displayMode,
                             gridSize = gridSize,
                             groupBy = groupBy,
                             sortBy = sortBy,
@@ -1290,7 +1330,7 @@ fun DecksScreen(
                             inDeckCountByOracleId = inDeckCountByOracleId,
                             deckSearchOnlyLegal = deckSearchOnlyLegal,
                             deckSearchMatchColorIdentity = deckSearchMatchColorIdentity,
-                            onToggleGridView = onToggleGridView,
+                            onDisplayModeChange = onDisplayModeChange,
                             onGridSizeChange = onGridSizeChange,
                             onGroupByChange = { groupBy = it },
                             onSortChange = { nextSort, nextAsc ->
@@ -1325,6 +1365,14 @@ fun DecksScreen(
                             onOpenBracketDetails = {
                                 if (deckAnalysis != null) showBracketBreakdownDialog = true
                             },
+                            onOpenSynergyTab = {
+                                activeTab = DeckDetailTab.SYNERGY
+                            },
+                        )
+
+                        DeckDetailTab.SYNERGY -> DeckSynergyTab(
+                            report = powerProfile.synergyReport,
+                            onInspectDeckCard = onInspectDeckCard,
                         )
 
                         DeckDetailTab.EDHREC -> EdhrecSuggestionsTab(
@@ -1359,6 +1407,7 @@ fun DecksScreen(
                             onCopyCardName = onCopyCardName,
                             onInspectCard = onInspectPreviewCardByName,
                             onInspectCardList = onInspectCardList,
+                            comboReport = powerProfile.comboReport,
                         )
 
                         DeckDetailTab.STATS -> DeckStatsTab(
@@ -1527,7 +1576,7 @@ private fun DeckCardListTab(
     deck: DeckRecord,
     cards: List<DeckCardView>,
     issues: List<DeckValidationIssue>,
-    isGridView: Boolean,
+    displayMode: CardDisplayMode,
     gridSize: CardGridSize,
     groupBy: DeckGroupByOption,
     sortBy: CardSortOption,
@@ -1542,7 +1591,7 @@ private fun DeckCardListTab(
     inDeckCountByOracleId: Map<String, Int> = emptyMap(),
     deckSearchOnlyLegal: Boolean,
     deckSearchMatchColorIdentity: Boolean,
-    onToggleGridView: (Boolean) -> Unit,
+    onDisplayModeChange: (CardDisplayMode) -> Unit,
     onGridSizeChange: (CardGridSize) -> Unit,
     onGroupByChange: (DeckGroupByOption) -> Unit,
     onSortChange: (CardSortOption, Boolean) -> Unit,
@@ -1565,6 +1614,10 @@ private fun DeckCardListTab(
     val widthClass = LocalWindowWidthClass.current
     val lang = currentAppLanguage()
     val ext = MtgTheme.extendedColors
+    var collapsedSections by remember(deck.id) { mutableStateOf(emptySet<String>()) }
+    val toggleSection: (String) -> Unit = { title ->
+        collapsedSections = if (title in collapsedSections) collapsedSections - title else collapsedSections + title
+    }
     val filteredCards = remember(cards, inDeckFilter, ownershipFilter) {
         val q = inDeckFilter.trim().lowercase()
         cards.filter { card ->
@@ -1620,10 +1673,11 @@ private fun DeckCardListTab(
                         .padding(horizontal = 14.dp, vertical = 4.dp),
                 ) {
                     CardViewOptionsMenu(
-                        displayMode = if (isGridView) CardDisplayMode.GRID else CardDisplayMode.LIST,
+                        displayMode = displayMode,
                         gridSize = gridSize,
-                        showTableOption = false,
-                        onSelectDisplayMode = { mode -> onToggleGridView(mode == CardDisplayMode.GRID) },
+                        showTableOption = true,
+                        showStacksOption = true,
+                        onSelectDisplayMode = onDisplayModeChange,
                         onSelectGridSize = onGridSizeChange,
                     )
 
@@ -1704,21 +1758,22 @@ private fun DeckCardListTab(
                 SectionJumpTarget(title = title, count = list.sumOf { it.entry.totalQuantity })
             }
         }
-        val activeSectionTitle by remember(sections, headerIndices, isGridView) {
+        val isGridMode = displayMode == CardDisplayMode.GRID
+        val activeSectionTitle by remember(sections, headerIndices, isGridMode) {
             derivedStateOf {
-                val first = if (isGridView) gridState.firstVisibleItemIndex else listState.firstVisibleItemIndex
+                val first = if (isGridMode) gridState.firstVisibleItemIndex else listState.firstVisibleItemIndex
                 val pos = headerIndices.indexOfLast { it <= first }
                 if (pos >= 0) sections[pos].first else null
             }
         }
         val scrollToIndex: (Int) -> Unit = { index ->
             coroutineScope.launch {
-                if (isGridView) gridState.animateScrollToItem(index) else listState.animateScrollToItem(index)
+                if (isGridMode) gridState.animateScrollToItem(index) else listState.animateScrollToItem(index)
             }
         }
 
         Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-        if (sections.size > 1) {
+        if (sections.size > 1 && (displayMode == CardDisplayMode.GRID || displayMode == CardDisplayMode.LIST)) {
             SectionJumpRail(
                 targets = jumpTargets,
                 activeTitle = activeSectionTitle,
@@ -1738,7 +1793,27 @@ private fun DeckCardListTab(
                 )
             }
         }
-        if (isGridView) {
+        if (displayMode == CardDisplayMode.STACKS) {
+            DeckVisualStacksView(
+                sections = sections,
+                currency = cards.firstOrNull()?.priceCurrency ?: Currency.EUR,
+                collapsedSections = collapsedSections,
+                onToggleSection = toggleSection,
+                onInspectDeckCard = onInspectDeckCard,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
+        } else if (displayMode == CardDisplayMode.TABLE) {
+            DeckCompactTableView(
+                sections = sections,
+                currency = cards.firstOrNull()?.priceCurrency ?: Currency.EUR,
+                collapsedSections = collapsedSections,
+                onToggleSection = toggleSection,
+                onInspectDeckCard = onInspectDeckCard,
+                onIncrement = onIncrement,
+                onDecrement = onDecrement,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
+        } else if (displayMode == CardDisplayMode.GRID) {
             val isCompactTile = gridSize.isCompactTile(widthClass)
             LazyVerticalGrid(
                 state = gridState,
@@ -1756,26 +1831,24 @@ private fun DeckCardListTab(
 
                 sections.forEach { (sectionTitle, list) ->
                     val sectionCount = list.sumOf { it.entry.totalQuantity }
+                    val sectionSubtotal = list.sumOf { it.totalPrice ?: 0.0 }
+                    val isCollapsed = sectionTitle in collapsedSections
                     item(
                         key = "grid-hdr-$sectionTitle",
                         span = { GridItemSpan(maxLineSpan) },
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ArchidektCategoryHeader(
+                            title = sectionTitle,
+                            count = sectionCount,
+                            subtotalValue = sectionSubtotal,
+                            currency = list.firstOrNull()?.priceCurrency ?: Currency.EUR,
+                            icon = sectionIconFor(sectionTitle),
+                            collapsed = isCollapsed,
+                            onToggleCollapse = { toggleSection(sectionTitle) },
                             modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
-                        ) {
-                            Text(
-                                text = "$sectionTitle ($sectionCount)",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
+                        )
                     }
+                    if (!isCollapsed) {
 
                     items(list, key = { it.entry.id }) { item ->
                         val isCommander = item.entry.board == DeckBoard.COMMANDER
@@ -1847,7 +1920,10 @@ private fun DeckCardListTab(
                             onIncrement = { onIncrement(item.entry.id) },
                             onDecrement = { onDecrement(item.entry.id) },
                             compactTile = isCompactTile,
+                            finish = item.entry.finish,
+                            rarity = item.rarity,
                         )
+                    }
                     }
                 }
             }
@@ -1865,15 +1941,22 @@ private fun DeckCardListTab(
                 }
 
                 sections.forEach { (sectionTitle, list) ->
+                    val sectionCount = list.sumOf { it.entry.totalQuantity }
+                    val sectionSubtotal = list.sumOf { it.totalPrice ?: 0.0 }
+                    val isCollapsed = sectionTitle in collapsedSections
                     item(key = "list-hdr-$sectionTitle") {
-                        val sectionCount = list.sumOf { it.entry.totalQuantity }
-                        Text(
-                            text = "$sectionTitle ($sectionCount)",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 8.dp),
+                        ArchidektCategoryHeader(
+                            title = sectionTitle,
+                            count = sectionCount,
+                            subtotalValue = sectionSubtotal,
+                            currency = list.firstOrNull()?.priceCurrency ?: Currency.EUR,
+                            icon = sectionIconFor(sectionTitle),
+                            collapsed = isCollapsed,
+                            onToggleCollapse = { toggleSection(sectionTitle) },
+                            modifier = Modifier.padding(top = 6.dp),
                         )
                     }
+                    if (!isCollapsed) {
                     items(list, key = { it.entry.id }) { item ->
                         DeckCardRow(
                             item = item,
@@ -1895,6 +1978,7 @@ private fun DeckCardListTab(
                             },
                             onCopyCardName = { onCopyCardName(item.cardName) },
                         )
+                    }
                     }
                 }
             }
@@ -2471,6 +2555,11 @@ private fun DeckSummaryCard(
                 contentDescription = summary.deck.name,
                 modifier = Modifier.matchParentSize(),
             )
+            ProportionalColorBar(
+                colorIdentityMask = summary.deck.colorIdentityMask,
+                height = 4.dp,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2738,22 +2827,32 @@ private fun DeckCardRow(
                 }
             }
 
-            if (usesCommander && item.typeLine.contains("Legendary", ignoreCase = true) &&
-                (item.typeLine.contains("Creature", ignoreCase = true) || item.typeLine.contains("Planeswalker", ignoreCase = true))
+            if (usesCommander && (
+                item.entry.board == DeckBoard.COMMANDER ||
+                    (item.typeLine.contains("Legendary", ignoreCase = true) && (
+                        item.typeLine.contains("Creature", ignoreCase = true) ||
+                            item.typeLine.contains("Planeswalker", ignoreCase = true) ||
+                            item.typeLine.contains("Vehicle", ignoreCase = true) ||
+                            item.typeLine.contains("Spacecraft", ignoreCase = true) ||
+                            item.typeLine.contains("Background", ignoreCase = true)
+                        )) ||
+                    item.oracleText?.contains("can be your commander", ignoreCase = true) == true
+                )
             ) {
-                TextButton(onClick = onToggleCommander, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                    Text(
-                        text = if (item.entry.board == DeckBoard.COMMANDER) t("→ Main", "→ Main") else t("★ Cmd", "★ Cmd"),
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                }
+                CommanderCrownButton(
+                    isCommander = item.entry.board == DeckBoard.COMMANDER,
+                    onClick = onToggleCommander,
+                )
             }
+
+            RarityBadge(rarity = item.rarity, compact = true)
+            FinishBadge(finish = item.entry.finish)
 
             Text(
                 text = MoneyFormatter.format(item.totalPrice, item.priceCurrency),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
+                color = MtgTheme.extendedColors.metricHighlight,
             )
 
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2823,7 +2922,10 @@ private fun DeckStatsTab(
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(t("Curva di Mana (escluse terre)", "Mana Curve (excluding lands)"), style = MaterialTheme.typography.titleMedium)
-                ManaCurveChart(manaCurve = stats.manaCurve)
+                ManaCurveChart(
+                    manaCurve = stats.manaCurve,
+                    averageCmc = stats.averageCmc,
+                )
             }
         }
 

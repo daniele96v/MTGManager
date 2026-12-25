@@ -70,6 +70,9 @@ import com.mtgmanager.core.model.SetRecord
 import com.mtgmanager.core.model.currentEpochMillis
 import com.mtgmanager.core.ui.components.ArtCropBackdrop
 import com.mtgmanager.core.ui.components.CardThumbnail
+import com.mtgmanager.core.ui.components.ProportionalColorBar
+import com.mtgmanager.core.ui.components.RarityBadge
+import androidx.compose.foundation.layout.widthIn
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
 import com.mtgmanager.core.ui.theme.MtgTheme
@@ -111,9 +114,14 @@ fun HomeScreen(
             .toString()
     }
 
+    Box(
+        contentAlignment = Alignment.TopCenter,
+        modifier = Modifier.fillMaxSize(),
+    ) {
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .fillMaxWidth()
+            .widthIn(max = 1280.dp)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -424,12 +432,6 @@ fun HomeScreen(
                 }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(featuredCards, key = { it.scryfallId }) { card ->
-                        val rarityDotColor = when (card.rarity) {
-                            CardRarity.MYTHIC -> Color(0xFFEA580C)
-                            CardRarity.RARE -> Color(0xFFD4A017)
-                            CardRarity.UNCOMMON -> Color(0xFF94A3B8)
-                            else -> Color(0xFF64748B)
-                        }
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -450,12 +452,7 @@ fun HomeScreen(
                                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                                     modifier = Modifier.padding(horizontal = 2.dp),
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(7.dp)
-                                            .clip(CircleShape)
-                                            .background(rarityDotColor),
-                                    )
+                                    RarityBadge(rarity = card.rarity, compact = true)
                                     Text(
                                         text = card.name,
                                         style = MaterialTheme.typography.labelMedium,
@@ -535,17 +532,31 @@ fun HomeScreen(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     if (summary.errorCount > 0) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = ext.bannedFg, modifier = Modifier.size(13.dp))
-                                            Text(
-                                                text = t("${summary.errorCount} avvisi", "${summary.errorCount} issues"),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = ext.bannedFg,
-                                                fontWeight = FontWeight.SemiBold,
-                                            )
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = ext.bannedBg.copy(alpha = 0.92f),
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp),
+                                            ) {
+                                                Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = ext.bannedFg, modifier = Modifier.size(12.dp))
+                                                Text(
+                                                    text = t("${summary.errorCount} avvisi", "${summary.errorCount} issues"),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = ext.bannedFg,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                )
+                                            }
                                         }
                                     }
                                 }
+                                ProportionalColorBar(
+                                    colorIdentityMask = summary.deck.colorIdentityMask,
+                                    height = 4.dp,
+                                    modifier = Modifier.align(Alignment.BottomCenter),
+                                )
                             }
                         }
                     }
@@ -578,6 +589,7 @@ fun HomeScreen(
         }
         Spacer(modifier = Modifier.height(6.dp))
     }
+    }
 }
 
 @Composable
@@ -599,18 +611,27 @@ private fun HomeSummaryTile(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.padding(14.dp),
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(22.dp),
-            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Text(
                     value,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MtgTheme.extendedColors.metricHighlight,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

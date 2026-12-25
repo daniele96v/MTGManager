@@ -99,8 +99,12 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.isSecondaryPressed
@@ -150,15 +154,33 @@ private enum class CountPromptKind {
     MILL,
 }
 
+private data class BattlefieldDropPreview(
+    val snappedPosX: Float,
+    val snappedPosY: Float,
+    val xPx: Int,
+    val yPx: Int,
+    val targetZone: PlayZone,
+)
+
+private data class PlaytestDropResult(
+    val instance: PlayCardInstance,
+    val targetZone: PlayZone?,
+    val pointerInRoot: Offset,
+    val battlefieldPreview: BattlefieldDropPreview?,
+)
+
 private data class ActiveCardDrag(
     val instance: PlayCardInstance,
     val pointerInRoot: Offset,
+    val grabOffsetFromCenter: Offset = Offset.Zero,
 )
 
 private class PlaytestDragController {
     var activeDrag by mutableStateOf<ActiveCardDrag?>(null)
     var rootOriginInWindow by mutableStateOf(Offset.Zero)
     var battlefieldBounds by mutableStateOf<Rect?>(null)
+    var battlefieldCardSizePx by mutableStateOf(Size.Zero)
+    var battlefieldPaddingPx by mutableStateOf(0f)
     private val dropBounds = mutableStateMapOf<PlayZone, Rect>()
 
     private val chipHitOrder = listOf(
@@ -186,8 +208,47 @@ private class PlaytestDragController {
             return null
         }
 
-    fun startDrag(instance: PlayCardInstance, pointerInRoot: Offset) {
-        activeDrag = ActiveCardDrag(instance, pointerInRoot)
+    fun computeBattlefieldDropPreview(): BattlefieldDropPreview? {
+        val drag = activeDrag ?: return null
+        val zone = hoveredZone
+        if (zone != PlayZone.BATTLEFIELD_PERMANENTS && zone != PlayZone.BATTLEFIELD_LANDS) return null
+        val bf = battlefieldBounds ?: return null
+        val cardW = battlefieldCardSizePx.width
+        val cardH = battlefieldCardSizePx.height
+        if (cardW <= 0f || cardH <= 0f) return null
+
+        val pad = battlefieldPaddingPx
+        val maxOffsetX = (bf.width - cardW - pad * 2f).coerceAtLeast(1f)
+        val maxOffsetY = (bf.height - cardH - pad * 2f).coerceAtLeast(1f)
+
+        val desiredCenterX = (drag.pointerInRoot.x - bf.left) - drag.grabOffsetFromCenter.x
+        val desiredCenterY = (drag.pointerInRoot.y - bf.top) - drag.grabOffsetFromCenter.y
+        val rawNormX = ((desiredCenterX - cardW / 2f - pad) / maxOffsetX).coerceIn(0f, 1f)
+        val rawNormY = ((desiredCenterY - cardH / 2f - pad) / maxOffsetY).coerceIn(0f, 1f)
+
+        val (snappedX, snappedY) = PlaytestEngine.snapBattlefieldPosition(rawNormX, rawNormY)
+        val xPx = (pad + snappedX * maxOffsetX).roundToInt()
+        val yPx = (pad + snappedY * maxOffsetY).roundToInt()
+        val targetZone = if (snappedY >= PlaytestEngine.LAND_LANE_SPLIT_Y) {
+            PlayZone.BATTLEFIELD_LANDS
+        } else {
+            PlayZone.BATTLEFIELD_PERMANENTS
+        }
+        return BattlefieldDropPreview(
+            snappedPosX = snappedX,
+            snappedPosY = snappedY,
+            xPx = xPx,
+            yPx = yPx,
+            targetZone = targetZone,
+        )
+    }
+
+    fun startDrag(
+        instance: PlayCardInstance,
+        pointerInRoot: Offset,
+        grabOffsetFromCenter: Offset = Offset.Zero,
+    ) {
+        activeDrag = ActiveCardDrag(instance, pointerInRoot, grabOffsetFromCenter)
     }
 
     fun updateDrag(delta: Offset) {
@@ -195,12 +256,18 @@ private class PlaytestDragController {
         activeDrag = current.copy(pointerInRoot = current.pointerInRoot + delta)
     }
 
-    fun finishDrag(): Triple<PlayCardInstance, PlayZone?, Offset>? {
+    fun finishDrag(): PlaytestDropResult? {
         val current = activeDrag ?: return null
         val target = hoveredZone
+        val preview = computeBattlefieldDropPreview()
         val pointer = current.pointerInRoot
         activeDrag = null
-        return Triple(current.instance, target, pointer)
+        return PlaytestDropResult(
+            instance = current.instance,
+            targetZone = preview?.targetZone ?: target,
+            pointerInRoot = pointer,
+            battlefieldPreview = preview,
+        )
     }
 
     fun cancelDrag() {
@@ -221,7 +288,7 @@ private fun Modifier.playtestCardDrag(
     isDesktop: Boolean,
     dragController: PlaytestDragController,
     allowImmediateAnyDirectionDrag: Boolean,
-    onDropFinished: (PlayCardInstance, PlayZone?, Offset) -> Unit,
+    onDropFinished: (PlayCardInstance, PlayZone?, Offset, BattlefieldDropPreview?) -> Unit,
     onLongPressMenu: (() -> Unit)? = null,
     onSecondaryClick: (() -> Unit)? = null,
 ): Modifier = composed {
@@ -249,8 +316,14 @@ private fun Modifier.playtestCardDrag(
                 val pointerId = down.id
 
                 fun beginDrag(localPos: Offset) {
-                    val rootPos = coords?.localToRoot(localPos) ?: localPos
-                    dragController.startDrag(latestInstance, rootPos)
+                    val c = coords
+                    val rootPos = c?.localToRoot(localPos) ?: localPos
+                    val grabOffset = if (allowImmediateAnyDirectionDrag && c != null) {
+                        localPos - Offset(c.size.width / 2f, c.size.height / 2f)
+                    } else {
+                        Offset.Zero
+                    }
+                    dragController.startDrag(latestInstance, rootPos, grabOffset)
                     dragStarted = true
                 }
 
@@ -322,7 +395,7 @@ private fun Modifier.playtestCardDrag(
                             change.consume()
                             val result = dragController.finishDrag()
                             if (result != null) {
-                                latestOnDrop(result.first, result.second, result.third)
+                                latestOnDrop(result.instance, result.targetZone, result.pointerInRoot, result.battlefieldPreview)
                             }
                         }
                         break
@@ -385,15 +458,18 @@ fun DeckPlaytestDialog(
     val isDesktop = remember { getPlatformInfo().isDesktop }
     val dragController = remember { PlaytestDragController() }
 
-    val handleCardDrop: (PlayCardInstance, PlayZone?, Offset) -> Unit = { droppedCard, targetZone, pointerInRoot ->
+    val handleCardDrop: (PlayCardInstance, PlayZone?, Offset, BattlefieldDropPreview?) -> Unit = { droppedCard, targetZone, _, preview ->
         if (targetZone != null) {
             when {
                 targetZone == PlayZone.BATTLEFIELD_PERMANENTS || targetZone == PlayZone.BATTLEFIELD_LANDS -> {
-                    val bf = dragController.battlefieldBounds
-                    if (bf != null) {
-                        val relX = ((pointerInRoot.x - bf.left) / bf.width.coerceAtLeast(1f) - 0.055f).coerceIn(0.01f, 0.88f)
-                        val relY = ((pointerInRoot.y - bf.top) / bf.height.coerceAtLeast(1f) - 0.09f).coerceIn(0.02f, 0.80f)
-                        state = PlaytestEngine.moveCardToBattlefieldPosition(state, droppedCard.instanceId, relX, relY)
+                    if (preview != null) {
+                        state = PlaytestEngine.moveCardToBattlefieldPosition(
+                            state = state,
+                            instanceId = droppedCard.instanceId,
+                            posX = preview.snappedPosX,
+                            posY = preview.snappedPosY,
+                            snapToGrid = true,
+                        )
                     } else {
                         state = PlaytestEngine.moveCard(state, droppedCard.instanceId, targetZone, toLibraryBottom = false)
                     }
@@ -718,10 +794,32 @@ fun DeckPlaytestDialog(
                                 val cardWidthDp = if (isDesktop) 96.dp else 78.dp
                                 val cardHeightDp = cardWidthDp / MTG_CARD_ASPECT_RATIO
                                 val density = LocalDensity.current
+                                val padPx = with(density) { 8.dp.toPx() }
                                 val cardWPx = with(density) { cardWidthDp.toPx() }
                                 val cardHPx = with(density) { cardHeightDp.toPx() }
-                                val maxOffsetX = (canvasW - cardWPx).coerceAtLeast(1f)
-                                val maxOffsetY = (canvasH - cardHPx).coerceAtLeast(1f)
+                                val maxOffsetX = (canvasW - cardWPx - padPx * 2f).coerceAtLeast(1f)
+                                val maxOffsetY = (canvasH - cardHPx - padPx * 2f).coerceAtLeast(1f)
+
+                                SideEffect {
+                                    dragController.battlefieldCardSizePx = Size(cardWPx, cardHPx)
+                                    dragController.battlefieldPaddingPx = padPx
+                                }
+
+                                val dropPreview = dragController.computeBattlefieldDropPreview()
+
+                                // Subtle tactical grid dots shown only while dragging over the playmat
+                                if (dropPreview != null) {
+                                    val dotColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.24f)
+                                    Canvas(modifier = Modifier.matchParentSize()) {
+                                        for (col in 0..PlaytestEngine.BATTLEFIELD_GRID_COLS step 2) {
+                                            val gx = padPx + (col.toFloat() / PlaytestEngine.BATTLEFIELD_GRID_COLS) * maxOffsetX + cardWPx / 2f
+                                            for (row in 0..PlaytestEngine.BATTLEFIELD_GRID_ROWS step 2) {
+                                                val gy = padPx + (row.toFloat() / PlaytestEngine.BATTLEFIELD_GRID_ROWS) * maxOffsetY + cardHPx / 2f
+                                                drawCircle(color = dotColor, radius = 1.8f, center = Offset(gx, gy))
+                                            }
+                                        }
+                                    }
+                                }
 
                                 // Subtle horizontal divider between Permanents and Lands
                                 HorizontalDivider(
@@ -766,8 +864,8 @@ fun DeckPlaytestDialog(
                                 }
 
                                 battlefieldCards.forEach { instance ->
-                                    val xPx = (instance.posX * maxOffsetX).roundToInt()
-                                    val yPx = (instance.posY * maxOffsetY).roundToInt()
+                                    val xPx = (padPx + instance.posX * maxOffsetX).roundToInt()
+                                    val yPx = (padPx + instance.posY * maxOffsetY).roundToInt()
                                     PlaytestBattlefieldCardTile(
                                         instance = instance,
                                         cardWidthDp = cardWidthDp,
@@ -780,6 +878,35 @@ fun DeckPlaytestDialog(
                                             .zIndex(instance.zOrder.toFloat())
                                             .offset { IntOffset(xPx, yPx) },
                                     )
+                                }
+
+                                // Translucent landing preview showing exact snapped drop slot on the playmat
+                                if (dropPreview != null && activeDrag != null) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .zIndex(9000f)
+                                            .offset { IntOffset(dropPreview.xPx, dropPreview.yPx) }
+                                            .width(cardWidthDp)
+                                            .aspectRatio(MTG_CARD_ASPECT_RATIO)
+                                            .graphicsLayer {
+                                                rotationZ = if (activeDrag.instance.isTapped) 90f else 0f
+                                            }
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp)),
+                                    ) {
+                                        PlaytestCardArtSurface(
+                                            instance = activeDrag.instance,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .alpha(0.50f),
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1079,23 +1206,22 @@ fun DeckPlaytestDialog(
                     val localPos = activeDrag.pointerInRoot - dragController.rootOriginInWindow
                     val targetZone = dragController.hoveredZone
 
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                    val ghostX = (localPos.x - activeDrag.grabOffsetFromCenter.x - halfW).roundToInt()
+                    val ghostY = (localPos.y - activeDrag.grabOffsetFromCenter.y - halfH).roundToInt()
+
+                    Box(
                         modifier = Modifier
                             .zIndex(9999f)
-                            .offset {
-                                IntOffset(
-                                    x = (localPos.x - halfW).roundToInt(),
-                                    y = (localPos.y - halfH - if (targetZone != null) 24 else 0).roundToInt(),
-                                )
-                            },
+                            .offset { IntOffset(x = ghostX, y = ghostY) },
                     ) {
                         if (targetZone != null) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = MaterialTheme.colorScheme.primary,
                                 shadowElevation = 4.dp,
-                                modifier = Modifier.padding(bottom = 4.dp),
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .offset(y = (-26).dp),
                             ) {
                                 Text(
                                     text = "→ " + when (targetZone) {
@@ -1632,7 +1758,7 @@ private fun PlaytestBattlefieldCardTile(
     cardWidthDp: androidx.compose.ui.unit.Dp,
     isDesktop: Boolean,
     dragController: PlaytestDragController,
-    onDropFinished: (PlayCardInstance, PlayZone?, Offset) -> Unit,
+    onDropFinished: (PlayCardInstance, PlayZone?, Offset, BattlefieldDropPreview?) -> Unit,
     onToggleTap: () -> Unit,
     onOpenSheet: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1713,7 +1839,7 @@ private fun PlaytestHandCardTile(
     instance: PlayCardInstance,
     isDesktop: Boolean,
     dragController: PlaytestDragController,
-    onDropFinished: (PlayCardInstance, PlayZone?, Offset) -> Unit,
+    onDropFinished: (PlayCardInstance, PlayZone?, Offset, BattlefieldDropPreview?) -> Unit,
     onTapPreview: () -> Unit,
 ) {
     val isBeingDragged = dragController.activeDrag?.instance?.instanceId == instance.instanceId

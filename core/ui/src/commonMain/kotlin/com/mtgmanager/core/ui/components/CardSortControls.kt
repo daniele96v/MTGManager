@@ -23,6 +23,7 @@ import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.TableRows
+import androidx.compose.material.icons.outlined.ViewColumn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -53,6 +54,7 @@ import com.mtgmanager.core.ui.i18n.t
  * Unified display-mode selector (Grid / List / optional Table) + S / M / L grid size options.
  */
 enum class CardDisplayMode {
+    STACKS,
     GRID,
     LIST,
     TABLE,
@@ -63,6 +65,7 @@ fun CardViewOptionsMenu(
     displayMode: CardDisplayMode,
     gridSize: CardGridSize,
     showTableOption: Boolean = false,
+    showStacksOption: Boolean = false,
     onSelectDisplayMode: (CardDisplayMode) -> Unit,
     onSelectGridSize: (CardGridSize) -> Unit,
     modifier: Modifier = Modifier,
@@ -72,11 +75,13 @@ fun CardViewOptionsMenu(
     var menuExpanded by remember { mutableStateOf(false) }
 
     val leadingVector = when (displayMode) {
+        CardDisplayMode.STACKS -> Icons.Outlined.ViewColumn
         CardDisplayMode.GRID -> Icons.Outlined.GridView
         CardDisplayMode.LIST -> Icons.AutoMirrored.Outlined.ViewList
         CardDisplayMode.TABLE -> Icons.Outlined.TableRows
     }
     val chipLabel = when (displayMode) {
+        CardDisplayMode.STACKS -> t("Pile", "Stacks")
         CardDisplayMode.GRID -> "${t("Griglia", "Grid")} · ${gridSize.label}"
         CardDisplayMode.LIST -> t("Lista", "List")
         CardDisplayMode.TABLE -> t("Tabella", "Table")
@@ -84,7 +89,7 @@ fun CardViewOptionsMenu(
 
     Box(modifier = modifier) {
         FilterChip(
-            selected = displayMode == CardDisplayMode.GRID || displayMode == CardDisplayMode.TABLE,
+            selected = displayMode != CardDisplayMode.LIST,
             onClick = { menuExpanded = true },
             leadingIcon = {
                 Icon(
@@ -106,6 +111,25 @@ fun CardViewOptionsMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
         ) {
+            if (showStacksOption) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = t("Pile", "Stacks"),
+                            fontWeight = if (displayMode == CardDisplayMode.STACKS) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (displayMode == CardDisplayMode.STACKS) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.Outlined.ViewColumn, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = if (displayMode == CardDisplayMode.STACKS) {
+                        { Icon(Icons.Outlined.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp)) }
+                    } else null,
+                    onClick = {
+                        menuExpanded = false
+                        onSelectDisplayMode(CardDisplayMode.STACKS)
+                    },
+                )
+            }
             DropdownMenuItem(
                 text = {
                     Text(
@@ -160,7 +184,7 @@ fun CardViewOptionsMenu(
                 )
             }
 
-            HorizontalDivider()
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             DropdownMenuItem(
                 enabled = false,

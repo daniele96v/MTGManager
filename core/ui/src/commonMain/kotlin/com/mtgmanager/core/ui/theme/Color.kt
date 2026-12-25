@@ -7,13 +7,13 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import com.mtgmanager.core.model.AppAccentColor
 
-// Calm, elemental neutral charcoal surfaces with a single refined accent
-// so card artworks, rarity icons, and mana pips naturally stand out.
-val DarkBackground = Color(0xFF0E1014)
-val DarkSurface = Color(0xFF15181F)
-val DarkSurfaceVariant = Color(0xFF1D212B)
-val DarkSurfaceContainerHigh = Color(0xFF252A36)
-val DarkOutline = Color(0xFF2F3646)
+// Calm, neutral charcoal surfaces (Archidekt-inspired) with restrained contrast
+// so MTG card artwork, rarity gems, and mana pips naturally pop.
+val DarkBackground = Color(0xFF111215)
+val DarkSurface = Color(0xFF18191D)
+val DarkSurfaceVariant = Color(0xFF212228)
+val DarkSurfaceContainerHigh = Color(0xFF292B32)
+val DarkOutline = Color(0xFF3A3D47)
 
 // Pure Black OLED palette
 val OledBackground = Color(0xFF000000)
@@ -32,8 +32,8 @@ val GuildOnGoldDark = Color(0xFF2B1E04)
 val GuildGoldContainerDark = Color(0xFF3E2E0D)
 val GuildOnGoldContainerDark = Color(0xFFFFE4AE)
 
-val DarkOnSurface = Color(0xFFECEFF4)
-val DarkOnSurfaceVariant = Color(0xFF94A0B4)
+val DarkOnSurface = Color(0xFFF3F4F6)
+val DarkOnSurfaceVariant = Color(0xFFA6AAB6)
 val DarkError = Color(0xFFFF7A85)
 val DarkErrorContainer = Color(0xFF4A1620)
 
@@ -75,13 +75,13 @@ val MtgDarkColorScheme = darkColorScheme(
     onSurface = DarkOnSurface,
     surfaceVariant = DarkSurfaceVariant,
     onSurfaceVariant = DarkOnSurfaceVariant,
-    surfaceContainerLowest = Color(0xFF090B0E),
-    surfaceContainerLow = Color(0xFF12151B),
+    surfaceContainerLowest = Color(0xFF0C0D10),
+    surfaceContainerLow = Color(0xFF15161A),
     surfaceContainer = DarkSurface,
     surfaceContainerHigh = DarkSurfaceVariant,
     surfaceContainerHighest = DarkSurfaceContainerHigh,
     outline = DarkOutline,
-    outlineVariant = Color(0xFF212632),
+    outlineVariant = Color(0xFF2A2C34),
     error = DarkError,
     onError = Color(0xFF3D060D),
     errorContainer = DarkErrorContainer,
@@ -421,7 +421,70 @@ data class MtgExtendedColors(
     val manaRed: Color,
     val manaGreen: Color,
     val manaColorless: Color,
-)
+    val isDark: Boolean = true,
+    val metricHighlight: Color = Color(0xFFFA890D),
+    val rarityCommon: Color = Color(0xFF9AA0A8),
+    val rarityUncommon: Color = Color(0xFF94B4C9),
+    val rarityRare: Color = Color(0xFFD9B25F),
+    val rarityMythic: Color = Color(0xFFE86F35),
+    val foilAccent: Color = Color(0xFFA78BFA),
+    val etchedAccent: Color = Color(0xFFE3B354),
+) {
+    fun bracketColors(level: Int): Triple<Color, Color, Color> = if (isDark) {
+        when (level) {
+            1 -> Triple(Color(0xFF153429), Color(0xFF6EE7B7), Color(0xFF285E4B))
+            2 -> Triple(Color(0xFF132F3D), Color(0xFF67E8F9), Color(0xFF25556B))
+            3 -> Triple(Color(0xFF1B2B4B), Color(0xFF93C5FD), Color(0xFF324F87))
+            4 -> Triple(Color(0xFF3E2912), Color(0xFFFCD34D), Color(0xFF6E4B1F))
+            else -> Triple(Color(0xFF421825), Color(0xFFFDA4AF), Color(0xFF7A2D45))
+        }
+    } else {
+        when (level) {
+            1 -> Triple(Color(0xFFDDF7EC), Color(0xFF0E6B47), Color(0xFF93DBBC))
+            2 -> Triple(Color(0xFFDDF3FB), Color(0xFF0D5E7D), Color(0xFF8FD0E8))
+            3 -> Triple(Color(0xFFE0ECFF), Color(0xFF1D4D99), Color(0xFF9ABCF2))
+            4 -> Triple(Color(0xFFFFF0CF), Color(0xFF8A5400), Color(0xFFECC67A))
+            else -> Triple(Color(0xFFFFE0E6), Color(0xFFA31630), Color(0xFFEEA3B2))
+        }
+    }
+
+    fun categoryAccent(label: String): Color {
+        val l = label.lowercase()
+        return if (isDark) {
+            when {
+                l.contains("commander") || l.contains("comandant") -> Color(0xFFA78BFA)
+                l.contains("companion") || l.contains("compagn") -> Color(0xFF818CF8)
+                l.contains("creature") || l.contains("creatur") -> manaGreen
+                l.contains("instant") || l.contains("istantan") -> manaBlue
+                l.contains("sorcer") || l.contains("stregon") -> manaRed
+                l.contains("artifact") || l.contains("artefatt") -> metricHighlight
+                l.contains("enchant") || l.contains("incantes") -> Color(0xFFC084FC)
+                l.contains("planeswalker") -> Color(0xFFF472B6)
+                l.contains("land") || l.contains("terr") -> Color(0xFFA3A86E)
+                l.contains("battle") || l.contains("battagl") -> Color(0xFFF59E0B)
+                l.contains("sideboard") -> Color(0xFF64748B)
+                l.contains("maybe") -> Color(0xFF71717A)
+                else -> metricHighlight
+            }
+        } else {
+            when {
+                l.contains("commander") || l.contains("comandant") -> Color(0xFF6D28D9)
+                l.contains("companion") || l.contains("compagn") -> Color(0xFF4F46E5)
+                l.contains("creature") || l.contains("creatur") -> Color(0xFF1E7A45)
+                l.contains("instant") || l.contains("istantan") -> Color(0xFF0E6B8A)
+                l.contains("sorcer") || l.contains("stregon") -> Color(0xFFB8452A)
+                l.contains("artifact") || l.contains("artefatt") -> Color(0xFFC96400)
+                l.contains("enchant") || l.contains("incantes") -> Color(0xFF7E22CE)
+                l.contains("planeswalker") -> Color(0xFFBE185D)
+                l.contains("land") || l.contains("terr") -> Color(0xFF6B742E)
+                l.contains("battle") || l.contains("battagl") -> Color(0xFFB45309)
+                l.contains("sideboard") -> Color(0xFF475569)
+                l.contains("maybe") -> Color(0xFF52525B)
+                else -> metricHighlight
+            }
+        }
+    }
+}
 
 val MtgDarkExtendedColors = MtgExtendedColors(
     legalBg = Color(0xFF123325),
@@ -434,12 +497,20 @@ val MtgDarkExtendedColors = MtgExtendedColors(
     notLegalFg = Color(0xFF909DB3),
     priceTrendBg = Color(0xFF16263A),
     priceTrendFg = Color(0xFF72B8FF),
-    manaWhite = Color(0xFFF8F2D6),
-    manaBlue = Color(0xFF4EA8DE),
-    manaBlack = Color(0xFF594D6E),
-    manaRed = Color(0xFFE76F51),
-    manaGreen = Color(0xFF4CAF75),
-    manaColorless = Color(0xFF9AA3B0),
+    manaWhite = Color(0xFFFBF6D3),
+    manaBlue = Color(0xFF96C4D4),
+    manaBlack = Color(0xFFB0A8A3),
+    manaRed = Color(0xFFD88F73),
+    manaGreen = Color(0xFF93CBA4),
+    manaColorless = Color(0xFF9AA0A8),
+    isDark = true,
+    metricHighlight = Color(0xFFFA890D),
+    rarityCommon = Color(0xFF9AA0A8),
+    rarityUncommon = Color(0xFF94B4C9),
+    rarityRare = Color(0xFFD9B25F),
+    rarityMythic = Color(0xFFE86F35),
+    foilAccent = Color(0xFFA78BFA),
+    etchedAccent = Color(0xFFE3B354),
 )
 
 val MtgLightExtendedColors = MtgExtendedColors(
@@ -453,10 +524,18 @@ val MtgLightExtendedColors = MtgExtendedColors(
     notLegalFg = Color(0xFF556075),
     priceTrendBg = Color(0xFFDFEFFC),
     priceTrendFg = Color(0xFF0E5E99),
-    manaWhite = Color(0xFFF3E8B8),
-    manaBlue = Color(0xFF2B87C5),
-    manaBlack = Color(0xFF463B59),
-    manaRed = Color(0xFFD65134),
-    manaGreen = Color(0xFF2F8F57),
-    manaColorless = Color(0xFF8892A0),
+    manaWhite = Color(0xFFD9CC8E),
+    manaBlue = Color(0xFF3E8AA6),
+    manaBlack = Color(0xFF5E5654),
+    manaRed = Color(0xFFC46445),
+    manaGreen = Color(0xFF3B8C59),
+    manaColorless = Color(0xFF7A828E),
+    isDark = false,
+    metricHighlight = Color(0xFFC96400),
+    rarityCommon = Color(0xFF525866),
+    rarityUncommon = Color(0xFF476D87),
+    rarityRare = Color(0xFF9A7116),
+    rarityMythic = Color(0xFFC24A16),
+    foilAccent = Color(0xFF6D28D9),
+    etchedAccent = Color(0xFF9C690B),
 )

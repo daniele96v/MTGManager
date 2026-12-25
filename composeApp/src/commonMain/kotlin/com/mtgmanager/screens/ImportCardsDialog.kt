@@ -264,7 +264,7 @@ fun ImportConfirmationDialog(
                         FilterChip(
                             selected = targetKind == kind,
                             onClick = { targetKind = kind },
-                            label = { Text(kind.labelIt) },
+                            label = { Text(t(kind.labelIt, kind.labelEn)) },
                         )
                     }
                 }

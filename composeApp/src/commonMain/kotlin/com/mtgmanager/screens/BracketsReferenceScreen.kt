@@ -79,6 +79,7 @@ import com.mtgmanager.core.ui.components.CompactToolbarSearchField
 import com.mtgmanager.core.ui.components.ManaCostRow
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
+import com.mtgmanager.core.ui.theme.MtgTheme
 import com.mtgmanager.platform.getPlatformInfo
 import com.mtgmanager.state.CardInspectorNavItem
 import com.mtgmanager.state.CardInspectorOrigin
@@ -1255,10 +1256,11 @@ private fun BracketSourcesCard(
                 snapshot.addedGameChangersLive.isEmpty() &&
                 snapshot.removedGameChangersLive.isEmpty()
             ) {
-                Surface(
+            val ext = MtgTheme.extendedColors
+            Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = Color(0xFF153429),
-                    border = BorderStroke(1.dp, Color(0xFF285E4B)),
+                    color = ext.legalBg,
+                    border = BorderStroke(1.dp, ext.legalFg.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 ) {
                     Row(
@@ -1269,7 +1271,7 @@ private fun BracketSourcesCard(
                         Icon(
                             imageVector = Icons.Outlined.CheckCircleOutline,
                             contentDescription = null,
-                            tint = Color(0xFF6EE7B7),
+                            tint = ext.legalFg,
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
@@ -1279,7 +1281,7 @@ private fun BracketSourcesCard(
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF6EE7B7),
+                            color = ext.legalFg,
                         )
                     }
                 }

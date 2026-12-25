@@ -4,6 +4,13 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import com.mtgmanager.core.model.CardFinish
+import com.mtgmanager.core.model.CardRarity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -99,15 +106,20 @@ fun CardVisualGridTile(
     onIncrement: (() -> Unit)? = null,
     onDecrement: (() -> Unit)? = null,
     compactTile: Boolean = false,
+    finish: CardFinish = CardFinish.NONFOIL,
+    rarity: CardRarity? = null,
     modifier: Modifier = Modifier,
 ) {
     val ext = MtgTheme.extendedColors
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
     val border = when {
         selected -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
         isCommander -> BorderStroke(1.5.dp, Color(0xFFF59E0B))
         legalityWarning == LegalityStatus.BANNED || legalityWarning == LegalityStatus.NOT_LEGAL ->
             BorderStroke(1.5.dp, ext.bannedFg.copy(alpha = 0.7f))
-        else -> null
+        isHovered -> BorderStroke(1.25.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.72f))
+        else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     }
 
     if (compactTile) {
@@ -212,7 +224,7 @@ fun CardVisualGridTile(
                     Text(
                         text = MoneyFormatter.format(priceAmount, priceCurrency),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = ext.metricHighlight,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -227,7 +239,9 @@ fun CardVisualGridTile(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = border,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .hoverable(interactionSource),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // Card Image + clean floating overlay pills
@@ -243,6 +257,13 @@ fun CardVisualGridTile(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(3.dp),
+                )
+                FoilShimmerOverlay(
+                    finish = finish,
+                    modifier = Modifier
+                        .matchParentSize()
+                        .padding(3.dp)
+                        .clip(RoundedCornerShape(10.dp)),
                 )
 
                 // Quantity & optional Proxy pill (top-left)
@@ -381,13 +402,20 @@ fun CardVisualGridTile(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = MoneyFormatter.format(priceAmount, priceCurrency),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Text(
+                                text = MoneyFormatter.format(priceAmount, priceCurrency),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = ext.metricHighlight,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                            rarity?.let { RarityBadge(rarity = it, compact = true) }
+                            FinishBadge(finish = finish)
+                        }
                         if (subtitle.isNotBlank()) {
                             Text(
                                 text = subtitle,

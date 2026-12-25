@@ -52,6 +52,7 @@ import com.mtgmanager.core.model.RoleTargetStatus
 import com.mtgmanager.core.ui.components.CardThumbnail
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
+import com.mtgmanager.core.ui.theme.MtgTheme
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -87,7 +88,7 @@ fun DeckRolesAndEdhrecSection(
                     )
                     Text(
                         text = if (roleAnalysis.format.usesCommander) {
-                            t("Analisi automatica (Ramp, Pesca, Removal, Wipe, Counter, Tutori, Ricorsione) confrontata con le linee guida Commander (Archidekt / Command Zone). Tocca una riga per vedere le carte.", "Automatic breakdown (Ramp, Draw, Removal, Wipes, Counters, Tutors, Recursion) compared against Commander guidelines (Archidekt / Command Zone). Tap a row to view cards.")
+                            t("Analisi automatica (Ramp, Pesca, Removal, Wipe, Counter, Tutori, Ricorsione) confrontata con le linee guida standard Commander. Tocca una riga per vedere le carte.", "Automatic breakdown (Ramp, Draw, Removal, Wipes, Counters, Tutors, Recursion) compared against standard Commander guidelines. Tap a row to view cards.")
                         } else {
                             val archetypeName = roleAnalysis.detectedArchetype?.localizedLabel(currentAppLanguage())
                                 ?: t("Costruito", "Constructed")
@@ -345,16 +346,17 @@ private fun RoleProgressRow(
     onToggle: () -> Unit,
     onInspectDeckCard: (deckCardId: String, scryfallId: String) -> Unit,
 ) {
+    val ext = MtgTheme.extendedColors
     val barColor = when (bucket.status) {
-        RoleTargetStatus.OPTIMAL -> Color(0xFF4ADE80)
-        RoleTargetStatus.LOW -> Color(0xFFFBBF24)
-        RoleTargetStatus.HIGH -> Color(0xFF60A5FA)
+        RoleTargetStatus.OPTIMAL -> ext.legalFg
+        RoleTargetStatus.LOW -> ext.restrictedFg
+        RoleTargetStatus.HIGH -> ext.priceTrendFg
         RoleTargetStatus.INFO -> MaterialTheme.colorScheme.primary
     }
     val statusBg = when (bucket.status) {
-        RoleTargetStatus.OPTIMAL -> Color(0xFF153429)
-        RoleTargetStatus.LOW -> Color(0xFF3E2912)
-        RoleTargetStatus.HIGH -> Color(0xFF1B2B4B)
+        RoleTargetStatus.OPTIMAL -> ext.legalBg
+        RoleTargetStatus.LOW -> ext.restrictedBg
+        RoleTargetStatus.HIGH -> ext.priceTrendBg
         RoleTargetStatus.INFO -> MaterialTheme.colorScheme.surfaceVariant
     }
 
@@ -364,6 +366,7 @@ private fun RoleProgressRow(
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = bucket.cards.isNotEmpty(), onClick = onToggle),
@@ -549,10 +552,11 @@ private fun TypeComparisonRow(
         )
         if (edhrecAvg != null) {
             val diff = myCount - edhrecAvg
+            val ext = MtgTheme.extendedColors
             val diffColor = when {
-                kotlin.math.abs(diff) <= 3 -> Color(0xFF4ADE80)
-                diff < -3 -> Color(0xFFFBBF24)
-                else -> Color(0xFF60A5FA)
+                kotlin.math.abs(diff) <= 3 -> ext.legalFg
+                diff < -3 -> ext.restrictedFg
+                else -> ext.priceTrendFg
             }
             val diffText = when {
                 diff > 0 -> "+$diff"
