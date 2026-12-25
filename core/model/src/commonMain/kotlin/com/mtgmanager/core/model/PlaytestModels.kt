@@ -646,7 +646,7 @@ object PlaytestEngine {
         castToGraveyard: Boolean = false,
     ): PlaytestState {
         val target = state.cards.firstOrNull {
-            it.instanceId == instanceId && it.zone == PlayZone.HAND
+            it.instanceId == instanceId && (it.zone == PlayZone.HAND || it.zone == PlayZone.COMMAND_ZONE)
         } ?: return state
 
         val isLandTarget = !castToGraveyard && !faceDown && target.isLand

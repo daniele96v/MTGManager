@@ -8,8 +8,8 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
-val appVersionCode = 65
-val appVersionName = "1.29.0"
+val appVersionCode = 66
+val appVersionName = "1.29.1"
 
 val generatedDesktopVersionResDir = layout.buildDirectory.dir("generated/desktopVersionResources")
 val generateDesktopVersionResources by tasks.registering {

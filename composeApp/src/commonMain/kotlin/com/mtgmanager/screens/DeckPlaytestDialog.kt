@@ -3,9 +3,11 @@ package com.mtgmanager.screens
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
@@ -101,12 +103,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -116,12 +121,14 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
@@ -135,7 +142,6 @@ import com.mtgmanager.core.model.PlaytestEngine
 import com.mtgmanager.core.ui.components.MTG_CARD_ASPECT_RATIO
 import com.mtgmanager.core.ui.i18n.t
 import com.mtgmanager.platform.getPlatformInfo
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -289,24 +295,43 @@ private fun Modifier.playtestCardDrag(
     dragController: PlaytestDragController,
     allowImmediateAnyDirectionDrag: Boolean,
     onDropFinished: (PlayCardInstance, PlayZone?, Offset, BattlefieldDropPreview?) -> Unit,
+    onTap: (() -> Unit)? = null,
     onLongPressMenu: (() -> Unit)? = null,
     onSecondaryClick: (() -> Unit)? = null,
 ): Modifier = composed {
+    val haptics = LocalHapticFeedback.current
     val latestInstance by rememberUpdatedState(instance)
     val latestOnDrop by rememberUpdatedState(onDropFinished)
+    val latestOnTap by rememberUpdatedState(onTap)
     val latestLongPress by rememberUpdatedState(onLongPressMenu)
     val latestSecondaryClick by rememberUpdatedState(onSecondaryClick)
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     this
         .onGloballyPositioned { coords = it }
+        .pointerInput(instance.instanceId) {
+            awaitPointerEventScope {
+                var secondaryPressedDown = false
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                        event.changes.forEach { it.consume() }
+                        secondaryPressedDown = true
+                        latestSecondaryClick?.invoke()
+                    } else if (secondaryPressedDown && event.type == PointerEventType.Release) {
+                        event.changes.forEach { it.consume() }
+                        secondaryPressedDown = false
+                    }
+                }
+            }
+        }
         .pointerInput(instance.instanceId, isDesktop, allowImmediateAnyDirectionDrag) {
             val touchSlop = viewConfiguration.touchSlop
+            val longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis.coerceIn(350L, 500L)
             awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
-                if (isDesktop && currentEvent.buttons.isSecondaryPressed) {
+                val down = awaitFirstDown(requireUnconsumed = true)
+                if (currentEvent.buttons.isSecondaryPressed) {
                     down.consume()
-                    latestSecondaryClick?.invoke()
                     return@awaitEachGesture
                 }
 
@@ -314,6 +339,7 @@ private fun Modifier.playtestCardDrag(
                 var longPressFired = false
                 var totalDelta = Offset.Zero
                 val pointerId = down.id
+                val isTouchInteraction = !isDesktop || down.type == PointerType.Touch
 
                 fun beginDrag(localPos: Offset) {
                     val c = coords
@@ -327,17 +353,23 @@ private fun Modifier.playtestCardDrag(
                     dragStarted = true
                 }
 
-                if (!isDesktop) {
+                if (isTouchInteraction) {
                     if (allowImmediateAnyDirectionDrag) {
-                        // On battlefield canvas: stationary hold (420ms) opens preview/menu;
+                        // On battlefield canvas: stationary hold opens action menu;
                         // moving past touchSlop in ANY direction immediately starts free drag.
-                        val waitResult = withTimeoutOrNull(420L) {
+                        val waitResult = withTimeoutOrNull(longPressTimeoutMs) {
                             while (!dragStarted) {
                                 val event = awaitPointerEvent()
                                 val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                                if (!change.pressed) return@withTimeoutOrNull false
-                                val delta = change.positionChange()
-                                totalDelta += delta
+                                if (!change.pressed) {
+                                    if (!change.isConsumed) {
+                                        change.consume()
+                                        latestOnTap?.invoke()
+                                    }
+                                    return@withTimeoutOrNull false
+                                }
+                                if (change.isConsumed) return@withTimeoutOrNull false
+                                totalDelta = change.position - down.position
                                 if (totalDelta.getDistance() > touchSlop) {
                                     change.consume()
                                     beginDrag(change.position)
@@ -348,8 +380,8 @@ private fun Modifier.playtestCardDrag(
                         if (waitResult == false) return@awaitEachGesture
                         if (waitResult == null && !dragStarted) {
                             longPressFired = true
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             latestLongPress?.invoke()
-                            // Wait until pointer up and consume so tap/untap does not fire
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val change = event.changes.firstOrNull { it.id == pointerId } ?: break
@@ -360,15 +392,21 @@ private fun Modifier.playtestCardDrag(
                         }
                     } else {
                         // In horizontal LazyRow (Hand): let horizontal swipes scroll smoothly;
-                        // vertical pull or 280ms hold starts drag.
+                        // vertical pull starts drag; stationary hold opens action menu.
                         var abortedForScroll = false
-                        val waitResult = withTimeoutOrNull(280L) {
+                        val waitResult = withTimeoutOrNull(longPressTimeoutMs) {
                             while (!dragStarted && !abortedForScroll) {
                                 val event = awaitPointerEvent()
                                 val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                                if (!change.pressed) return@withTimeoutOrNull false
-                                val delta = change.positionChange()
-                                totalDelta += delta
+                                if (!change.pressed) {
+                                    if (!change.isConsumed) {
+                                        change.consume()
+                                        latestOnTap?.invoke()
+                                    }
+                                    return@withTimeoutOrNull false
+                                }
+                                if (change.isConsumed) return@withTimeoutOrNull false
+                                totalDelta = change.position - down.position
                                 if (totalDelta.getDistance() > touchSlop) {
                                     if (abs(totalDelta.y) > abs(totalDelta.x) * 1.1f) {
                                         change.consume()
@@ -382,7 +420,16 @@ private fun Modifier.playtestCardDrag(
                         }
                         if (waitResult == false || abortedForScroll) return@awaitEachGesture
                         if (waitResult == null && !dragStarted) {
-                            beginDrag(down.position + totalDelta)
+                            longPressFired = true
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            latestLongPress?.invoke()
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                                change.consume()
+                                if (!change.pressed) break
+                            }
+                            return@awaitEachGesture
                         }
                     }
                 }
@@ -393,16 +440,21 @@ private fun Modifier.playtestCardDrag(
                     if (!change.pressed) {
                         if (dragStarted) {
                             change.consume()
+                            dragStarted = false
                             val result = dragController.finishDrag()
                             if (result != null) {
                                 latestOnDrop(result.instance, result.targetZone, result.pointerInRoot, result.battlefieldPreview)
                             }
+                        } else if (!change.isConsumed && totalDelta.getDistance() <= touchSlop) {
+                            change.consume()
+                            latestOnTap?.invoke()
                         }
                         break
                     }
                     val delta = change.positionChange()
                     if (!dragStarted) {
-                        totalDelta += delta
+                        if (change.isConsumed) break
+                        totalDelta = change.position - down.position
                         if (totalDelta.getDistance() > touchSlop) {
                             change.consume()
                             beginDrag(change.position)
@@ -493,6 +545,7 @@ fun DeckPlaytestDialog(
     val permanentsCount = battlefieldCards.count { it.zone == PlayZone.BATTLEFIELD_PERMANENTS }
     val landsCount = battlefieldCards.count { it.zone == PlayZone.BATTLEFIELD_LANDS }
     val hand = state.cardsIn(PlayZone.HAND)
+    val commandZoneCards = state.cardsIn(PlayZone.COMMAND_ZONE)
     val sheetInstance = activeCardSheetId?.let { id -> state.cards.firstOrNull { it.instanceId == id } }
 
     Dialog(
@@ -1141,51 +1194,105 @@ fun DeckPlaytestDialog(
 
                                 val handHovered = dragController.hoveredZone == PlayZone.HAND &&
                                     dragController.activeDrag?.instance?.zone != PlayZone.HAND
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (handHovered) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f) else Color.Transparent)
-                                        .border(
-                                            width = if (handHovered) 2.dp else 0.dp,
-                                            color = if (handHovered) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                            shape = RoundedCornerShape(10.dp),
-                                        )
-                                        .onGloballyPositioned { dragController.registerDropZone(PlayZone.HAND, it.boundsInRoot()) }
-                                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                val commanderYellow = Color(0xFFFACC15)
+                                Row(
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    Text(
-                                        text = t("Mano (${hand.size})", "Hand (${hand.size})"),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    if (hand.isEmpty()) {
-                                        Box(
-                                            contentAlignment = Alignment.CenterStart,
-                                            modifier = Modifier.fillMaxWidth().height(72.dp),
+                                    if (commandZoneCards.isNotEmpty()) {
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                            modifier = Modifier.padding(vertical = 4.dp),
                                         ) {
-                                            Text(
-                                                text = t("Mano vuota. Tocca Grimorio per pescare.", "Empty hand. Tap Library to draw."),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    } else {
-                                        LazyRow(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            contentPadding = PaddingValues(vertical = 2.dp),
-                                            modifier = Modifier.fillMaxWidth(),
-                                        ) {
-                                            items(hand, key = { it.instanceId }) { instance ->
-                                                PlaytestHandCardTile(
-                                                    instance = instance,
-                                                    isDesktop = isDesktop,
-                                                    dragController = dragController,
-                                                    onDropFinished = handleCardDrop,
-                                                    onTapPreview = { activeCardSheetId = instance.instanceId },
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = commanderYellow,
+                                            ) {
+                                                Text(
+                                                    text = t("Comando", "Command"),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFF1A1400),
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                                                 )
+                                            }
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                modifier = Modifier
+                                                    .widthIn(max = if (isDesktop) 260.dp else 132.dp)
+                                                    .horizontalScroll(rememberScrollState())
+                                                    .padding(vertical = 2.dp),
+                                            ) {
+                                                commandZoneCards.forEach { commander ->
+                                                    PlaytestHandCardTile(
+                                                        instance = commander,
+                                                        isDesktop = isDesktop,
+                                                        dragController = dragController,
+                                                        onDropFinished = handleCardDrop,
+                                                        onTapPreview = { activeCardSheetId = commander.instanceId },
+                                                        highlightBorderColor = commanderYellow,
+                                                        badgeLabel = "CMD",
+                                                        allowAnyDirectionDrag = commandZoneCards.size <= 1,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(top = 22.dp)
+                                                .width(1.dp)
+                                                .height(112.dp)
+                                                .background(commanderYellow.copy(alpha = 0.45f)),
+                                        )
+                                    }
+
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (handHovered) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f) else Color.Transparent)
+                                            .border(
+                                                width = if (handHovered) 2.dp else 0.dp,
+                                                color = if (handHovered) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                                shape = RoundedCornerShape(10.dp),
+                                            )
+                                            .onGloballyPositioned { dragController.registerDropZone(PlayZone.HAND, it.boundsInRoot()) }
+                                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(
+                                            text = t("Mano (${hand.size})", "Hand (${hand.size})"),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        if (hand.isEmpty()) {
+                                            Box(
+                                                contentAlignment = Alignment.CenterStart,
+                                                modifier = Modifier.fillMaxWidth().height(72.dp),
+                                            ) {
+                                                Text(
+                                                    text = t("Mano vuota. Tocca Grimorio per pescare.", "Empty hand. Tap Library to draw."),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        } else {
+                                            LazyRow(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                contentPadding = PaddingValues(vertical = 2.dp),
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) {
+                                                items(hand, key = { it.instanceId }) { instance ->
+                                                    PlaytestHandCardTile(
+                                                        instance = instance,
+                                                        isDesktop = isDesktop,
+                                                        dragController = dragController,
+                                                        onDropFinished = handleCardDrop,
+                                                        onTapPreview = { activeCardSheetId = instance.instanceId },
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -1261,35 +1368,6 @@ fun DeckPlaytestDialog(
 
     // ── Sub-Dialogs ──────────────────────────────────────────────────────────
 
-    sheetInstance?.let { inst ->
-        PlaytestCardActionSheetDialog(
-            instance = inst,
-            showCommanderOption = format.usesCommander || state.commandZoneCount > 0,
-            onToggleTap = { state = PlaytestEngine.toggleTap(state, inst.instanceId) },
-            onAdjustCounters = { delta -> state = PlaytestEngine.adjustCounters(state, inst.instanceId, delta) },
-            onToggleTransform = { state = PlaytestEngine.toggleTransform(state, inst.instanceId) },
-            onToggleFaceDown = { state = PlaytestEngine.toggleFaceDown(state, inst.instanceId) },
-            onClone = { state = PlaytestEngine.cloneCard(state, inst.instanceId) },
-            onPlayFromHand = { faceDown, castToGy ->
-                state = PlaytestEngine.playFromHand(state, inst.instanceId, faceDown, castToGy)
-                activeCardSheetId = null
-            },
-            onMove = { zone, bottom ->
-                state = PlaytestEngine.moveCard(state, inst.instanceId, zone, bottom)
-                activeCardSheetId = null
-            },
-            onShuffleIntoLibrary = {
-                state = PlaytestEngine.shuffleCardIntoLibrary(state, inst.instanceId)
-                activeCardSheetId = null
-            },
-            onRemoveGenerated = {
-                state = PlaytestEngine.removeGeneratedObject(state, inst.instanceId)
-                activeCardSheetId = null
-            },
-            onDismiss = { activeCardSheetId = null },
-        )
-    }
-
     zoneViewerMode?.let { mode ->
         val viewerCards = when (mode) {
             ZoneViewerMode.LIBRARY_TOP -> state.cardsIn(PlayZone.LIBRARY)
@@ -1319,6 +1397,7 @@ fun DeckPlaytestDialog(
                 zoneViewerMode = null
             },
             onPreview = { inst -> previewCard = inst },
+            onOpenActions = { inst -> activeCardSheetId = inst.instanceId },
             onDismiss = { zoneViewerMode = null },
         )
     }
@@ -1507,6 +1586,35 @@ fun DeckPlaytestDialog(
             confirmButton = {
                 TextButton(onClick = { pendingLibraryDropCard = null }) { Text(t("Annulla", "Cancel")) }
             },
+        )
+    }
+
+    sheetInstance?.let { inst ->
+        PlaytestCardActionSheetDialog(
+            instance = inst,
+            showCommanderOption = format.usesCommander || state.commandZoneCount > 0,
+            onToggleTap = { state = PlaytestEngine.toggleTap(state, inst.instanceId) },
+            onAdjustCounters = { delta -> state = PlaytestEngine.adjustCounters(state, inst.instanceId, delta) },
+            onToggleTransform = { state = PlaytestEngine.toggleTransform(state, inst.instanceId) },
+            onToggleFaceDown = { state = PlaytestEngine.toggleFaceDown(state, inst.instanceId) },
+            onClone = { state = PlaytestEngine.cloneCard(state, inst.instanceId) },
+            onPlayFromHand = { faceDown, castToGy ->
+                state = PlaytestEngine.playFromHand(state, inst.instanceId, faceDown, castToGy)
+                activeCardSheetId = null
+            },
+            onMove = { zone, bottom ->
+                state = PlaytestEngine.moveCard(state, inst.instanceId, zone, bottom)
+                activeCardSheetId = null
+            },
+            onShuffleIntoLibrary = {
+                state = PlaytestEngine.shuffleCardIntoLibrary(state, inst.instanceId)
+                activeCardSheetId = null
+            },
+            onRemoveGenerated = {
+                state = PlaytestEngine.removeGeneratedObject(state, inst.instanceId)
+                activeCardSheetId = null
+            },
+            onDismiss = { activeCardSheetId = null },
         )
     }
 
@@ -1776,13 +1884,13 @@ private fun PlaytestBattlefieldCardTile(
             .width(cardWidthDp)
             .aspectRatio(MTG_CARD_ASPECT_RATIO)
             .alpha(if (isBeingDragged) 0.25f else 1f)
-            .clickable(onClick = onToggleTap)
             .playtestCardDrag(
                 instance = instance,
                 isDesktop = isDesktop,
                 dragController = dragController,
                 allowImmediateAnyDirectionDrag = true,
                 onDropFinished = onDropFinished,
+                onTap = onToggleTap,
                 onLongPressMenu = onOpenSheet,
                 onSecondaryClick = onOpenSheet,
             ),
@@ -1841,6 +1949,9 @@ private fun PlaytestHandCardTile(
     dragController: PlaytestDragController,
     onDropFinished: (PlayCardInstance, PlayZone?, Offset, BattlefieldDropPreview?) -> Unit,
     onTapPreview: () -> Unit,
+    highlightBorderColor: Color? = null,
+    badgeLabel: String? = null,
+    allowAnyDirectionDrag: Boolean = false,
 ) {
     val isBeingDragged = dragController.activeDrag?.instance?.instanceId == instance.instanceId
     Box(
@@ -1848,18 +1959,47 @@ private fun PlaytestHandCardTile(
             .width(84.dp)
             .aspectRatio(MTG_CARD_ASPECT_RATIO)
             .alpha(if (isBeingDragged) 0.25f else 1f)
+            .then(
+                if (highlightBorderColor != null) {
+                    Modifier.border(
+                        width = 2.5.dp,
+                        color = highlightBorderColor,
+                        shape = RoundedCornerShape(9.dp),
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onTapPreview)
             .playtestCardDrag(
                 instance = instance,
                 isDesktop = isDesktop,
                 dragController = dragController,
-                allowImmediateAnyDirectionDrag = false,
+                allowImmediateAnyDirectionDrag = allowAnyDirectionDrag,
                 onDropFinished = onDropFinished,
+                onTap = onTapPreview,
+                onLongPressMenu = onTapPreview,
                 onSecondaryClick = onTapPreview,
             ),
     ) {
         PlaytestCardArtSurface(instance = instance, modifier = Modifier.fillMaxSize())
+        if (highlightBorderColor != null && badgeLabel != null) {
+            Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = highlightBorderColor,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 3.dp),
+            ) {
+                Text(
+                    text = badgeLabel,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color(0xFF1A1400),
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                )
+            }
+        }
     }
 }
 
@@ -2127,7 +2267,7 @@ private fun PlaytestCardActionSheetDialog(
                             Text(t("Clona", "Clone"))
                         }
                     }
-                } else if (instance.zone == PlayZone.HAND) {
+                } else if (instance.zone == PlayZone.HAND || instance.zone == PlayZone.COMMAND_ZONE) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (instance.isInstantOrSorcery) {
                             Button(onClick = { onPlayFromHand(false, true) }) {
@@ -2161,7 +2301,7 @@ private fun PlaytestCardActionSheetDialog(
                     AssistChip(onClick = { onMove(PlayZone.LIBRARY, false) }, label = { Text(t("Cima grimorio", "Library top")) })
                     AssistChip(onClick = { onMove(PlayZone.LIBRARY, true) }, label = { Text(t("Fondo grimorio", "Library bottom")) })
                     AssistChip(onClick = onShuffleIntoLibrary, label = { Text(t("Mescola nel grimorio", "Shuffle in")) })
-                    if (showCommanderOption || instance.isFromCommanderBoard) {
+                    if ((showCommanderOption || instance.isFromCommanderBoard) && instance.zone != PlayZone.COMMAND_ZONE) {
                         AssistChip(onClick = { onMove(PlayZone.COMMAND_ZONE, false) }, label = { Text(t("Comando", "Command")) })
                     }
                     if (instance.isGeneratedObject) {
@@ -2180,7 +2320,7 @@ private fun PlaytestCardActionSheetDialog(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun PlaytestZoneViewerDialog(
     mode: ZoneViewerMode,
@@ -2190,8 +2330,10 @@ private fun PlaytestZoneViewerDialog(
     onMoveBulk: (List<Int>, PlayZone, Boolean) -> Unit,
     onHideAndShuffle: () -> Unit,
     onPreview: (PlayCardInstance) -> Unit,
+    onOpenActions: (PlayCardInstance) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val haptics = LocalHapticFeedback.current
     var query by remember { mutableStateOf("") }
     var selectedIds by remember { mutableStateOf(emptySet<Int>()) }
 
@@ -2266,9 +2408,31 @@ private fun PlaytestZoneViewerDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        selectedIds = if (isSelected) selectedIds - inst.instanceId else selectedIds + inst.instanceId
-                                    },
+                                    .pointerInput(inst.instanceId) {
+                                        awaitPointerEventScope {
+                                            var secondaryPressedDown = false
+                                            while (true) {
+                                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                                if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                                                    event.changes.forEach { it.consume() }
+                                                    secondaryPressedDown = true
+                                                    onOpenActions(inst)
+                                                } else if (secondaryPressedDown && event.type == PointerEventType.Release) {
+                                                    event.changes.forEach { it.consume() }
+                                                    secondaryPressedDown = false
+                                                }
+                                            }
+                                        }
+                                    }
+                                    .combinedClickable(
+                                        onClick = {
+                                            selectedIds = if (isSelected) selectedIds - inst.instanceId else selectedIds + inst.instanceId
+                                        },
+                                        onLongClick = {
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onOpenActions(inst)
+                                        },
+                                    ),
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,

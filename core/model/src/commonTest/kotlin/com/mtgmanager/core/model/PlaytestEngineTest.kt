@@ -273,4 +273,18 @@ class PlaytestEngineTest {
         assertEquals(10f / 32f, placed.posX)
         assertEquals(3f / 16f, placed.posY)
     }
+
+    @Test
+    fun playFromHandAlsoCastsFromCommandZone() {
+        var state = PlaytestEngine.newGame(sampleDeck(), MtgFormat.COMMANDER, Random(7))
+        val commander = state.cardsIn(PlayZone.COMMAND_ZONE).first()
+        assertEquals(1, state.commandZoneCount)
+
+        state = PlaytestEngine.playFromHand(state, commander.instanceId)
+        assertEquals(0, state.commandZoneCount)
+        assertEquals(
+            PlayZone.BATTLEFIELD_PERMANENTS,
+            state.cards.first { it.instanceId == commander.instanceId }.zone,
+        )
+    }
 }
