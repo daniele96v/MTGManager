@@ -9,11 +9,11 @@ import com.mtgmanager.core.model.AppAccentColor
 
 // Calm, neutral charcoal surfaces (Archidekt-inspired) with restrained contrast
 // so MTG card artwork, rarity gems, and mana pips naturally pop.
-val DarkBackground = Color(0xFF111215)
-val DarkSurface = Color(0xFF18191D)
-val DarkSurfaceVariant = Color(0xFF212228)
-val DarkSurfaceContainerHigh = Color(0xFF292B32)
-val DarkOutline = Color(0xFF3A3D47)
+val DarkBackground = Color(0xFF131417)
+val DarkSurface = Color(0xFF1A1B1F)
+val DarkSurfaceVariant = Color(0xFF22242A)
+val DarkSurfaceContainerHigh = Color(0xFF282A31)
+val DarkOutline = Color(0xFF3C3E47)
 
 // Pure Black OLED palette
 val OledBackground = Color(0xFF000000)
@@ -75,13 +75,13 @@ val MtgDarkColorScheme = darkColorScheme(
     onSurface = DarkOnSurface,
     surfaceVariant = DarkSurfaceVariant,
     onSurfaceVariant = DarkOnSurfaceVariant,
-    surfaceContainerLowest = Color(0xFF0C0D10),
-    surfaceContainerLow = Color(0xFF15161A),
+    surfaceContainerLowest = Color(0xFF0E0F12),
+    surfaceContainerLow = Color(0xFF17181C),
     surfaceContainer = DarkSurface,
     surfaceContainerHigh = DarkSurfaceVariant,
     surfaceContainerHighest = DarkSurfaceContainerHigh,
     outline = DarkOutline,
-    outlineVariant = Color(0xFF2A2C34),
+    outlineVariant = Color(0xFF2E3038),
     error = DarkError,
     onError = Color(0xFF3D060D),
     errorContainer = DarkErrorContainer,
@@ -429,6 +429,8 @@ data class MtgExtendedColors(
     val rarityMythic: Color = Color(0xFFE86F35),
     val foilAccent: Color = Color(0xFFA78BFA),
     val etchedAccent: Color = Color(0xFFE3B354),
+    val gameChangerAccent: Color = Color(0xFFA855F7),
+    val gameChangerBg: Color = Color(0xFF2D1945),
 ) {
     fun bracketColors(level: Int): Triple<Color, Color, Color> = if (isDark) {
         when (level) {
@@ -511,6 +513,8 @@ val MtgDarkExtendedColors = MtgExtendedColors(
     rarityMythic = Color(0xFFE86F35),
     foilAccent = Color(0xFFA78BFA),
     etchedAccent = Color(0xFFE3B354),
+    gameChangerAccent = Color(0xFFA855F7),
+    gameChangerBg = Color(0xFF2D1945),
 )
 
 val MtgLightExtendedColors = MtgExtendedColors(
@@ -538,4 +542,6 @@ val MtgLightExtendedColors = MtgExtendedColors(
     rarityMythic = Color(0xFFC24A16),
     foilAccent = Color(0xFF6D28D9),
     etchedAccent = Color(0xFF9C690B),
+    gameChangerAccent = Color(0xFF7C3AED),
+    gameChangerBg = Color(0xFFF3E8FF),
 )

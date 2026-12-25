@@ -60,6 +60,8 @@ import com.mtgmanager.core.ui.resources.mana_g
 import com.mtgmanager.core.ui.resources.mana_r
 import com.mtgmanager.core.ui.resources.mana_u
 import com.mtgmanager.core.ui.resources.mana_w
+import com.mtgmanager.core.ui.theme.ArchidektControlShape
+import com.mtgmanager.core.ui.theme.ArchidektMicroShape
 import com.mtgmanager.core.ui.theme.MtgTheme
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
@@ -353,8 +355,9 @@ fun LegalityBadge(
     val text = if (formatLabel != null) "$formatLabel: $statusText" else statusText
 
     Surface(
-        shape = RoundedCornerShape(6.dp),
+        shape = ArchidektControlShape,
         color = bg,
+        border = BorderStroke(0.75.dp, fg.copy(alpha = 0.35f)),
         modifier = modifier,
     ) {
         Text(
@@ -378,7 +381,7 @@ fun PriceBadge(
 ) {
     val ext = MtgTheme.extendedColors
     Surface(
-        shape = RoundedCornerShape(8.dp),
+        shape = ArchidektControlShape,
         color = ext.metricHighlight.copy(alpha = 0.14f),
         border = BorderStroke(0.75.dp, ext.metricHighlight.copy(alpha = 0.35f)),
         modifier = modifier,
@@ -418,7 +421,7 @@ fun SyncStatusChip(
 
     val label = state.localizedLabel(currentAppLanguage())
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = ArchidektControlShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier,
@@ -426,7 +429,7 @@ fun SyncStatusChip(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
         ) {
             Icon(
                 imageVector = icon,
@@ -450,8 +453,9 @@ fun ProxyBadge(
 ) {
     val ext = MtgTheme.extendedColors
     Surface(
-        shape = RoundedCornerShape(6.dp),
+        shape = ArchidektMicroShape,
         color = ext.restrictedBg,
+        border = BorderStroke(0.75.dp, ext.restrictedFg.copy(alpha = 0.35f)),
         modifier = modifier,
     ) {
         Text(
@@ -474,8 +478,9 @@ fun CollectionDeckStatusBadge(
     val ext = MtgTheme.extendedColors
     val isSynced = mismatchCount == 0
     Surface(
-        shape = RoundedCornerShape(6.dp),
+        shape = ArchidektControlShape,
         color = if (isSynced) ext.legalBg else ext.restrictedBg,
+        border = BorderStroke(0.75.dp, (if (isSynced) ext.legalFg else ext.restrictedFg).copy(alpha = 0.35f)),
         modifier = modifier,
     ) {
         Text(
@@ -505,8 +510,9 @@ fun DeckOwnershipStatusBadge(
     }
     val text = labelOverride ?: status.localizedLabel(currentAppLanguage())
     Surface(
-        shape = RoundedCornerShape(if (compact) 5.dp else 6.dp),
+        shape = if (compact) ArchidektMicroShape else ArchidektControlShape,
         color = bg,
+        border = BorderStroke(0.75.dp, fg.copy(alpha = 0.35f)),
         modifier = modifier,
     ) {
         Text(
@@ -557,7 +563,7 @@ fun RarityBadge(
         )
     } else {
         Surface(
-            shape = RoundedCornerShape(5.dp),
+            shape = ArchidektMicroShape,
             color = color.copy(alpha = 0.16f),
             border = BorderStroke(0.75.dp, color.copy(alpha = 0.45f)),
             modifier = modifier,
@@ -583,7 +589,7 @@ fun FinishBadge(
     val accent = if (finish == CardFinish.ETCHED) ext.etchedAccent else ext.foilAccent
     val label = if (finish == CardFinish.ETCHED) "Etched" else "Foil"
     Surface(
-        shape = RoundedCornerShape(5.dp),
+        shape = ArchidektMicroShape,
         color = accent.copy(alpha = 0.16f),
         border = BorderStroke(0.75.dp, accent.copy(alpha = 0.45f)),
         modifier = modifier,

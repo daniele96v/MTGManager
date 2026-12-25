@@ -149,6 +149,10 @@ import com.mtgmanager.core.model.ValidationSeverity
 import com.mtgmanager.core.ui.adaptive.LocalWindowWidthClass
 import com.mtgmanager.core.ui.adaptive.MasterDetailLayout
 import com.mtgmanager.core.ui.components.ArchidektCategoryHeader
+import com.mtgmanager.core.ui.components.ArchidektDropdownMenu
+import com.mtgmanager.core.ui.components.ArchidektDropdownMenuHeader
+import com.mtgmanager.core.ui.components.ArchidektTabItem
+import com.mtgmanager.core.ui.components.ArchidektTabStrip
 import com.mtgmanager.core.ui.components.ArtCropBackdrop
 import com.mtgmanager.core.ui.components.CommanderCrownButton
 import com.mtgmanager.core.ui.components.FinishBadge
@@ -174,6 +178,8 @@ import com.mtgmanager.core.ui.components.ManaCurveChart
 import com.mtgmanager.core.ui.components.ProxyBadge
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
+import com.mtgmanager.core.ui.theme.ArchidektCardShape
+import com.mtgmanager.core.ui.theme.ArchidektControlShape
 import com.mtgmanager.core.ui.theme.MtgTheme
 import com.mtgmanager.platform.PlatformBackHandler
 import com.mtgmanager.state.CardInspectorNavItem
@@ -916,10 +922,11 @@ fun DecksScreen(
                                 IconButton(onClick = { showOverflowMenu = true }) {
                                     Icon(Icons.Outlined.MoreVert, contentDescription = t("Altre azioni mazzo", "More deck actions"), tint = Color.White)
                                 }
-                                DropdownMenu(
+                                ArchidektDropdownMenu(
                                     expanded = showOverflowMenu,
                                     onDismissRequest = { showOverflowMenu = false },
                                 ) {
+                                    ArchidektDropdownMenuHeader(title = t("Carte", "Cards"))
                                     DropdownMenuItem(
                                         text = { Text(t("Ricerca avanzata carte", "Advanced card search")) },
                                         leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
@@ -973,7 +980,8 @@ fun DecksScreen(
                                             },
                                         )
                                     }
-                                    HorizontalDivider()
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    ArchidektDropdownMenuHeader(title = t("Mazzo & Import/Export", "Deck & Import/Export"))
                                     DropdownMenuItem(
                                         text = { Text(t("Importa TXT/CSV", "Import TXT/CSV")) },
                                         leadingIcon = { Icon(Icons.Outlined.UploadFile, contentDescription = null) },
@@ -1000,6 +1008,8 @@ fun DecksScreen(
                                             onCheckLegalityNow()
                                         },
                                     )
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    ArchidektDropdownMenuHeader(title = t("Gestione", "Manage"))
                                     DropdownMenuItem(
                                         text = { Text(t("Cambia copertina", "Change cover art")) },
                                         leadingIcon = { Icon(Icons.Outlined.Image, contentDescription = null) },
@@ -1082,7 +1092,7 @@ fun DecksScreen(
                         }
                         ProportionalColorBar(
                             colorIdentityMask = effectiveDeck.deck.colorIdentityMask,
-                            height = 4.dp,
+                            height = 5.dp,
                             modifier = Modifier.align(Alignment.BottomCenter),
                         )
                     }
@@ -1091,11 +1101,11 @@ fun DecksScreen(
                     val showOwnershipStrip = selectedDeckCards.isNotEmpty() || displayedBracket != null
                     if (showOwnershipStrip) Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = if (widthClass.supportsMasterDetail) 4.dp else 2.dp),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = ArchidektCardShape,
                     ) {
                         val ext = MtgTheme.extendedColors
                         val comboCount = deckAnalysis?.includedCombos?.size ?: 0
@@ -1124,9 +1134,10 @@ fun DecksScreen(
                             }
                             if (comboCount > 0) {
                                 Surface(
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = ArchidektControlShape,
                                     color = MaterialTheme.colorScheme.secondaryContainer,
                                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.28f)),
                                     modifier = Modifier
                                         .height(28.dp)
                                         .clickable { activeTab = DeckDetailTab.COMBOS },
@@ -1164,9 +1175,12 @@ fun DecksScreen(
                                 ) {
                                     val isSelected = ownershipFilter == status
                                     Surface(
-                                        shape = RoundedCornerShape(8.dp),
+                                        shape = ArchidektControlShape,
                                         color = bg,
-                                        border = if (isSelected) BorderStroke(1.5.dp, fg) else null,
+                                        border = BorderStroke(
+                                            if (isSelected) 1.5.dp else 0.75.dp,
+                                            if (isSelected) fg else fg.copy(alpha = 0.35f),
+                                        ),
                                         modifier = Modifier
                                             .height(28.dp)
                                             .clickable {
@@ -1214,9 +1228,10 @@ fun DecksScreen(
                                 if (effectiveDeck.missingCardCount > 0 || effectiveDeck.sharedCardCount > 0) {
                                     if (regularBinders.isNotEmpty()) {
                                         Surface(
-                                            shape = RoundedCornerShape(8.dp),
+                                            shape = ArchidektControlShape,
                                             color = MaterialTheme.colorScheme.primaryContainer,
                                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                                             modifier = Modifier
                                                 .height(28.dp)
                                                 .clickable { showAddMissingDialog = true },
@@ -1238,7 +1253,7 @@ fun DecksScreen(
                                         }
                                     }
                                     Surface(
-                                        shape = RoundedCornerShape(8.dp),
+                                        shape = ArchidektControlShape,
                                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                         contentColor = MaterialTheme.colorScheme.primary,
                                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -1283,32 +1298,18 @@ fun DecksScreen(
                         }
                     }
                     val selectedTabIdx = availableTabs.indexOf(activeTab).coerceAtLeast(0)
-                    val tabItemsContent: @Composable () -> Unit = {
-                        availableTabs.forEach { tab ->
-                            val tabLabel = when (tab) {
-                                DeckDetailTab.COMBOS -> {
-                                    val count = deckAnalysis?.includedCombos?.size ?: 0
-                                    if (count > 0) "${tab.localizedLabel(lang)} ($count)" else tab.localizedLabel(lang)
-                                }
-
-                                else -> tab.localizedLabel(lang)
-                            }
-                            Tab(
-                                selected = activeTab == tab,
-                                onClick = { activeTab = tab },
-                                text = { Text(tabLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            )
+                    val deckTabItems = availableTabs.map { tab ->
+                        val count = when (tab) {
+                            DeckDetailTab.COMBOS -> deckAnalysis?.includedCombos?.size?.takeIf { it > 0 }
+                            else -> null
                         }
+                        ArchidektTabItem(label = tab.localizedLabel(lang), count = count)
                     }
-                    if (widthClass.supportsMasterDetail && availableTabs.size <= 6) {
-                        PrimaryTabRow(selectedTabIndex = selectedTabIdx, tabs = tabItemsContent)
-                    } else {
-                        PrimaryScrollableTabRow(
-                            selectedTabIndex = selectedTabIdx,
-                            edgePadding = 12.dp,
-                            tabs = tabItemsContent,
-                        )
-                    }
+                    ArchidektTabStrip(
+                        tabs = deckTabItems,
+                        selectedIndex = selectedTabIdx,
+                        onSelect = { idx -> activeTab = availableTabs[idx] },
+                    )
 
                     when (availableTabs[selectedTabIdx]) {
                         DeckDetailTab.LIST -> DeckCardListTab(
@@ -2163,7 +2164,7 @@ private fun DeckQuickActionsMenu(
     onRename: () -> Unit,
     onDeleteOrDisassemble: () -> Unit,
 ) {
-    DropdownMenu(
+    ArchidektDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
     ) {
@@ -2244,9 +2245,9 @@ private fun DeckArtGridCard(
     val totalCards = summary.mainCardCount + summary.commanderCount
 
     Card(
-        shape = RoundedCornerShape(14.dp),
+        shape = ArchidektCardShape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(1.36f)
@@ -2427,8 +2428,8 @@ private fun DeckArtGridCard(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .size(24.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.42f))
+                                    .clip(ArchidektControlShape)
+                                    .background(Color.Black.copy(alpha = 0.48f))
                                     .clickable { menuExpanded = true },
                             ) {
                                 Icon(
@@ -2516,12 +2517,12 @@ private fun DeckSummaryCard(
     var menuExpanded by remember { mutableStateOf(false) }
 
     Card(
-        shape = RoundedCornerShape(14.dp),
+        shape = ArchidektCardShape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         border = if (selected) {
-            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
         } else {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
         },
         modifier = Modifier
             .fillMaxWidth()
@@ -2557,7 +2558,7 @@ private fun DeckSummaryCard(
             )
             ProportionalColorBar(
                 colorIdentityMask = summary.deck.colorIdentityMask,
-                height = 4.dp,
+                height = 6.dp,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
             Row(

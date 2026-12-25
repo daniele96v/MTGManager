@@ -5,11 +5,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Sort
@@ -24,14 +24,13 @@ import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.TableRows
 import androidx.compose.material.icons.outlined.ViewColumn
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +49,7 @@ import com.mtgmanager.core.ui.adaptive.LocalWindowWidthClass
 import com.mtgmanager.core.ui.adaptive.WindowWidthClass
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
+import com.mtgmanager.core.ui.theme.ArchidektControlShape
 
 /**
  * Unified display-mode selector (Grid / List / optional Table) + S / M / L grid size options.
@@ -88,26 +89,13 @@ fun CardViewOptionsMenu(
     }
 
     Box(modifier = modifier) {
-        FilterChip(
+        ArchidektMenuTriggerButton(
+            label = chipLabel,
+            leadingIcon = leadingVector,
             selected = displayMode != CardDisplayMode.LIST,
             onClick = { menuExpanded = true },
-            leadingIcon = {
-                Icon(
-                    imageVector = leadingVector,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-            },
-            label = { Text(chipLabel) },
-            trailingIcon = {
-                Icon(
-                    imageVector = Icons.Outlined.ArrowDropDown,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-            },
         )
-        DropdownMenu(
+        ArchidektDropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
         ) {
@@ -186,18 +174,7 @@ fun CardViewOptionsMenu(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            DropdownMenuItem(
-                enabled = false,
-                text = {
-                    Text(
-                        text = t("Dimensione griglia", "Grid size"),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
-                onClick = {},
-            )
+            ArchidektDropdownMenuHeader(title = t("Dimensione griglia", "Grid size"))
 
             CardGridSize.entries.forEach { size ->
                 val isSelected = displayMode == CardDisplayMode.GRID && gridSize == size
@@ -249,82 +226,118 @@ fun CardSortSelector(
     val lang = currentAppLanguage()
     var menuExpanded by remember { mutableStateOf(false) }
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = modifier,
-    ) {
-        Box {
-            FilterChip(
-                selected = sortBy != CardSortOption.DATE_ADDED,
-                onClick = { menuExpanded = true },
-                leadingIcon = {
+    val isSortActive = sortBy != CardSortOption.DATE_ADDED
+    val borderColor = if (isSortActive) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+    } else {
+        MaterialTheme.colorScheme.outline
+    }
+
+    // Archidekt-inspired joined segmented control: [Sort: Name ▾ | ↑ Asc.]
+    Box(modifier = modifier) {
+        Surface(
+            shape = ArchidektControlShape,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(1.dp, borderColor),
+            modifier = Modifier.height(32.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .clickable { menuExpanded = true }
+                        .padding(start = 8.dp, end = 5.dp),
+                ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Outlined.Sort,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp),
+                        tint = if (isSortActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp),
                     )
-                },
-                label = { Text("${t("Ordina", "Sort")}: ${sortBy.localizedShortLabel(lang)}") },
-                trailingIcon = {
+                    Text(
+                        text = "${t("Ordina", "Sort")}: ${sortBy.localizedShortLabel(lang)}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (isSortActive) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (isSortActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                     Icon(
                         imageVector = Icons.Outlined.ArrowDropDown,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp),
+                        tint = if (isSortActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(17.dp),
                     )
-                },
-            )
-            DropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-            ) {
-                CardSortOption.entries.forEach { option ->
-                    val isSelected = option == sortBy
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = option.localizedLabel(lang),
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            )
-                        },
-                        trailingIcon = if (isSelected) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Outlined.Check,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            if (option == sortBy) {
-                                onSortChange(option, !ascending)
-                            } else {
-                                onSortChange(option, option.defaultAscending)
-                            }
-                        },
+                }
+                VerticalDivider(
+                    thickness = 1.dp,
+                    color = borderColor,
+                    modifier = Modifier.fillMaxHeight(),
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .clickable { onSortChange(sortBy, !ascending) }
+                        .padding(horizontal = 8.dp),
+                ) {
+                    Icon(
+                        imageVector = if (ascending) Icons.Outlined.ArrowUpward else Icons.Outlined.ArrowDownward,
+                        contentDescription = if (ascending) t("Ordine crescente", "Ascending order") else t("Ordine decrescente", "Descending order"),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = if (ascending) t("Cresc.", "Asc.") else t("Decresc.", "Desc."),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
         }
-
-        FilterChip(
-            selected = false,
-            onClick = { onSortChange(sortBy, !ascending) },
-            leadingIcon = {
-                Icon(
-                    imageVector = if (ascending) Icons.Outlined.ArrowUpward else Icons.Outlined.ArrowDownward,
-                    contentDescription = if (ascending) t("Ordine crescente", "Ascending order") else t("Ordine decrescente", "Descending order"),
-                    modifier = Modifier.size(15.dp),
+        ArchidektDropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+        ) {
+            CardSortOption.entries.forEach { option ->
+                val isSelected = option == sortBy
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = option.localizedLabel(lang),
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        )
+                    },
+                    trailingIcon = if (isSelected) {
+                        {
+                            Icon(
+                                imageVector = Icons.Outlined.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        if (option == sortBy) {
+                            onSortChange(option, !ascending)
+                        } else {
+                            onSortChange(option, option.defaultAscending)
+                        }
+                    },
                 )
-            },
-            label = { Text(if (ascending) t("Cresc.", "Asc.") else t("Decresc.", "Desc.")) },
-        )
+            }
+        }
     }
 }
 
@@ -344,26 +357,13 @@ fun <T> CardGroupBySelector(
     var menuExpanded by remember { mutableStateOf(false) }
 
     Box(modifier = modifier) {
-        FilterChip(
+        ArchidektMenuTriggerButton(
+            label = "${t("Gruppo", "Group")}: ${labelFor(selected)}",
+            leadingIcon = Icons.Outlined.Layers,
             selected = isHighlighted,
             onClick = { menuExpanded = true },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Outlined.Layers,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-            },
-            label = { Text("${t("Gruppo", "Group")}: ${labelFor(selected)}") },
-            trailingIcon = {
-                Icon(
-                    imageVector = Icons.Outlined.ArrowDropDown,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-            },
         )
-        DropdownMenu(
+        ArchidektDropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
         ) {
@@ -418,7 +418,7 @@ fun CompactToolbarSearchField(
     }
 
     Surface(
-        shape = RoundedCornerShape(8.dp),
+        shape = ArchidektControlShape,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier.height(32.dp),

@@ -1,6 +1,7 @@
 package com.mtgmanager.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -9,9 +10,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,12 +35,13 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,9 +50,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mtgmanager.core.model.CommanderBracketKnowledge
 import com.mtgmanager.core.model.DeckBoard
 import com.mtgmanager.core.model.DeckCardView
@@ -57,6 +65,9 @@ import com.mtgmanager.core.model.MoneyFormatter
 import com.mtgmanager.core.model.ResolvedEdhrecRecommendation
 import com.mtgmanager.core.ui.adaptive.LocalWindowWidthClass
 import com.mtgmanager.core.ui.adaptive.WindowWidthClass
+import com.mtgmanager.core.ui.components.ArchidektTabItem
+import com.mtgmanager.core.ui.components.ArchidektTabStrip
+import com.mtgmanager.core.ui.components.ArchidektTagChip
 import com.mtgmanager.core.ui.components.CardArtThumbnail
 import com.mtgmanager.core.ui.components.CardDisplayMode
 import com.mtgmanager.core.ui.components.CardGridSize
@@ -66,6 +77,8 @@ import com.mtgmanager.core.ui.components.CardZoomLightbox
 import com.mtgmanager.core.ui.components.ManaCostRow
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
+import com.mtgmanager.core.ui.theme.ArchidektCardShape
+import com.mtgmanager.core.ui.theme.ArchidektControlShape
 import com.mtgmanager.core.ui.theme.MtgTheme
 import com.mtgmanager.state.CardInspectorNavItem
 import com.mtgmanager.state.CardInspectorOrigin
@@ -197,7 +210,7 @@ fun EdhrecSuggestionsTab(
         // Header card
         item(key = "edhrec-header") {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = ArchidektCardShape,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth(),
@@ -262,22 +275,18 @@ fun EdhrecSuggestionsTab(
                         }
                     }
 
-                    // Section selector chips (Top Cards, Alta Sinergia, Nuove Carte, Creature, ...)
+                    // Section underline tabs (Top Cards, High Synergy, New Cards, Creatures, ...)
                     if (sections.isNotEmpty()) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                        ) {
-                            sections.forEach { sec ->
-                                FilterChip(
-                                    selected = effectiveSectionKey == sec.key,
-                                    onClick = { selectedSectionKey = sec.key },
-                                    label = { Text("${sec.localizedLabel(currentAppLanguage())} (${sec.cards.size})") },
-                                )
-                            }
+                        val lang = currentAppLanguage()
+                        val tabItems = remember(sections, lang) {
+                            sections.map { sec -> ArchidektTabItem(label = sec.localizedLabel(lang), count = sec.cards.size) }
                         }
+                        val selectedIdx = sections.indexOfFirst { it.key == effectiveSectionKey }.coerceAtLeast(0)
+                        ArchidektTabStrip(
+                            tabs = tabItems,
+                            selectedIndex = selectedIdx,
+                            onSelect = { idx -> selectedSectionKey = sections[idx].key },
+                        )
                     }
 
                     // Quick filters: View toggle / Only owned / Hide already in deck
@@ -293,15 +302,15 @@ fun EdhrecSuggestionsTab(
                             onSelectDisplayMode = { mode -> isGridView = mode == CardDisplayMode.GRID },
                             onSelectGridSize = { gridSize = it },
                         )
-                        FilterChip(
+                        ArchidektTagChip(
+                            label = t("Solo carte possedute", "Owned cards only"),
                             selected = onlyOwned,
                             onClick = { onlyOwned = !onlyOwned },
-                            label = { Text(t("Solo carte possedute", "Owned cards only")) },
                         )
-                        FilterChip(
+                        ArchidektTagChip(
+                            label = t("Nascondi già nel mazzo", "Hide cards already in deck"),
                             selected = hideAlreadyInDeck,
                             onClick = { hideAlreadyInDeck = !hideAlreadyInDeck },
-                            label = { Text(t("Nascondi già nel mazzo", "Hide cards already in deck")) },
                         )
                     }
                 }
@@ -362,17 +371,26 @@ fun EdhrecSuggestionsTab(
                         val scryId = item.scryfallId
                         val oraId = item.oracleId
                         val canAdd = scryId != null && oraId != null && !alreadyInDeck
-                        val synSign = if (rec.synergyPercent > 0) "+" else ""
                         CardVisualGridTile(
                             cardName = rec.name,
                             imageUrl = item.imageUriNormal ?: item.imageUriSmall,
-                            subtitle = t(
-                                "${rec.inclusionPercent}% · $synSign${rec.synergyPercent}% sin.",
-                                "${rec.inclusionPercent}% · $synSign${rec.synergyPercent}% syn.",
-                            ),
+                            subtitle = "",
                             priceAmount = item.unitPrice,
                             priceCurrency = item.priceCurrency,
                             quantity = item.ownedQuantity.takeIf { it > 0 },
+                            isGameChanger = CommanderBracketKnowledge.isGameChanger(rec.name),
+                            footerSlot = if (!isCompactTile) {
+                                {
+                                    EdhrecStatPod(
+                                        inclusionPercent = rec.inclusionPercent,
+                                        synergyPercent = rec.synergyPercent,
+                                        ownedQuantity = item.ownedQuantity,
+                                        alreadyInDeck = alreadyInDeck,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                             onCardClick = {
                                 val zoomUrl = item.imageUriNormal ?: item.imageUriSmall
                                 val onFallback: () -> Unit = {
@@ -465,8 +483,9 @@ private fun EdhrecRecommendationRow(
     val canAdd = item.scryfallId != null && item.oracleId != null && !alreadyInDeck
 
     Card(
-        shape = RoundedCornerShape(12.dp),
+        shape = ArchidektCardShape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onInspect),
@@ -476,6 +495,11 @@ private fun EdhrecRecommendationRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
+            EdhrecInclusionArcGauge(
+                percent = rec.inclusionPercent,
+                size = 42.dp,
+            )
+
             CardArtThumbnail(
                 artCropUrl = item.imageUriArtCrop,
                 fallbackUrl = item.imageUriNormal ?: item.imageUriSmall,
@@ -533,44 +557,39 @@ private fun EdhrecRecommendationRow(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     val ext = MtgTheme.extendedColors
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = ext.priceTrendBg,
-                        contentColor = ext.priceTrendFg,
-                    ) {
-                        Text(
-                            text = t("${rec.inclusionPercent}% mazzi", "${rec.inclusionPercent}% decks"),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                        )
-                    }
                     if (rec.synergyPercent != 0) {
                         val synSign = if (rec.synergyPercent > 0) "+" else ""
+                        val synBg = if (rec.synergyPercent > 0) ext.legalBg else ext.bannedBg
+                        val synFg = if (rec.synergyPercent > 0) ext.legalFg else ext.bannedFg
                         Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (rec.synergyPercent > 0) ext.legalBg else MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = if (rec.synergyPercent > 0) ext.legalFg else MaterialTheme.colorScheme.onSurfaceVariant,
+                            shape = ArchidektControlShape,
+                            color = synBg,
+                            contentColor = synFg,
+                            border = BorderStroke(0.75.dp, synFg.copy(alpha = 0.4f)),
                         ) {
                             Text(
-                                text = t("$synSign${rec.synergyPercent}% sin.", "$synSign${rec.synergyPercent}% syn."),
+                                text = t(
+                                    "${if (rec.synergyPercent > 0) "▲" else "▼"} $synSign${rec.synergyPercent}% sin.",
+                                    "${if (rec.synergyPercent > 0) "▲" else "▼"} $synSign${rec.synergyPercent}% syn.",
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
                     }
                     if (item.ownedQuantity > 0) {
                         Surface(
-                            shape = RoundedCornerShape(999.dp),
+                            shape = ArchidektControlShape,
                             color = ext.restrictedBg,
                             contentColor = ext.restrictedFg,
+                            border = BorderStroke(0.75.dp, ext.restrictedFg.copy(alpha = 0.4f)),
                         ) {
                             Text(
                                 text = t("Posseduta (${item.ownedQuantity}x)", "Owned (${item.ownedQuantity}x)"),
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
                     }
@@ -595,14 +614,15 @@ private fun EdhrecRecommendationRow(
 
                 if (alreadyInDeck) {
                     Surface(
-                        shape = RoundedCornerShape(999.dp),
+                        shape = ArchidektControlShape,
                         color = MtgTheme.extendedColors.legalBg,
                         contentColor = MtgTheme.extendedColors.legalFg,
+                        border = BorderStroke(0.75.dp, MtgTheme.extendedColors.legalFg.copy(alpha = 0.4f)),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                         ) {
                             Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(13.dp))
                             Text(t("Nel mazzo", "In deck"), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
@@ -612,6 +632,7 @@ private fun EdhrecRecommendationRow(
                     FilledTonalButton(
                         enabled = canAdd,
                         onClick = onAdd,
+                        shape = ArchidektControlShape,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     ) {
                         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(14.dp))
@@ -619,6 +640,168 @@ private fun EdhrecRecommendationRow(
                         Text(if (canAdd) t("Aggiungi", "Add") else "Offline", style = MaterialTheme.typography.labelMedium)
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * EDHREC-inspired 260° circular arc inclusion gauge.
+ */
+@Composable
+private fun EdhrecInclusionArcGauge(
+    percent: Int,
+    size: Dp = 36.dp,
+    modifier: Modifier = Modifier,
+) {
+    val ext = MtgTheme.extendedColors
+    val clamped = percent.coerceIn(0, 100)
+    val trackColor = MaterialTheme.colorScheme.outlineVariant
+    val arcColor = when {
+        clamped >= 50 -> ext.legalFg
+        clamped >= 25 -> ext.metricHighlight
+        else -> Color(0xFFEF4444)
+    }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier.size(size),
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokeWidth = 3.5.dp.toPx()
+            val inset = strokeWidth / 2f
+            val arcSize = androidx.compose.ui.geometry.Size(
+                width = this.size.width - strokeWidth,
+                height = this.size.height - strokeWidth,
+            )
+            drawArc(
+                color = trackColor,
+                startAngle = 140f,
+                sweepAngle = 260f,
+                useCenter = false,
+                topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+            )
+            if (clamped > 0) {
+                drawArc(
+                    color = arcColor,
+                    startAngle = 140f,
+                    sweepAngle = 260f * (clamped / 100f),
+                    useCenter = false,
+                    topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                )
+            }
+        }
+        Text(
+            text = "$clamped%",
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = if (size >= 40.dp) 10.sp else 9.sp,
+                lineHeight = 10.sp,
+            ),
+            fontWeight = FontWeight.ExtraBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * EDHREC-inspired 3-column stat footer pod tucked cleanly below grid card metadata.
+ */
+@Composable
+private fun EdhrecStatPod(
+    inclusionPercent: Int,
+    synergyPercent: Int,
+    ownedQuantity: Int,
+    alreadyInDeck: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val ext = MtgTheme.extendedColors
+    val synColor = when {
+        synergyPercent > 0 -> ext.legalFg
+        synergyPercent < 0 -> ext.bannedFg
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val synText = when {
+        synergyPercent > 0 -> "▲ +$synergyPercent%"
+        synergyPercent < 0 -> "▼ $synergyPercent%"
+        else -> "0%"
+    }
+    val statusText = when {
+        alreadyInDeck -> t("Sì", "Yes")
+        ownedQuantity > 0 -> "${ownedQuantity}×"
+        else -> "—"
+    }
+    val statusLabel = if (alreadyInDeck) t("MAZZO", "DECK") else t("POSSED.", "OWNED")
+    val statusColor = when {
+        alreadyInDeck -> ext.legalFg
+        ownedQuantity > 0 -> ext.restrictedFg
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .padding(vertical = 5.dp),
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                EdhrecInclusionArcGauge(percent = inclusionPercent, size = 30.dp)
+                Text(
+                    text = t("INCL.", "INCL."),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, letterSpacing = 0.4.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            VerticalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.fillMaxHeight())
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(
+                    text = synText,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    fontWeight = FontWeight.ExtraBold,
+                    color = synColor,
+                    maxLines = 1,
+                )
+                Text(
+                    text = t("SINERG.", "SYN."),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, letterSpacing = 0.4.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            VerticalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.fillMaxHeight())
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    fontWeight = FontWeight.ExtraBold,
+                    color = statusColor,
+                    maxLines = 1,
+                )
+                Text(
+                    text = statusLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, letterSpacing = 0.4.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
             }
         }
     }

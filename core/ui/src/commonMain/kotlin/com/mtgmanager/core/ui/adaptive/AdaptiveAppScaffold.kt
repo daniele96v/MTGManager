@@ -1,5 +1,6 @@
 package com.mtgmanager.core.ui.adaptive
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -68,6 +69,8 @@ import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
 import com.mtgmanager.core.ui.resources.Res
 import com.mtgmanager.core.ui.resources.app_logo
+import com.mtgmanager.core.ui.theme.ArchidektControlShape
+import com.mtgmanager.core.ui.theme.ArchidektMicroShape
 import org.jetbrains.compose.resources.painterResource
 
 private fun AppDestination.icon(): ImageVector = when (this) {
@@ -319,16 +322,16 @@ private fun DesktopSidebar(
             if (!collapsed) {
                 // Desktop quick search bar button (Ctrl/Cmd+K)
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shape = ArchidektControlShape,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(ArchidektControlShape)
                         .clickable(onClick = onQuickSearchClick),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
@@ -340,7 +343,7 @@ private fun DesktopSidebar(
                                 imageVector = Icons.Outlined.Search,
                                 contentDescription = t("Ricerca rapida", "Quick search"),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
                             )
                             Text(
                                 text = t("Cerca carta…", "Search card…"),
@@ -350,14 +353,15 @@ private fun DesktopSidebar(
                         }
                         if (shortcutHint != null) {
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
+                                shape = ArchidektMicroShape,
                                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
                             ) {
                                 Text(
                                     text = shortcutHint,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp),
                                 )
                             }
                         }
@@ -370,53 +374,123 @@ private fun DesktopSidebar(
                 val badgeCount = if (destination == AppDestination.DECKS) legalityAlertCount else 0
                 val isSelected = destination == currentDestination
                 val lang = currentAppLanguage()
+                val itemBg = if (isSelected) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                } else {
+                    androidx.compose.ui.graphics.Color.Transparent
+                }
+                val itemBorder = if (isSelected) {
+                    BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.38f))
+                } else {
+                    null
+                }
+                val itemTint = if (isSelected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
                 if (collapsed) {
-                    Box(
-                        contentAlignment = Alignment.Center,
+                    Surface(
+                        shape = ArchidektControlShape,
+                        color = itemBg,
+                        border = itemBorder,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 3.dp)
-                            .height(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                            .padding(vertical = 2.dp)
+                            .height(40.dp)
+                            .clip(ArchidektControlShape)
                             .clickable {
                                 if (isSelected) onDestinationReselected(destination) else onDestinationSelected(destination)
                             },
                     ) {
-                        DestinationIconWithBadge(destination.icon(), destination.localizedLabel(lang), badgeCount)
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            if (isSelected) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterStart)
+                                        .width(3.dp)
+                                        .fillMaxHeight()
+                                        .background(MaterialTheme.colorScheme.primary),
+                                )
+                            }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                androidx.compose.runtime.CompositionLocalProvider(
+                                    androidx.compose.material3.LocalContentColor provides itemTint,
+                                ) {
+                                    DestinationIconWithBadge(destination.icon(), destination.localizedLabel(lang), badgeCount)
+                                }
+                            }
+                        }
                     }
                 } else {
-                    NavigationDrawerItem(
-                        label = { Text(destination.localizedLabel(lang)) },
-                        selected = isSelected,
-                        onClick = {
-                            if (isSelected) {
-                                onDestinationReselected(destination)
-                            } else {
-                                onDestinationSelected(destination)
-                            }
-                        },
-                        icon = {
+                    Surface(
+                        shape = ArchidektControlShape,
+                        color = itemBg,
+                        border = itemBorder,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp)
+                            .height(40.dp)
+                            .clip(ArchidektControlShape)
+                            .clickable {
+                                if (isSelected) {
+                                    onDestinationReselected(destination)
+                                } else {
+                                    onDestinationSelected(destination)
+                                }
+                            },
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.dp)
+                                    .fillMaxHeight()
+                                    .background(
+                                        if (isSelected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
+                                    ),
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
                             Icon(
                                 imageVector = destination.icon(),
                                 contentDescription = destination.localizedLabel(lang),
+                                tint = itemTint,
+                                modifier = Modifier.size(19.dp),
                             )
-                        },
-                        badge = if (badgeCount > 0) {
-                            {
-                                Badge(containerColor = MaterialTheme.colorScheme.error) {
-                                    Text(badgeCount.toString())
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = destination.localizedLabel(lang),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (badgeCount > 0) {
+                                Surface(
+                                    shape = ArchidektMicroShape,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(end = 8.dp),
+                                ) {
+                                    Text(
+                                        text = badgeCount.toString(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onError,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                    )
                                 }
+                            } else {
+                                Spacer(modifier = Modifier.width(8.dp))
                             }
-                        } else null,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        ),
-                        modifier = Modifier.padding(vertical = 2.dp),
-                    )
+                        }
+                    }
                 }
             }
 
@@ -441,7 +515,7 @@ private fun BrandLogoMark(modifier: Modifier = Modifier) {
         contentScale = ContentScale.Crop,
         modifier = modifier
             .size(38.dp)
-            .clip(RoundedCornerShape(10.dp)),
+            .clip(RoundedCornerShape(6.dp)),
     )
 }
 

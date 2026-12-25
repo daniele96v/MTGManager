@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +57,9 @@ import com.mtgmanager.core.model.MoneyFormatter
 import com.mtgmanager.core.ui.adaptive.WindowWidthClass
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
+import com.mtgmanager.core.ui.theme.ArchidektCardShape
+import com.mtgmanager.core.ui.theme.ArchidektControlShape
+import com.mtgmanager.core.ui.theme.ArchidektMicroShape
 import com.mtgmanager.core.ui.theme.MtgTheme
 
 enum class CardGridSize(
@@ -108,6 +112,8 @@ fun CardVisualGridTile(
     compactTile: Boolean = false,
     finish: CardFinish = CardFinish.NONFOIL,
     rarity: CardRarity? = null,
+    isGameChanger: Boolean = false,
+    footerSlot: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val ext = MtgTheme.extendedColors
@@ -124,7 +130,7 @@ fun CardVisualGridTile(
 
     if (compactTile) {
         Surface(
-            shape = RoundedCornerShape(8.dp),
+            shape = ArchidektControlShape,
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             border = border,
             modifier = modifier
@@ -236,7 +242,7 @@ fun CardVisualGridTile(
     }
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = ArchidektCardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = border,
         modifier = modifier
@@ -276,8 +282,9 @@ fun CardVisualGridTile(
                     ) {
                         if (quantity != null) {
                             Surface(
-                                shape = RoundedCornerShape(7.dp),
-                                color = Color.Black.copy(alpha = 0.76f),
+                                shape = ArchidektMicroShape,
+                                color = Color.Black.copy(alpha = 0.80f),
+                                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.18f)),
                             ) {
                                 Text(
                                     text = "${quantity}x",
@@ -290,8 +297,9 @@ fun CardVisualGridTile(
                         }
                         if (proxyCount > 0) {
                             Surface(
-                                shape = RoundedCornerShape(7.dp),
+                                shape = ArchidektMicroShape,
                                 color = ext.restrictedBg.copy(alpha = 0.94f),
+                                border = BorderStroke(0.75.dp, ext.restrictedFg.copy(alpha = 0.45f)),
                             ) {
                                 Text(
                                     text = "${proxyCount}P",
@@ -337,6 +345,27 @@ fun CardVisualGridTile(
                         }
                     }
                 }
+                // EDHREC-inspired protruding Game Changer flag tab on right edge
+                if (isGameChanger) {
+                    Surface(
+                        shape = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp),
+                        color = ext.gameChangerAccent,
+                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.25f)),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = if (onToggleCommander != null) 42.dp else 10.dp)
+                            .size(width = 22.dp, height = 20.dp),
+                    ) {
+                        Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.StarOutline,
+                                contentDescription = "Game Changer",
+                                tint = Color.White,
+                                modifier = Modifier.size(13.dp),
+                            )
+                        }
+                    }
+                }
                 if (ownershipStatus != null) {
                     val (pillBg, pillFg) = when (ownershipStatus) {
                         DeckCardOwnershipStatus.OWNED -> ext.legalBg to ext.legalFg
@@ -344,8 +373,9 @@ fun CardVisualGridTile(
                         DeckCardOwnershipStatus.MISSING -> ext.bannedBg to ext.bannedFg
                     }
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = ArchidektMicroShape,
                         color = pillBg.copy(alpha = 0.94f),
+                        border = BorderStroke(0.75.dp, pillFg.copy(alpha = 0.45f)),
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .padding(6.dp),
@@ -471,6 +501,9 @@ fun CardVisualGridTile(
                         }
                     }
                 }
+            }
+            if (footerSlot != null) {
+                footerSlot()
             }
         }
     }

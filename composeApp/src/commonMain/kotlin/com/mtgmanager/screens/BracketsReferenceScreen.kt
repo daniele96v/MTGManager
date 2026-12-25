@@ -69,6 +69,9 @@ import com.mtgmanager.core.model.Currency
 import com.mtgmanager.core.model.GameChangerPillar
 import com.mtgmanager.core.ui.adaptive.LocalWindowWidthClass
 import com.mtgmanager.core.ui.adaptive.WindowWidthClass
+import com.mtgmanager.core.ui.components.ArchidektTabItem
+import com.mtgmanager.core.ui.components.ArchidektTabStrip
+import com.mtgmanager.core.ui.components.ArchidektTagChip
 import com.mtgmanager.core.ui.components.CardArtThumbnail
 import com.mtgmanager.core.ui.components.CardDisplayMode
 import com.mtgmanager.core.ui.components.CardGridSize
@@ -79,6 +82,9 @@ import com.mtgmanager.core.ui.components.CompactToolbarSearchField
 import com.mtgmanager.core.ui.components.ManaCostRow
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
+import com.mtgmanager.core.ui.theme.ArchidektCardShape
+import com.mtgmanager.core.ui.theme.ArchidektControlShape
+import com.mtgmanager.core.ui.theme.ArchidektDialogShape
 import com.mtgmanager.core.ui.theme.MtgTheme
 import com.mtgmanager.platform.getPlatformInfo
 import com.mtgmanager.state.CardInspectorNavItem
@@ -307,33 +313,32 @@ fun BracketsReferenceScreen(
             }
         }
 
-        // 3. Category Tabs
+        // 3. Category Tabs (Archidekt / EDHREC crisp underline strip)
         item(key = "tabs") {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                BracketReferenceTab.entries.forEach { tab ->
-                    val countSuffix = when (tab) {
-                        BracketReferenceTab.RULES -> ""
-                        BracketReferenceTab.GAME_CHANGERS -> " (${snapshot.gameChangers.size})"
-                        BracketReferenceTab.FAST_MANA -> " (${snapshot.permanentFastMana.size})"
-                        BracketReferenceTab.MLD -> " (${snapshot.massLandDenial.size})"
-                        BracketReferenceTab.EXTRA_TURNS -> " (${snapshot.extraTurns.size})"
-                        BracketReferenceTab.BANNED -> " (${snapshot.commanderBanned.size})"
-                        BracketReferenceTab.TUTORS -> " (${snapshot.nonlandTutors.size})"
+            val tabItems = remember(snapshot, lang) {
+                BracketReferenceTab.entries.map { tab ->
+                    val count = when (tab) {
+                        BracketReferenceTab.RULES -> null
+                        BracketReferenceTab.GAME_CHANGERS -> snapshot.gameChangers.size
+                        BracketReferenceTab.FAST_MANA -> snapshot.permanentFastMana.size
+                        BracketReferenceTab.MLD -> snapshot.massLandDenial.size
+                        BracketReferenceTab.EXTRA_TURNS -> snapshot.extraTurns.size
+                        BracketReferenceTab.BANNED -> snapshot.commanderBanned.size
+                        BracketReferenceTab.TUTORS -> snapshot.nonlandTutors.size
                     }
                     val baseLabel = if (lang == com.mtgmanager.core.model.ResolvedAppLanguage.EN) tab.labelEn else tab.labelIt
-                    FilterChip(
-                        selected = selectedTab == tab,
-                        onClick = {
-                            selectedTab = tab
-                            if (tab != BracketReferenceTab.GAME_CHANGERS) selectedPillar = null
-                        },
-                        label = { Text("$baseLabel$countSuffix") },
-                    )
+                    ArchidektTabItem(label = baseLabel, count = count)
                 }
             }
+            ArchidektTabStrip(
+                tabs = tabItems,
+                selectedIndex = BracketReferenceTab.entries.indexOf(selectedTab).coerceAtLeast(0),
+                onSelect = { idx ->
+                    val tab = BracketReferenceTab.entries[idx]
+                    selectedTab = tab
+                    if (tab != BracketReferenceTab.GAME_CHANGERS) selectedPillar = null
+                },
+            )
         }
 
         // 4. Content
@@ -412,7 +417,7 @@ fun BracketsReferenceScreen(
                     BracketReferenceTab.RULES -> ""
                 }
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = ArchidektCardShape,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
@@ -432,16 +437,16 @@ fun BracketsReferenceScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        FilterChip(
+                        ArchidektTagChip(
+                            label = t("Tutti", "All"),
                             selected = selectedPillar == null,
                             onClick = { selectedPillar = null },
-                            label = { Text(t("Tutti", "All")) },
                         )
                         GameChangerPillar.entries.forEach { pillar ->
-                            FilterChip(
+                            ArchidektTagChip(
+                                label = pillar.localizedLabel(lang),
                                 selected = selectedPillar == pillar,
                                 onClick = { selectedPillar = if (selectedPillar == pillar) null else pillar },
-                                label = { Text(pillar.localizedLabel(lang)) },
                             )
                         }
                     }
@@ -579,7 +584,7 @@ private fun BracketHeroHeader(
     onRefreshLegality: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = ArchidektDialogShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
         modifier = Modifier.fillMaxWidth(),
@@ -643,7 +648,7 @@ private fun BracketHeroHeader(
                                 fontWeight = FontWeight.Black,
                             )
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
+                                shape = ArchidektControlShape,
                                 color = Color(0xFFBE123C),
                                 contentColor = Color.White,
                             ) {
@@ -767,22 +772,31 @@ private fun BracketProgressionRibbon(
     )
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val wide = maxWidth >= 820.dp
+        val wide = maxWidth >= 900.dp
         val content: @Composable () -> Unit = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = if (wide) Arrangement.SpaceBetween else Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .let { if (wide) it.fillMaxWidth() else it }
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
             ) {
                 for (num in 1..5) {
-                    Text(
-                        text = num.toString(),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Black,
-                        color = Color.White,
-                    )
+                    Surface(
+                        shape = ArchidektControlShape,
+                        color = Color.Black.copy(alpha = 0.25f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = num.toString(),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Black,
+                                color = Color.White,
+                            )
+                        }
+                    }
                     if (num <= 4) {
                         val step = steps[num - 1]
                         Row(
@@ -831,7 +845,8 @@ private fun BracketProgressionRibbon(
         }
 
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = ArchidektCardShape,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Box(
@@ -907,13 +922,16 @@ private fun BracketInfographicCard(
     val lang = currentAppLanguage()
     val accent = spec.accent
 
-    Box(modifier = modifier.padding(top = 18.dp)) {
-        // Framed dark bracket card (inspired by Image 1's vertical bracket outline + Image 2's structured Dec 14 layout)
+    // Outer Box has NO top padding so the 38.dp plaque straddles the card's top border at y=19.dp.
+    // Inner Column has top=34.dp, guaranteeing 15.dp clear vertical gap below the plaque (no overlap with title).
+    Box(modifier = modifier) {
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = ArchidektCardShape,
             color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.5.dp, accent.copy(alpha = 0.65f)),
-            modifier = Modifier.fillMaxSize(),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.6f)),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = 19.dp),
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -929,7 +947,7 @@ private fun BracketInfographicCard(
                             ),
                         ),
                     )
-                    .padding(start = 14.dp, end = 14.dp, top = 28.dp, bottom = 14.dp),
+                    .padding(start = 14.dp, end = 14.dp, top = 34.dp, bottom = 14.dp),
             ) {
                 Text(
                     text = spec.displayTitle,
@@ -941,9 +959,9 @@ private fun BracketInfographicCard(
                     overflow = TextOverflow.Ellipsis,
                 )
 
-                // Turn expectation pill
+                // Turn expectation tag (Archidekt 4.dp crisp shape)
                 Surface(
-                    shape = RoundedCornerShape(999.dp),
+                    shape = ArchidektControlShape,
                     color = accent.copy(alpha = 0.16f),
                     border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
                 ) {
@@ -1044,7 +1062,7 @@ private fun BracketInfographicCard(
                 if (spec.showCedhCallout) {
                     Spacer(modifier = Modifier.weight(1f))
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = ArchidektCardShape,
                         color = Color(0xFF9F1239),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -1072,14 +1090,14 @@ private fun BracketInfographicCard(
             }
         }
 
-        // Top oversized Bracket Number badge overlapping the card border
+        // Top Bracket Number plaque straddling the card border cleanly (never overlaps title)
         Surface(
-            shape = CircleShape,
+            shape = ArchidektCardShape,
             color = spec.badgeColor,
             border = BorderStroke(2.dp, MaterialTheme.colorScheme.background),
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .size(38.dp),
+                .size(width = 40.dp, height = 38.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(
@@ -1129,7 +1147,7 @@ private fun DefinitionsResponsiveGrid(definitions: List<BracketRuleDefinition>) 
 @Composable
 private fun RuntimeDiffBanner(snapshot: BracketReferenceSnapshot) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = ArchidektCardShape,
         color = Color(0xFF3E2912),
         border = BorderStroke(1.dp, Color(0xFF6E4B1F)),
         modifier = Modifier.fillMaxWidth(),
@@ -1183,7 +1201,7 @@ private fun BracketSourcesCard(
     lastLegalitySyncAt: Long?,
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = ArchidektCardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
@@ -1305,7 +1323,7 @@ private fun RuleDefinitionCard(
 ) {
     val lang = currentAppLanguage()
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = ArchidektCardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier,
@@ -1354,7 +1372,7 @@ private fun BracketReferenceCardRow(
 ) {
     val lang = currentAppLanguage()
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = ArchidektCardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
@@ -1410,9 +1428,13 @@ private fun BracketReferenceCardRow(
                     ) {
                         card.pillar?.let { pillar ->
                             Surface(
-                                shape = RoundedCornerShape(999.dp),
+                                shape = ArchidektControlShape,
                                 color = if (card.isPermanentFastMana) Color(0xFF421825) else Color(0xFF3E2912),
                                 contentColor = if (card.isPermanentFastMana) Color(0xFFFDA4AF) else Color(0xFFFCD34D),
+                                border = BorderStroke(
+                                    0.75.dp,
+                                    (if (card.isPermanentFastMana) Color(0xFFFDA4AF) else Color(0xFFFCD34D)).copy(alpha = 0.45f),
+                                ),
                             ) {
                                 Text(
                                     text = pillar.localizedShortTag(lang),

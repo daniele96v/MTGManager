@@ -56,6 +56,8 @@ import com.mtgmanager.core.ui.components.MTG_CARD_ASPECT_RATIO
 import com.mtgmanager.core.ui.components.ManaCostRow
 import com.mtgmanager.core.ui.components.RarityBadge
 import com.mtgmanager.core.ui.components.sectionIconFor
+import com.mtgmanager.core.ui.theme.ArchidektControlShape
+import com.mtgmanager.core.ui.theme.ArchidektMicroShape
 import com.mtgmanager.core.ui.theme.MtgTheme
 
 private val STACK_SLICE_HEIGHT = 38.dp
@@ -187,8 +189,9 @@ private fun DeckStackColumn(
                             )
                             if (card.entry.totalQuantity > 1) {
                                 Surface(
-                                    shape = RoundedCornerShape(5.dp),
+                                    shape = ArchidektMicroShape,
                                     color = Color(0xD9111215),
+                                    border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.2f)),
                                     modifier = Modifier
                                         .align(Alignment.TopStart)
                                         .padding(6.dp),
@@ -256,7 +259,7 @@ fun DeckCompactTableView(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(38.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(ArchidektControlShape)
                             .clickable { onInspectDeckCard(card.entry.id, card.entry.scryfallId) }
                             .padding(horizontal = 6.dp),
                     ) {

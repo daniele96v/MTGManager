@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -46,6 +49,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,10 +72,15 @@ import com.mtgmanager.core.model.DeckComboModel
 import com.mtgmanager.core.model.DeckComboReport
 import com.mtgmanager.core.model.MtgFormat
 import androidx.compose.material3.FilterChip
+import com.mtgmanager.core.ui.components.ArchidektTagChip
 import com.mtgmanager.core.ui.components.CardArtThumbnail
 import com.mtgmanager.core.ui.components.CardZoomLightbox
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
+import com.mtgmanager.core.ui.theme.ArchidektCardShape
+import com.mtgmanager.core.ui.theme.ArchidektControlShape
+import com.mtgmanager.core.ui.theme.ArchidektDialogShape
+import com.mtgmanager.core.ui.theme.ArchidektMicroShape
 import com.mtgmanager.core.ui.theme.MtgTheme
 import com.mtgmanager.state.CardInspectorNavItem
 import com.mtgmanager.state.CardInspectorOrigin
@@ -101,46 +110,103 @@ fun CommanderBracketBadge(
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val lang = currentAppLanguage()
     val palette = bracketPalette(bracket)
     Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = palette.container,
+        shape = ArchidektControlShape,
+        color = palette.container.copy(alpha = 0.88f),
         contentColor = palette.content,
         border = BorderStroke(1.dp, palette.border),
         modifier = modifier.then(
             if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
         ),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            modifier = Modifier.padding(
-                horizontal = if (compact) 7.dp else 10.dp,
-                vertical = if (compact) 2.dp else 4.dp,
-            ),
-        ) {
-            Text(
-                text = if (compact) bracket.shortBadge else bracket.localizedLabel(lang),
-                style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (isLoading) {
-                CircularProgressIndicator(
-                    strokeWidth = 1.5.dp,
-                    color = palette.content,
-                    modifier = Modifier.size(11.dp),
+        if (compact) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.height(IntrinsicSize.Min),
+            ) {
+                androidx.compose.foundation.layout.Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .fillMaxHeight()
+                        .background(palette.border),
                 )
-            } else if (!compact && onClick != null) {
-                Icon(
-                    imageVector = Icons.Outlined.Info,
-                    contentDescription = t("Dettagli bracket", "Bracket details"),
-                    tint = palette.content,
-                    modifier = Modifier.size(13.dp),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = bracket.shortBadge,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            strokeWidth = 1.5.dp,
+                            color = palette.content,
+                            modifier = Modifier.size(9.dp),
+                        )
+                    }
+                }
+            }
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.height(IntrinsicSize.Min),
+            ) {
+                androidx.compose.foundation.layout.Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .background(palette.border.copy(alpha = 0.42f))
+                        .padding(horizontal = 7.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = bracket.level.toString(),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Black,
+                        color = palette.content,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                VerticalDivider(
+                    thickness = 1.dp,
+                    color = palette.border.copy(alpha = 0.7f),
+                    modifier = Modifier.fillMaxHeight(),
                 )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = "Bracket: ${bracket.nameEn}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            strokeWidth = 1.5.dp,
+                            color = palette.content,
+                            modifier = Modifier.size(11.dp),
+                        )
+                    } else if (onClick != null) {
+                        Icon(
+                            imageVector = Icons.Outlined.Info,
+                            contentDescription = t("Dettagli bracket", "Bracket details"),
+                            tint = palette.content,
+                            modifier = Modifier.size(13.dp),
+                        )
+                    }
+                }
             }
         }
     }
@@ -151,6 +217,7 @@ fun GameChangerBadge(
     cardName: String? = null,
     modifier: Modifier = Modifier,
 ) {
+    val ext = MtgTheme.extendedColors
     val pillar = cardName?.let(CommanderBracketKnowledge::gameChangerPillar)
     val isFastMana = cardName?.let(CommanderBracketKnowledge::isPermanentFastMana) == true
     val lang = currentAppLanguage()
@@ -159,9 +226,13 @@ fun GameChangerBadge(
         pillar != null -> "Game Changer · ${pillar.localizedShortTag(lang)}"
         else -> "Game Changer"
     }
-    val (gcBg, gcFg, gcBorder) = MtgTheme.extendedColors.bracketColors(if (isFastMana) 5 else 4)
+    val (gcBg, gcFg, gcBorder) = if (isFastMana) {
+        ext.bracketColors(5)
+    } else {
+        Triple(ext.gameChangerBg, ext.gameChangerAccent, ext.gameChangerAccent.copy(alpha = 0.55f))
+    }
     Surface(
-        shape = RoundedCornerShape(999.dp),
+        shape = ArchidektControlShape,
         color = gcBg,
         contentColor = gcFg,
         border = BorderStroke(1.dp, gcBorder),
@@ -170,12 +241,12 @@ fun GameChangerBadge(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
         ) {
             Icon(
                 imageVector = Icons.Outlined.StarOutline,
                 contentDescription = null,
-                modifier = Modifier.size(13.dp),
+                modifier = Modifier.size(12.dp),
             )
             Text(
                 text = badgeText,
@@ -209,7 +280,7 @@ fun CommanderBracketBreakdownDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = ArchidektDialogShape,
             color = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -258,7 +329,7 @@ fun CommanderBracketBreakdownDialog(
                 ) {
                     // Hero Bracket Card
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = ArchidektCardShape,
                         color = palette.container,
                         contentColor = palette.content,
                         border = BorderStroke(1.dp, palette.border),
@@ -279,7 +350,7 @@ fun CommanderBracketBreakdownDialog(
                                     fontWeight = FontWeight.Bold,
                                 )
                                 Surface(
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = ArchidektControlShape,
                                     color = Color.Black.copy(alpha = 0.25f),
                                 ) {
                                     Text(
@@ -333,7 +404,7 @@ fun CommanderBracketBreakdownDialog(
 
                     // Minimum Bracket Notice
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = ArchidektCardShape,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth(),
@@ -362,7 +433,7 @@ fun CommanderBracketBreakdownDialog(
 
                     // Rules Source & Update Date Card
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = ArchidektCardShape,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth(),
@@ -547,8 +618,9 @@ private fun BracketCategorySection(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = ArchidektCardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
@@ -567,14 +639,15 @@ private fun BracketCategorySection(
                     color = if (items.isNotEmpty()) accentColor else MaterialTheme.colorScheme.onSurface,
                 )
                 Surface(
-                    shape = RoundedCornerShape(999.dp),
+                    shape = ArchidektMicroShape,
                     color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Text(
                         text = items.size.toString(),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.5.dp),
                     )
                 }
             }
@@ -596,7 +669,7 @@ private fun BracketCategorySection(
                 ) {
                     items.forEach { cardLabel ->
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = ArchidektControlShape,
                             color = MaterialTheme.colorScheme.surface,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.clickable { onCopyItem(cardLabel) },
@@ -728,10 +801,10 @@ fun DeckCombosTab(
 
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             ComboCategoryFilter.entries.forEach { cat ->
-                                FilterChip(
+                                ArchidektTagChip(
+                                    label = cat.localizedLabel(lang),
                                     selected = categoryFilter == cat,
                                     onClick = { categoryFilter = cat },
-                                    label = { Text(cat.localizedLabel(lang), style = MaterialTheme.typography.labelSmall) },
                                 )
                             }
                         }
@@ -739,15 +812,10 @@ fun DeckCombosTab(
                         if (comboReport.outcomeBuckets.isNotEmpty()) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 comboReport.outcomeBuckets.forEach { bucket ->
-                                    FilterChip(
+                                    ArchidektTagChip(
+                                        label = "${bucket.localizedLabel(lang)} (${bucket.count} · ${bucket.sharePercent.roundToInt()}%)",
                                         selected = selectedOutcomeKey == bucket.key,
                                         onClick = { selectedOutcomeKey = if (selectedOutcomeKey == bucket.key) null else bucket.key },
-                                        label = {
-                                            Text(
-                                                text = "${bucket.localizedLabel(lang)} (${bucket.count} · ${bucket.sharePercent.roundToInt()}%)",
-                                                style = MaterialTheme.typography.labelSmall,
-                                            )
-                                        },
                                     )
                                 }
                             }

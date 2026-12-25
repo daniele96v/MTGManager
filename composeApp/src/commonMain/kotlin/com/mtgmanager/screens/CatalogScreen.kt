@@ -119,6 +119,8 @@ import com.mtgmanager.core.model.PriceStore
 import com.mtgmanager.core.model.SetRecord
 import com.mtgmanager.core.ui.adaptive.LocalWindowWidthClass
 import com.mtgmanager.core.ui.adaptive.MasterDetailLayout
+import com.mtgmanager.core.ui.components.ArchidektDropdownMenu
+import com.mtgmanager.core.ui.components.ArchidektMenuTriggerButton
 import com.mtgmanager.core.ui.components.CardArtThumbnail
 import com.mtgmanager.core.ui.components.CardDisplayMode
 import com.mtgmanager.core.ui.components.CardGridSize
@@ -659,12 +661,12 @@ private fun QuickFilterBar(
 
         Box {
             val lang = currentAppLanguage()
-            FilterChip(
+            ArchidektMenuTriggerButton(
+                label = t("Ordina: ${filter.sortBy.localizedLabel(lang)}", "Sort: ${filter.sortBy.localizedLabel(lang)}"),
                 selected = filter.sortBy != CatalogSortOption.RELEVANCE,
                 onClick = { sortMenuExpanded = true },
-                label = { Text(t("Ordina: ${filter.sortBy.localizedLabel(lang)}", "Sort: ${filter.sortBy.localizedLabel(lang)}")) },
             )
-            DropdownMenu(
+            ArchidektDropdownMenu(
                 expanded = sortMenuExpanded,
                 onDismissRequest = { sortMenuExpanded = false },
             ) {

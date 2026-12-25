@@ -75,6 +75,8 @@ import com.mtgmanager.core.ui.components.RarityBadge
 import androidx.compose.foundation.layout.widthIn
 import com.mtgmanager.core.ui.i18n.currentAppLanguage
 import com.mtgmanager.core.ui.i18n.t
+import com.mtgmanager.core.ui.theme.ArchidektCardShape
+import com.mtgmanager.core.ui.theme.ArchidektControlShape
 import com.mtgmanager.core.ui.theme.MtgTheme
 import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
@@ -169,7 +171,7 @@ fun HomeScreen(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSearchSubmit(searchText) }),
-                shape = RoundedCornerShape(14.dp),
+                shape = ArchidektControlShape,
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -217,8 +219,9 @@ fun HomeScreen(
         // 2. Conditional Status Banners (update / missing catalog / active sync)
         appUpdate.availableUpdate?.let { update ->
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = ArchidektCardShape,
                 color = MaterialTheme.colorScheme.primaryContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenAppUpdate),
             ) {
                 Row(
@@ -250,7 +253,7 @@ fun HomeScreen(
 
         if (syncProgress.isRunning) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = ArchidektCardShape,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth(),
@@ -278,7 +281,7 @@ fun HomeScreen(
             }
         } else if (catalogStats.cardCount == 0L) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = ArchidektCardShape,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
                 modifier = Modifier.fillMaxWidth(),
@@ -333,7 +336,7 @@ fun HomeScreen(
                     items(recentSets, key = { it.code }) { set ->
                         val isUpcoming = !set.releasedAt.isNullOrBlank() && set.releasedAt!! > todayIso
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = ArchidektCardShape,
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             border = BorderStroke(
                                 1.dp,
@@ -353,7 +356,7 @@ fun HomeScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Surface(
-                                        shape = RoundedCornerShape(6.dp),
+                                        shape = ArchidektControlShape,
                                         color = MaterialTheme.colorScheme.primaryContainer,
                                     ) {
                                         Text(
@@ -366,7 +369,7 @@ fun HomeScreen(
                                     }
                                     if (isUpcoming) {
                                         Surface(
-                                            shape = RoundedCornerShape(6.dp),
+                                            shape = ArchidektControlShape,
                                             color = ext.restrictedBg,
                                         ) {
                                             Text(
@@ -433,7 +436,7 @@ fun HomeScreen(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(featuredCards, key = { it.scryfallId }) { card ->
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = ArchidektCardShape,
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier
@@ -492,7 +495,7 @@ fun HomeScreen(
                     items(deckSummaries.take(5), key = { it.deck.id }) { summary ->
                         val totalCards = summary.mainCardCount + summary.commanderCount
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = ArchidektCardShape,
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             border = BorderStroke(
                                 1.dp,
@@ -533,7 +536,7 @@ fun HomeScreen(
                                     )
                                     if (summary.errorCount > 0) {
                                         Surface(
-                                            shape = RoundedCornerShape(6.dp),
+                                            shape = ArchidektControlShape,
                                             color = ext.bannedBg.copy(alpha = 0.92f),
                                         ) {
                                             Row(
@@ -554,7 +557,7 @@ fun HomeScreen(
                                 }
                                 ProportionalColorBar(
                                     colorIdentityMask = summary.deck.colorIdentityMask,
-                                    height = 4.dp,
+                                    height = 6.dp,
                                     modifier = Modifier.align(Alignment.BottomCenter),
                                 )
                             }
@@ -601,7 +604,7 @@ private fun HomeSummaryTile(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = ArchidektCardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier.clickable(onClick = onClick),
@@ -615,7 +618,7 @@ private fun HomeSummaryTile(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(ArchidektControlShape)
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
             ) {
                 Icon(

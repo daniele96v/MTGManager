@@ -106,6 +106,8 @@ import com.mtgmanager.core.model.ValuationSnapshotRecord
 import com.mtgmanager.core.ui.theme.MtgTheme
 import com.mtgmanager.core.ui.adaptive.LocalWindowWidthClass
 import com.mtgmanager.core.ui.adaptive.MasterDetailLayout
+import com.mtgmanager.core.ui.components.ArchidektDropdownMenu
+import com.mtgmanager.core.ui.components.ArchidektMenuTriggerButton
 import com.mtgmanager.core.ui.components.CardArtThumbnail
 import com.mtgmanager.core.ui.components.CardDisplayMode
 import com.mtgmanager.core.ui.components.CardGridSize
@@ -506,7 +508,7 @@ fun CollectionScreen(
                                 IconButton(onClick = { showBinderMenu = true }) {
                                     Icon(Icons.Outlined.MoreVert, contentDescription = t("Altre azioni", "More actions"))
                                 }
-                                DropdownMenu(
+                                ArchidektDropdownMenu(
                                     expanded = showBinderMenu,
                                     onDismissRequest = { showBinderMenu = false },
                                 ) {
@@ -1505,20 +1507,15 @@ private fun SmartShoppingDetailPane(
             }
             if (regularBinders.isNotEmpty()) {
                 Box {
-                    FilterChip(
+                    ArchidektMenuTriggerButton(
+                        label = t(
+                            "Aggiungi in: ${selectedTargetBinder?.binder?.name ?: "Collezione"}",
+                            "Add to: ${selectedTargetBinder?.binder?.name ?: "Collection"}",
+                        ),
                         selected = true,
                         onClick = { showTargetMenu = true },
-                        label = {
-                            Text(
-                                text = t(
-                                    "Aggiungi in: ${selectedTargetBinder?.binder?.name ?: "Collezione"}",
-                                    "Add to: ${selectedTargetBinder?.binder?.name ?: "Collection"}",
-                                ),
-                                maxLines = 1,
-                            )
-                        },
                     )
-                    DropdownMenu(
+                    ArchidektDropdownMenu(
                         expanded = showTargetMenu,
                         onDismissRequest = { showTargetMenu = false },
                     ) {

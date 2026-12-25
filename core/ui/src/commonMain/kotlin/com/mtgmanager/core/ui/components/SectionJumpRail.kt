@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +31,7 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
@@ -40,11 +44,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mtgmanager.core.ui.i18n.t
+import com.mtgmanager.core.ui.theme.ArchidektControlShape
 
 /**
  * A single jump target for [SectionJumpRail].
@@ -76,12 +82,12 @@ fun SectionJumpRail(
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shape = RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp),
-        modifier = modifier.width(40.dp).fillMaxHeight(),
+        shape = RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp),
+        modifier = modifier.width(42.dp).fillMaxHeight(),
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
                 .padding(vertical = 8.dp),
@@ -105,6 +111,13 @@ fun SectionJumpRail(
                     }
                 }
             }
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 7.dp, vertical = 4.dp),
+            )
             val backToTopLabel = t("Torna su", "Back to top")
             RailButton(
                 tooltip = backToTopLabel,
@@ -133,18 +146,31 @@ private fun RailButton(
     ) {
         val colors = MaterialTheme.colorScheme
         Box(
-            contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(32.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(if (selected) colors.primary.copy(alpha = 0.22f) else colors.surfaceContainerLow)
+                .size(34.dp)
+                .clip(ArchidektControlShape)
+                .background(if (selected) colors.primary.copy(alpha = 0.16f) else Color.Transparent)
                 .clickable(onClick = onClick),
         ) {
-            androidx.compose.runtime.CompositionLocalProvider(
-                androidx.compose.material3.LocalContentColor provides
-                    if (selected) colors.primary else colors.onSurfaceVariant,
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .width(3.dp)
+                        .height(22.dp)
+                        .background(colors.primary),
+                )
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxSize(),
             ) {
-                content()
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.material3.LocalContentColor provides
+                        if (selected) colors.primary else colors.onSurfaceVariant,
+                ) {
+                    content()
+                }
             }
         }
     }
